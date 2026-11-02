@@ -2057,7 +2057,7 @@ int objectDestroy(Object* object, Rect* rect)
         return -1;
     }
 
-    _gmouse_remove_item_outline(object);
+    gameMouseRemoveObjectOutline(object);
 
     ObjectListNode* node;
     ObjectListNode* previousNode;
