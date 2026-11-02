@@ -365,19 +365,20 @@ static void gameMouseHideLandingMarker();
 
 static void customMouseModeFrmsInit();
 
-static Object* gameMouseGetLootableCorpseUnderCursor()
+static bool gameMouseIsLootableCorpse(Object* critter)
 {
-    Object* critter = gameMouseGetObjectUnderCursor(OBJ_TYPE_CRITTER, true, gElevation);
     if (critter == nullptr || critter == gDude || !critterIsDead(critter)) {
-        return nullptr;
+        return false;
     }
 
     // Corpses with the "NoSteal" flag cannot be looted (see actionLootCritter).
-    if (critterFlagCheck(critter, CRITTER_NO_STEAL)) {
-        return nullptr;
-    }
+    return !critterFlagCheck(critter, CRITTER_NO_STEAL);
+}
 
-    return critter;
+static Object* gameMouseGetLootableCorpseUnderCursor()
+{
+    Object* critter = gameMouseGetObjectUnderCursor(OBJ_TYPE_CRITTER, true, gElevation);
+    return gameMouseIsLootableCorpse(critter) ? critter : nullptr;
 }
 
 static GameMouseActionMenuItem gameMouseGetCritterPrimaryAction(Object* critter)
@@ -412,7 +413,8 @@ static void gameMouseHighlightObject(Object* object, OutlineType outlineType)
 
 // When the topmost object under the cursor is scenery, a wall, or a misc object,
 // an item or a lootable corpse hidden behind it may be the real target: it gets
-// outlined on first hover and becomes clickable on the next one.
+// outlined on first hover and becomes clickable on the next one. Solid walls are
+// the exception — corpses behind them are never outlined nor clickable.
 // Returns the object the resolved action applies to (the cover object itself
 // when nothing behind it should be interacted with).
 // This must be in sync with the click handling in _gmouse_handle_event.
@@ -876,6 +878,9 @@ void gameMouseRefresh()
                         break;
                     case OBJ_TYPE_CRITTER:
                         primaryAction = gameMouseGetCritterPrimaryAction(pointedObject);
+                        if (gameMouseIsLootableCorpse(pointedObject)) {
+                            gameMouseHighlightObject(pointedObject, OUTLINE_TYPE_BODY);
+                        }
                         break;
                     default:
                         break;
