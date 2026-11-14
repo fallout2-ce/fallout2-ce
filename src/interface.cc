@@ -364,7 +364,7 @@ static FrmImage _redLightFrmImage;
 int gInterfaceBarContentOffset = 0;
 int gInterfaceBarWidth = 800; // will fall back to 640 if screen width is too narrow or asset is absent
 bool gInterfaceBarIsCustom = false;
-static Art* gCustomInterfaceBarBackground = nullptr;
+static FrmImage gCustomInterfaceBarBackground;
 
 static int gInterfaceSidePanelsLeadingWindow = -1;
 static int gInterfaceSidePanelsTrailingWindow = -1;
@@ -2941,13 +2941,13 @@ static void customInterfaceBarInit()
             char path[COMPAT_MAX_PATH];
             snprintf(path, sizeof(path), "art\\intrface\\HR_IFACE_%d.FRM", gInterfaceBarWidth);
 
-            gCustomInterfaceBarBackground = artLoad(path);
+            gCustomInterfaceBarBackground.lock(path);
         } else {
             debugPrint("\nINTRFACE: Custom interface bar width (%d) is greater than screen width (%d). Using default interface bar.\n", gInterfaceBarWidth, screenGetWidth());
         }
     }
 
-    if (gCustomInterfaceBarBackground != nullptr) {
+    if (gCustomInterfaceBarBackground.isLocked()) {
         gInterfaceBarIsCustom = true;
     } else {
         gInterfaceBarContentOffset = 0;
@@ -2958,10 +2958,7 @@ static void customInterfaceBarInit()
 
 static void customInterfaceBarExit()
 {
-    if (gCustomInterfaceBarBackground != nullptr) {
-        internal_free(gCustomInterfaceBarBackground);
-        gCustomInterfaceBarBackground = nullptr;
-    }
+    gCustomInterfaceBarBackground.unlock();
 }
 
 // Inits AP bar offsets based on custom AP bar setting and blits the correct AP graphic into the window buffer. Must be called after main panel FRM art is blitted.
@@ -3011,7 +3008,7 @@ unsigned char* customInterfaceBarGetBackgroundImageData()
         return nullptr;
     }
 
-    return artGetFrameData(gCustomInterfaceBarBackground);
+    return gCustomInterfaceBarBackground.getData();
 }
 
 static void sidePanelsInit()
