@@ -299,6 +299,7 @@ static MouseCursorType _gmouse_bk_last_cursor = MOUSE_CURSOR_INVALID;
 
 // 0x518D90 gmouse_3d_item_highlight
 static bool gGameMouseItemHighlightEnabled = true;
+static CritterHighlightMode gGameMouseCritterHighlightMode = CritterHighlightMode::Off;
 
 // 0x518D94 outlined_object
 static Object* gGameMouseHighlightedObject = nullptr;
@@ -398,16 +399,32 @@ static GameMouseActionMenuItem gameMouseGetCritterPrimaryAction(Object* critter)
     return GAME_MOUSE_ACTION_MENU_ITEM_USE;
 }
 
-static void gameMouseHighlightObject(Object* object, OutlineType outlineType)
+static bool gameMouseShouldHighlightCritter(bool obscured)
 {
-    if (!gGameMouseItemHighlightEnabled) {
-        return;
-    }
+    return gGameMouseCritterHighlightMode == CritterHighlightMode::Always
+        || (obscured && gGameMouseCritterHighlightMode == CritterHighlightMode::Obstructed);
+}
 
+static void gameMouseSetObjectOutline(Object* object, OutlineType outlineType)
+{
     Rect rect;
     if (objectSetOutline(object, outlineType, &rect) == 0) {
         tileWindowRefreshRect(&rect, gElevation);
         gGameMouseHighlightedObject = object;
+    }
+}
+
+static void gameMouseHighlightItem(Object* object)
+{
+    if (gGameMouseItemHighlightEnabled) {
+        gameMouseSetObjectOutline(object, OUTLINE_TYPE_ITEM);
+    }
+}
+
+static void gameMouseHighlightCritter(Object* object, bool obscured)
+{
+    if (gameMouseShouldHighlightCritter(obscured)) {
+        gameMouseSetObjectOutline(object, OUTLINE_TYPE_BODY);
     }
 }
 
@@ -422,7 +439,7 @@ static Object* gameMouseResolveObscuredObject(Object* coverObject, GameMouseActi
 {
     ObjectType coverType = FrmId(coverObject).objectType();
     Object* itemObject = gameMouseGetObjectUnderCursor(OBJ_TYPE_ITEM, true, gElevation);
-    Object* critterObject = gameMouseGetLootableCorpseUnderCursor();
+    Object* critterObject = gameMouseShouldHighlightCritter(true) ? gameMouseGetLootableCorpseUnderCursor() : nullptr;
 
     *primaryAction = GAME_MOUSE_ACTION_MENU_ITEM_INVALID;
 
@@ -454,12 +471,12 @@ static Object* gameMouseResolveObscuredObject(Object* coverObject, GameMouseActi
     }
 
     if (critterObject != nullptr && (itemObject == nullptr || (critterIsOutlined && !itemIsOutlined))) {
-        gameMouseHighlightObject(critterObject, OUTLINE_TYPE_BODY);
+        gameMouseHighlightCritter(critterObject, true);
         *primaryAction = gameMouseGetCritterPrimaryAction(critterObject);
         return critterObject;
     }
 
-    gameMouseHighlightObject(itemObject, OUTLINE_TYPE_ITEM);
+    gameMouseHighlightItem(itemObject);
     *primaryAction = GAME_MOUSE_ACTION_MENU_ITEM_USE;
     return itemObject;
 }
@@ -874,12 +891,12 @@ void gameMouseRefresh()
                         break;
                     case OBJ_TYPE_ITEM:
                         primaryAction = GAME_MOUSE_ACTION_MENU_ITEM_USE;
-                        gameMouseHighlightObject(pointedObject, OUTLINE_TYPE_ITEM);
+                        gameMouseHighlightItem(pointedObject);
                         break;
                     case OBJ_TYPE_CRITTER:
                         primaryAction = gameMouseGetCritterPrimaryAction(pointedObject);
                         if (gameMouseIsLootableCorpse(pointedObject)) {
-                            gameMouseHighlightObject(pointedObject, OUTLINE_TYPE_BODY);
+                            gameMouseHighlightCritter(pointedObject, false);
                         }
                         break;
                     default:
@@ -1169,7 +1186,7 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
                     Object* itemObj = gameMouseGetObjectUnderCursor(OBJ_TYPE_ITEM, true, gElevation);
                     Object* critterObj = gameMouseGetLootableCorpseUnderCursor();
                     bool itemIsOutlined = objectHasVisibleOutline(itemObj);
-                    bool critterIsOutlined = objectHasVisibleOutline(critterObj);
+                    bool critterIsOutlined = gameMouseShouldHighlightCritter(true) && objectHasVisibleOutline(critterObj);
                     if (!itemIsOutlined && !critterIsOutlined) {
                         if (objectType == OBJ_TYPE_SCENERY && _obj_action_can_use(targetObj)) {
                             _action_use_an_object(gDude, targetObj);
@@ -2321,9 +2338,10 @@ static void gameMouseDrawHexLabel(unsigned char* buffer, int width, int height, 
 }
 
 // 0x44D954 gmouse_3d_synch_item_highlight
-void gameMouseLoadItemHighlight()
+void gameMouseLoadHighlightSettings()
 {
     gGameMouseItemHighlightEnabled = settings.preferences.item_highlight;
+    gGameMouseCritterHighlightMode = settings.preferences.critter_highlight;
 }
 
 // 0x44D984 gmouse_3d_init
@@ -2374,7 +2392,7 @@ int gameMouseObjectsInit()
 
     gGameMouseObjectsInitialized = true;
 
-    gameMouseLoadItemHighlight();
+    gameMouseLoadHighlightSettings();
 
     return 0;
 }
@@ -2401,7 +2419,7 @@ int gameMouseObjectsReset()
     gGameMouseLastY = -1;
     _gmouse_3d_hover_test = false;
     _gmouse_3d_last_move_time = getTicks();
-    gameMouseLoadItemHighlight();
+    gameMouseLoadHighlightSettings();
 
     return 0;
 }

@@ -114,7 +114,7 @@ int gameMouseRenderPrimaryAction(int x, int y, GameMouseActionMenuItem menuItem,
 int _gmouse_3d_pick_frame_hot(int* x, int* y);
 int gameMouseRenderActionMenuItems(int x, int y, const GameMouseActionMenuItem* menuItems, int menuItemsCount, int width, int height);
 int gameMouseHighlightActionMenuItemAtIndex(int menuItemIndex);
-void gameMouseLoadItemHighlight();
+void gameMouseLoadHighlightSettings();
 void gameMouseRemoveObjectOutline(Object* object);
 
 void gameMouseRefreshImmediately();
