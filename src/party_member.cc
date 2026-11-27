@@ -28,7 +28,6 @@
 #include "queue.h"
 #include "random.h"
 #include "scripts.h"
-#include "settings.h"
 #include "skill.h"
 #include "stat.h"
 #include "string_parsers.h"
@@ -1175,7 +1174,7 @@ Skill partyMemberGetBestSkill(Object* object)
 // Returns party member with highest skill level.
 //
 // 0x495560 partyMemberWithHighestSkill
-Object* partyMemberGetBestInSkill(Skill skill)
+Object* partyMemberGetBestInSkill(Skill skill, bool (*isEligible)(Object*, Skill))
 {
     int bestValue = 0;
     Object* bestPartyMember = nullptr;
@@ -1183,13 +1182,8 @@ Object* partyMemberGetBestInSkill(Skill skill)
     for (int index = 0; index < gPartyMembersLength; index++) {
         Object* object = gPartyMembers[index].object;
         if ((object->flags & OBJECT_HIDDEN) == OBJECT_NONE && ProtoId(object).objectType() == OBJ_TYPE_CRITTER) {
-            if (settings.qol.separate_npc_skill_limits) {
-                bool hasSlot = (object == gDude)
-                    ? playerSkillUsage.hasFreeSlot(skill)
-                    : critterSkillUsage.hasFreeSlot(object->pid, skill);
-                if (!hasSlot) {
-                    continue;
-                }
+            if (isEligible != nullptr && !isEligible(object, skill)) {
+                continue;
             }
 
             int value = skillGetValue(object, skill);

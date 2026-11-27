@@ -48,6 +48,7 @@ char* skillGetDescription(Skill skill);
 char* skillGetAttributes(Skill skill);
 SkillDexFrmId skillGetFrmId(Skill skill);
 int skillUse(Object* obj, Object* target, Skill skill, int skillBonus);
+bool skillHasFreeUsageSlot(Object* critter, Skill skill);
 SkillStealResult skillsPerformStealing(Object* thief, Object* target, Object* item, int quantity, bool isPlanting, int* xpOverride);
 
 inline constexpr size_t kSkillMaxUsesPerDay = 3;
@@ -93,16 +94,6 @@ public:
         _data.fill(0);
     }
 
-    int* data()
-    {
-        return _data.data();
-    }
-
-    const int* data() const
-    {
-        return _data.data();
-    }
-
     Storage::iterator begin()
     {
         return _data.begin();
@@ -128,9 +119,6 @@ public:
 private:
     Storage _data;
 };
-
-static_assert(sizeof(SkillUsageSlots) == sizeof(int) * kSkillMaxUsesPerDay);
-static_assert(sizeof(std::array<SkillUsageSlots, SKILL_COUNT>) == sizeof(int) * SKILL_COUNT * kSkillMaxUsesPerDay);
 
 // Tracks the player's daily skill usage slots (serialized in SAVE.DAT).
 class PlayerSkillUsage {

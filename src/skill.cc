@@ -328,12 +328,29 @@ void PlayerSkillUsage::clear()
 
 int PlayerSkillUsage::save(File* stream) const
 {
-    return fileWriteInt32List(stream, const_cast<int*>(_slots.front().data()), SKILL_COUNT * kSkillMaxUsesPerDay);
+    // SAVE.DAT stores three timestamps for every skill in skill enum order.
+    for (const SkillUsageSlots& slots : _slots) {
+        for (int timestamp : slots) {
+            if (fileWriteInt32(stream, timestamp) == -1) {
+                return -1;
+            }
+        }
+    }
+    return 0;
 }
 
 int PlayerSkillUsage::load(File* stream)
 {
-    return fileReadInt32List(stream, _slots.front().data(), SKILL_COUNT * kSkillMaxUsesPerDay);
+    decltype(_slots) loadedSlots;
+    for (SkillUsageSlots& slots : loadedSlots) {
+        for (int& timestamp : slots) {
+            if (fileReadInt32(stream, &timestamp) == -1) {
+                return -1;
+            }
+        }
+    }
+    _slots = loadedSlots;
+    return 0;
 }
 
 static bool shouldSelectPlayerSkill(const Object* critter)
@@ -341,7 +358,7 @@ static bool shouldSelectPlayerSkill(const Object* critter)
     return critter == nullptr || critter == gDude || !settings.qol.separate_npc_skill_limits;
 }
 
-static bool skillHasFreeUsageSlot(const Object* critter, Skill skill)
+bool skillHasFreeUsageSlot(Object* critter, Skill skill)
 {
     if (!isDailyLimitedSkill(skill)) {
         return true;
@@ -946,34 +963,49 @@ int skillSubForce(Object* obj, Skill skill)
     return 0;
 }
 
+namespace {
+
+    Roll rollSkill(Object* critter, Skill skill, int modifier, int* howMuch, bool checkUsage)
+    {
+        if (!skillIsValid(skill)) {
+            return Roll::Failure;
+        }
+
+        if (critter == gDude && skill != SKILL_STEAL) {
+            Object* partyMember = partyMemberGetBestInSkill(skill, checkUsage ? skillHasFreeUsageSlot : nullptr);
+            if (partyMember != nullptr) {
+                if (partyMemberGetBestSkill(partyMember) == skill) {
+                    critter = partyMember;
+                }
+            }
+        }
+
+        int skillValue = skillGetValue(critter, skill);
+
+        if (critter == gDude && skill == SKILL_STEAL) {
+            if (dudeHasState(DUDE_STATE_SNEAKING)) {
+                if (dudeIsSneaking()) {
+                    skillValue += 30;
+                }
+            }
+        }
+
+        int criticalChance = critterGetStat(critter, STAT_CRITICAL_CHANCE);
+        return randomRoll(skillValue + modifier, criticalChance, howMuch);
+    }
+
+    Roll rollSkillUse(Object* critter, Skill skill, int modifier, int* howMuch)
+    {
+        return rollSkill(critter, skill, modifier, howMuch, settings.qol.separate_npc_skill_limits);
+    }
+
+} // namespace
+
 // 0x4AAAA4
 Roll skillRoll(Object* critter, Skill skill, int modifier, int* howMuch)
 {
-    if (!skillIsValid(skill)) {
-        return Roll::Failure;
-    }
-
-    if (critter == gDude && skill != SKILL_STEAL) {
-        Object* partyMember = partyMemberGetBestInSkill(skill);
-        if (partyMember != nullptr) {
-            if (partyMemberGetBestSkill(partyMember) == skill) {
-                critter = partyMember;
-            }
-        }
-    }
-
-    int skillValue = skillGetValue(critter, skill);
-
-    if (critter == gDude && skill == SKILL_STEAL) {
-        if (dudeHasState(DUDE_STATE_SNEAKING)) {
-            if (dudeIsSneaking()) {
-                skillValue += 30;
-            }
-        }
-    }
-
-    int criticalChance = critterGetStat(critter, STAT_CRITICAL_CHANCE);
-    return randomRoll(skillValue + modifier, criticalChance, howMuch);
+    // Standalone rolls, including roll_vs_skill, spend no daily uses.
+    return rollSkill(critter, skill, modifier, howMuch, false);
 }
 
 // 0x4AAB9C
@@ -1106,7 +1138,7 @@ int skillUse(Object* obj, Object* target, Skill skill, int skillBonus)
             if (critterGetBodyType(target) == BODY_TYPE_ROBOTIC) {
                 roll = Roll::Failure;
             } else {
-                roll = skillRoll(obj, skill, skillOrCritSuccessBonus, &hpToHeal);
+                roll = rollSkillUse(obj, skill, skillOrCritSuccessBonus, &hpToHeal);
             }
 
             if (roll == Roll::Success || roll == Roll::CriticalSuccess) {
@@ -1210,7 +1242,7 @@ int skillUse(Object* obj, Object* target, Skill skill, int skillBonus)
                     if ((target->data.critter.combat.results & flags[index]) != 0) {
                         damageHealingAttempts++;
 
-                        Roll roll = skillRoll(obj, skill, skillOrCritSuccessBonus, &hpToHeal);
+                        Roll roll = rollSkillUse(obj, skill, skillOrCritSuccessBonus, &hpToHeal);
 
                         // 530: damaged eye
                         // 531: crippled left arm
@@ -1396,7 +1428,7 @@ int skillUse(Object* obj, Object* target, Skill skill, int skillBonus)
                 if ((target->data.critter.combat.results & flags[index]) != 0) {
                     damageHealingAttempts++;
 
-                    Roll roll = skillRoll(obj, skill, skillOrCritSuccessBonus, &hpToHeal);
+                    Roll roll = rollSkillUse(obj, skill, skillOrCritSuccessBonus, &hpToHeal);
 
                     // 530: damaged eye
                     // 531: crippled left arm

@@ -41,7 +41,7 @@ int _getPartyMemberCount();
 int _partyMemberPrepItemSaveAll();
 int partyMemberGetCurrentLevel(Object* object);
 Skill partyMemberGetBestSkill(Object* object);
-Object* partyMemberGetBestInSkill(Skill skill);
+Object* partyMemberGetBestInSkill(Skill skill, bool (*isEligible)(Object*, Skill) = nullptr);
 int partyGetBestSkillValue(Skill skill);
 void _partyMemberSaveProtos();
 bool partyMemberSupportsDisposition(Object* object, Disposition disposition);
