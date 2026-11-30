@@ -1,8 +1,6 @@
 #ifndef DBOX_H
 #define DBOX_H
 
-#include <string>
-
 #include "color.h"
 #include "window_manager.h"
 
@@ -33,7 +31,6 @@ constexpr inline DialogBoxOptions operator~(DialogBoxOptions rhs)
     return static_cast<DialogBoxOptions>(~static_cast<unsigned int>(rhs));
 }
 
-
 struct TextInputOptions {
     int doneKeyCode = -1;
     int cancelKeyCode = -1;
@@ -41,10 +38,6 @@ struct TextInputOptions {
     bool playReturnSound = true; // true for dbox.cc, false for loadsave.cc
     bool clearOnFirstBackspace = false; // false for dbox.cc, true for loadsave.cc
 };
-
-int runTextInput(int win, std::string& text, int maxLength, int x, int y,
-    ColorWithFlags textColor, Color backgroundColor, int flags,
-    const TextInputOptions& options);
 
 int showDialogBox(const char* title, const char** body, int bodyLength, int x, int y, ColorWithFlags titleColor, const char* secondaryButtonText, ColorWithFlags bodyColor, DialogBoxOptions flags);
 
@@ -61,8 +54,8 @@ const char* showDescriptionInputDialog(const char* title, const char* currentInp
 const char* showDescriptionInputDialog(const char* title, const char* currentInput, int maxLength,
     int windowX, int windowY, const char* doneText, const char* cancelText);
 
-int showLoadFileDialog(char* title, char** fileList, char* dest, int fileListLength, int x, int y, int flags);
-int showSaveFileDialog(char* title, char** fileList, char* dest, int fileListLength, int x, int y, int flags);
+int showLoadFileDialog(char* title, char** fileList, char* dest, int fileListLength, int x, int y);
+int showSaveFileDialog(char* title, char** fileList, char* dest, int fileListLength, int x, int y);
 
 } // namespace fallout
 

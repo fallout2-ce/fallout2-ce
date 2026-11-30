@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <functional>
 #include <stdio.h>
+#include <string>
 #include <string_view>
 
 #include "art.h"
@@ -923,7 +924,7 @@ namespace {
 } // namespace
 
 // 0x41DE90 file_dialog
-int showLoadFileDialog(char* title, char** fileList, char* dest, int fileListLength, int x, int y, int flags)
+int showLoadFileDialog(char* title, char** fileList, char* dest, int fileListLength, int x, int y)
 {
     using namespace fallout::dbox;
     ScopedFont mainFont(103);
@@ -1051,7 +1052,7 @@ namespace {
 } // namespace
 
 // 0x41EA78 save_file_dialog
-int showSaveFileDialog(char* title, char** fileList, char* dest, int fileListLength, int x, int y, int flags)
+int showSaveFileDialog(char* title, char** fileList, char* dest, int fileListLength, int x, int y)
 {
     using namespace fallout::dbox;
     ScopedFont mainFont(103);

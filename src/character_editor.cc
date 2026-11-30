@@ -3824,7 +3824,7 @@ static int characterEditorShowOptions()
                     // PRINT TO FILE
                     stringCopy(string4, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 602));
 
-                    if (showSaveFileDialog(string4, fileList, string1, fileListLength, 168, 80, 0) == 0) {
+                    if (showSaveFileDialog(string4, fileList, string1, fileListLength, 168, 80) == 0) {
                         stringAppend(string1, ".");
                         stringAppend(string1, "TXT");
 
@@ -3892,7 +3892,7 @@ static int characterEditorShowOptions()
                 if (fileNameListLength != -1) {
                     // NOTE: This value is not copied as in save dialog.
                     char* title = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 601);
-                    int loadFileDialogRc = showLoadFileDialog(title, fileNameList, string3, fileNameListLength, 168, 80, 0);
+                    int loadFileDialogRc = showLoadFileDialog(title, fileNameList, string3, fileNameListLength, 168, 80);
                     if (loadFileDialogRc == -1) {
                         fileNameListFree(&fileNameList, 0);
                         // FIXME: This branch ignores cleanup at the end of the loop.
@@ -3986,7 +3986,7 @@ static int characterEditorShowOptions()
                     stringCopy(string1, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 617));
                     stringCopy(string4, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 600));
 
-                    if (showSaveFileDialog(string4, fileNameList, string1, fileNameListLength, 168, 80, 0) == 0) {
+                    if (showSaveFileDialog(string4, fileNameList, string1, fileNameListLength, 168, 80) == 0) {
                         stringAppend(string1, ".");
                         stringAppend(string1, "GCD");
 
@@ -4084,7 +4084,7 @@ static int characterEditorShowOptions()
     char title[512];
     stringCopy(title, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 602));
 
-    if (showSaveFileDialog(title, fileNames, fileName, filesCount, 168, 80, 0) == 0) {
+    if (showSaveFileDialog(title, fileNames, fileName, filesCount, 168, 80) == 0) {
         stringAppend(fileName, ".TXT");
 
         title[0] = '\0';
