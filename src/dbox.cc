@@ -393,27 +393,14 @@ namespace {
         } // namespace file
 
         namespace alert {
-            typedef enum DialogType {
-                DIALOG_TYPE_MEDIUM,
-                DIALOG_TYPE_LARGE,
-                DIALOG_TYPE_COUNT,
-            } DialogType;
-
-            // 0x5108C8 dbox
-            constexpr InterfaceFrmId kDialogBoxBackgroundFrmIds[DIALOG_TYPE_COUNT] = {
-                InterfaceFrameId::MediumDialog,
-                InterfaceFrameId::LargeDialog,
-            };
 
             struct DialogConfig {
                 InterfaceFrmId backgroundFrameId;
                 int x, y, doneX, doneY, lines;
             };
 
-            constexpr DialogConfig kDialogConfigs[DIALOG_TYPE_COUNT] = {
-                { InterfaceFrameId::MediumDialog, 29, 23, 51, 81, 5 },
-                { InterfaceFrameId::LargeDialog, 29, 27, 37, 98, 6 }
-            };
+            constexpr DialogConfig kMediumDialogConfig = { InterfaceFrameId::MediumDialog, 29, 23, 51, 81, 5 };
+            constexpr DialogConfig kLargeDialogConfig = { InterfaceFrameId::LargeDialog, 29, 27, 37, 98, 6 };
 
             struct DialogFrms {
                 FrmImage done;
@@ -691,22 +678,20 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
     }
 
     int linesCount = bodyLength;
-    int dialogType;
+    alert::DialogConfig config;
 
     if ((flags & DialogBoxOptions::Large) != DialogBoxOptions::None || hasTwoButtons) {
-        dialogType = alert::DIALOG_TYPE_LARGE;
+        config = alert::kLargeDialogConfig;
     } else if ((flags & DialogBoxOptions::Medium) != DialogBoxOptions::None) {
-        dialogType = alert::DIALOG_TYPE_MEDIUM;
+        config = alert::kMediumDialogConfig;
     } else {
         if (hasTitle) linesCount++;
 
-        dialogType = (maximumLineWidth > 168 || linesCount > 5) ? alert::DIALOG_TYPE_LARGE : alert::DIALOG_TYPE_MEDIUM;
+        config = (maximumLineWidth > 168 || linesCount > 5) ? alert::kLargeDialogConfig : alert::kMediumDialogConfig;
     }
 
-    alert::DialogConfig config = alert::kDialogConfigs[dialogType];
-
     FrmImage bg;
-    if (!bg.lock(alert::kDialogBoxBackgroundFrmIds[dialogType])) return -1;
+    if (!bg.lock(config.backgroundFrameId)) return -1;
 
     // Maintain original position in original resolution, otherwise center it.
     x += (screenGetWidth() - 640) / 2;
@@ -723,7 +708,7 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
 
     // Resources init
     const bool hasPrimaryButton = (flags & DialogBoxOptions::NoButtons) == DialogBoxOptions::None;
-    const bool hasSecondaryButton = hasTwoButtons && dialogType == alert::DIALOG_TYPE_LARGE;
+    const bool hasSecondaryButton = hasTwoButtons && config.backgroundFrameId == InterfaceFrameId::LargeDialog;
 
     if (hasPrimaryButton || hasSecondaryButton) {
         if (!alert::loadImages(frms) || !messageListInit(&messageList)) return -1;
