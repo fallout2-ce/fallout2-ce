@@ -666,7 +666,7 @@ const char* showDescriptionInputDialog(const char* title, const char* currentInp
 }
 
 // 0x41CF20 dialog_out
-int showDialogBox(const char* title, const char** body, int bodyLength, int x, int y, ColorWithFlags titleColor, const char* secondaryButtonText, ColorWithFlags bodyColor, int flags)
+int showDialogBox(const char* title, const char** body, int bodyLength, int x, int y, ColorWithFlags titleColor, const char* secondaryButtonText, ColorWithFlags bodyColor, DialogBoxOptions flags)
 {
     using namespace fallout::dbox;
 
@@ -678,10 +678,10 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
     bool hasTwoButtons = (secondaryButtonText != nullptr);
     const bool hasTitle = (title != nullptr);
 
-    if ((flags & DIALOG_BOX_YES_NO) != 0) {
+    if ((flags & DialogBoxOptions::YesNoButtons) != DialogBoxOptions::None) {
         hasTwoButtons = true;
-        flags |= DIALOG_BOX_LARGE;
-        flags &= ~DIALOG_BOX_NO_BUTTONS;
+        flags = flags | DialogBoxOptions::Large;
+        flags = flags & ~DialogBoxOptions::NoButtons;
     }
 
     int maximumLineWidth = hasTitle ? fontGetStringWidth(title) : 0;
@@ -692,9 +692,9 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
     int linesCount = bodyLength;
     int dialogType;
 
-    if ((flags & DIALOG_BOX_LARGE) != 0 || hasTwoButtons) {
+    if ((flags & DialogBoxOptions::Large) != DialogBoxOptions::None || hasTwoButtons) {
         dialogType = alert::DIALOG_TYPE_LARGE;
-    } else if ((flags & DIALOG_BOX_MEDIUM) != 0) {
+    } else if ((flags & DialogBoxOptions::Medium) != DialogBoxOptions::None) {
         dialogType = alert::DIALOG_TYPE_MEDIUM;
     } else {
         if (hasTitle) linesCount++;
@@ -721,7 +721,7 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
     alert::DialogFrms frms;
 
     // Resources init
-    const bool hasPrimaryButton = (flags & DIALOG_BOX_NO_BUTTONS) == 0;
+    const bool hasPrimaryButton = (flags & DialogBoxOptions::NoButtons) == DialogBoxOptions::None;
     const bool hasSecondaryButton = hasTwoButtons && dialogType == alert::DIALOG_TYPE_LARGE;
 
     if (hasPrimaryButton || hasSecondaryButton) {
@@ -747,7 +747,7 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
             blitBufferToBuffer(frms.done.getData(), frms.done.getWidth(), frms.done.getHeight(), frms.done.getWidth(),
                 windowBuf + bgWidth * config.doneY + doneBoxX, bgWidth);
 
-            messageListItem.num = ((flags & DIALOG_BOX_YES_NO) == 0) ? 100 : 101; // 100 - DONE, 101 - YES
+            messageListItem.num = ((flags & DialogBoxOptions::YesNoButtons) == DialogBoxOptions::None) ? 100 : 101; // 100 - DONE, 101 - YES
             if (messageListGetItem(&messageList, &messageListItem)) {
                 fontDrawText(windowBuf + bgWidth * (config.doneY + 3) + doneBoxX + 35,
                     messageListItem.text, bgWidth, bgWidth, COLOR_DARK_YELLOW);
@@ -761,7 +761,7 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
 
         // Second button
         if (hasSecondaryButton) {
-            if ((flags & DIALOG_BOX_YES_NO) != 0) {
+            if ((flags & DialogBoxOptions::YesNoButtons) != DialogBoxOptions::None) {
                 secondaryButtonText = getmsg(&messageList, &messageListItem, 102); // 102 - NO
             }
 
@@ -794,7 +794,7 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
         int bgWidth = bg.getWidth();
         int xOffset = 0;
 
-        if ((flags & DIALOG_BOX_NO_HORIZONTAL_CENTERING) != 0) {
+        if ((flags & DialogBoxOptions::NoHorizontalCentering) != DialogBoxOptions::None) {
             xOffset = config.x;
         } else {
             xOffset = (bgWidth - fontGetStringWidth(text)) / 2;
@@ -804,7 +804,7 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
     };
 
     // Vertical center
-    if ((flags & DIALOG_BOX_NO_VERTICAL_CENTERING) == 0) {
+    if ((flags & DialogBoxOptions::NoVerticalCentering) == DialogBoxOptions::None) {
         int numberOfLines = hasTitle ? 1 : 0;
 
         for (int index = 0; index < bodyLength; index++) {
@@ -879,7 +879,7 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
         } else if (keyCode == KEY_ESCAPE || keyCode == btnId::cancel) { // Second button (NO) or ESC
             rc = 0;
         } else {
-            if ((flags & DIALOG_BOX_YES_NO) != 0) {
+            if ((flags & DialogBoxOptions::YesNoButtons) != DialogBoxOptions::None) {
                 if (keyCode == KEY_UPPERCASE_Y || keyCode == KEY_LOWERCASE_Y) {
                     rc = 1;
                 } else if (keyCode == KEY_UPPERCASE_N || keyCode == KEY_LOWERCASE_N) {

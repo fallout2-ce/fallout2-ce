@@ -351,7 +351,7 @@ int elevatorSelectLevel(int elevator, Map* mapPtr, int* elevationPtr, int* tileP
         char message[80];
         snprintf(message, sizeof(message), "Elevator type %d not found.", elevator);
         const char* body = "Check configuration";
-        showDialogBox(message, &body, 1, 192, 135, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+        showDialogBox(message, &body, 1, 192, 135, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
         debugPrint("\nElevator select: invalid button count type=%d buttonCount=%d",
             elevator,
             gElevatorLevels[elevator]);
