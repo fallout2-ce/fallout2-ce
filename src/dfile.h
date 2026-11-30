@@ -41,7 +41,6 @@ inline DBaseErrorFlags& operator|=(DBaseErrorFlags& lhs, DBaseErrorFlags rhs)
     return lhs;
 }
 
-
 typedef struct DBase DBase;
 typedef struct DBaseEntry DBaseEntry;
 typedef struct DFile DFile;
