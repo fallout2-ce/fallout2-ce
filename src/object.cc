@@ -3853,7 +3853,7 @@ static void objectDeallocate(Object** objectPtr)
         return;
     }
 
-    _gmouse_remove_item_outline(*objectPtr);
+    gameMouseRemoveObjectOutline(*objectPtr);
 
     internal_free(*objectPtr);
 
