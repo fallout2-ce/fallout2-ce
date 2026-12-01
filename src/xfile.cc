@@ -16,15 +16,15 @@
 
 namespace fallout {
 
-typedef enum XFileEnumerationEntryType {
-    XFILE_ENUMERATION_ENTRY_TYPE_FILE,
-    XFILE_ENUMERATION_ENTRY_TYPE_DIRECTORY,
-    XFILE_ENUMERATION_ENTRY_TYPE_DFILE,
-} XFileEnumerationEntryType;
+enum class XFileEnumerationEntryType : unsigned char {
+    File,
+    Directory,
+    DFile,
+};
 
 typedef struct XListEnumerationContext {
     char name[COMPAT_MAX_PATH];
-    unsigned char type;
+    XFileEnumerationEntryType type;
     XList* xlist;
 } XListEnumerationContext;
 
@@ -52,10 +52,10 @@ int xfileClose(XFile* stream)
     int rc;
 
     switch (stream->type) {
-    case XFILE_TYPE_DFILE:
+    case XFileType::DFile:
         rc = dfileClose(stream->dfile);
         break;
-    case XFILE_TYPE_GZFILE:
+    case XFileType::GZFile:
         rc = gzclose(stream->gzfile);
         break;
     default:
@@ -97,7 +97,7 @@ XFile* xfileOpen(const char* filePath, const char* mode)
             return nullptr;
         }
 
-        stream->type = XFILE_TYPE_FILE;
+        stream->type = XFileType::File;
         snprintf(path, sizeof(path), "%s", filePath);
     } else {
         // [filePath] is a relative path. Loop thru open xbases and attempt to
@@ -108,7 +108,7 @@ XFile* xfileOpen(const char* filePath, const char* mode)
                 // Attempt to open dfile stream from dbase.
                 stream->dfile = dfileOpen(curr->dbase, filePath, mode);
                 if (stream->dfile != nullptr) {
-                    stream->type = XFILE_TYPE_DFILE;
+                    stream->type = XFileType::DFile;
                     snprintf(path, sizeof(path), "%s", filePath);
                     break;
                 }
@@ -119,7 +119,7 @@ XFile* xfileOpen(const char* filePath, const char* mode)
                 // Attempt to open plain stream.
                 stream->file = compat_fopen(path, mode);
                 if (stream->file != nullptr) {
-                    stream->type = XFILE_TYPE_FILE;
+                    stream->type = XFileType::File;
                     break;
                 }
             }
@@ -135,12 +135,12 @@ XFile* xfileOpen(const char* filePath, const char* mode)
                 return nullptr;
             }
 
-            stream->type = XFILE_TYPE_FILE;
+            stream->type = XFileType::File;
             snprintf(path, sizeof(path), "%s", filePath);
         }
     }
 
-    if (stream->type == XFILE_TYPE_FILE) {
+    if (stream->type == XFileType::File) {
         // Opened file is a plain stream, which might be gzipped. In this case
         // first two bytes will contain magic numbers.
         int ch1 = fgetc(stream->file);
@@ -150,7 +150,7 @@ XFile* xfileOpen(const char* filePath, const char* mode)
             // gzipped stream.
             fclose(stream->file);
 
-            stream->type = XFILE_TYPE_GZFILE;
+            stream->type = XFileType::GZFile;
             stream->gzfile = compat_gzopen(path, mode);
         } else {
             // File is not gzipped.
@@ -187,10 +187,10 @@ int xfilePrintFormattedArgs(XFile* stream, const char* format, va_list args)
     int rc;
 
     switch (stream->type) {
-    case XFILE_TYPE_DFILE:
+    case XFileType::DFile:
         rc = dfilePrintFormattedArgs(stream->dfile, format, args);
         break;
-    case XFILE_TYPE_GZFILE:
+    case XFileType::GZFile:
         rc = gzvprintf(stream->gzfile, format, args);
         break;
     default:
@@ -209,10 +209,10 @@ int xfileReadChar(XFile* stream)
     int ch;
 
     switch (stream->type) {
-    case XFILE_TYPE_DFILE:
+    case XFileType::DFile:
         ch = dfileReadChar(stream->dfile);
         break;
-    case XFILE_TYPE_GZFILE:
+    case XFileType::GZFile:
         ch = gzgetc(stream->gzfile);
         break;
     default:
@@ -233,10 +233,10 @@ char* xfileReadString(char* string, int size, XFile* stream)
     char* result;
 
     switch (stream->type) {
-    case XFILE_TYPE_DFILE:
+    case XFileType::DFile:
         result = dfileReadString(string, size, stream->dfile);
         break;
-    case XFILE_TYPE_GZFILE:
+    case XFileType::GZFile:
         result = compat_gzgets(stream->gzfile, string, size);
         break;
     default:
@@ -255,10 +255,10 @@ int xfileWriteChar(int ch, XFile* stream)
     int rc;
 
     switch (stream->type) {
-    case XFILE_TYPE_DFILE:
+    case XFileType::DFile:
         rc = dfileWriteChar(ch, stream->dfile);
         break;
-    case XFILE_TYPE_GZFILE:
+    case XFileType::GZFile:
         rc = gzputc(stream->gzfile, ch);
         break;
     default:
@@ -278,10 +278,10 @@ int xfileWriteString(const char* string, XFile* stream)
     int rc;
 
     switch (stream->type) {
-    case XFILE_TYPE_DFILE:
+    case XFileType::DFile:
         rc = dfileWriteString(string, stream->dfile);
         break;
-    case XFILE_TYPE_GZFILE:
+    case XFileType::GZFile:
         rc = gzputs(stream->gzfile, string);
         break;
     default:
@@ -301,10 +301,10 @@ size_t xfileRead(void* ptr, size_t size, size_t count, XFile* stream)
     size_t elementsRead;
 
     switch (stream->type) {
-    case XFILE_TYPE_DFILE:
+    case XFileType::DFile:
         elementsRead = dfileRead(ptr, size, count, stream->dfile);
         break;
-    case XFILE_TYPE_GZFILE:
+    case XFileType::GZFile:
         // FIXME: There is a bug in the return value. Both [dfileRead] and
         // [fread] returns number of elements read, but [gzwrite] have no such
         // concept, it works with bytes, and returns number of bytes read.
@@ -335,10 +335,10 @@ size_t xfileWrite(const void* ptr, size_t size, size_t count, XFile* stream)
     size_t elementsWritten;
 
     switch (stream->type) {
-    case XFILE_TYPE_DFILE:
+    case XFileType::DFile:
         elementsWritten = dfileWrite(ptr, size, count, stream->dfile);
         break;
-    case XFILE_TYPE_GZFILE:
+    case XFileType::GZFile:
         // FIXME: There is a bug in the return value. [fwrite] returns number
         // of elements written (while [dfileWrite] does not support writing at
         // all), but [gzwrite] have no such concept, it works with bytes, and
@@ -362,10 +362,10 @@ int xfileSeek(XFile* stream, long offset, int origin)
     int result;
 
     switch (stream->type) {
-    case XFILE_TYPE_DFILE:
+    case XFileType::DFile:
         result = dfileSeek(stream->dfile, offset, origin);
         break;
-    case XFILE_TYPE_GZFILE:
+    case XFileType::GZFile:
         result = gzseek(stream->gzfile, offset, origin);
         break;
     default:
@@ -384,10 +384,10 @@ long xfileTell(XFile* stream)
     long pos;
 
     switch (stream->type) {
-    case XFILE_TYPE_DFILE:
+    case XFileType::DFile:
         pos = dfileTell(stream->dfile);
         break;
-    case XFILE_TYPE_GZFILE:
+    case XFileType::GZFile:
         pos = gztell(stream->gzfile);
         break;
     default:
@@ -404,10 +404,10 @@ void xfileRewind(XFile* stream)
     assert(stream); // "stream", "xfile.c", 608
 
     switch (stream->type) {
-    case XFILE_TYPE_DFILE:
+    case XFileType::DFile:
         dfileRewind(stream->dfile);
         break;
-    case XFILE_TYPE_GZFILE:
+    case XFileType::GZFile:
         gzrewind(stream->gzfile);
         break;
     default:
@@ -424,10 +424,10 @@ int xfileEof(XFile* stream)
     int rc;
 
     switch (stream->type) {
-    case XFILE_TYPE_DFILE:
+    case XFileType::DFile:
         rc = dfileEof(stream->dfile);
         break;
-    case XFILE_TYPE_GZFILE:
+    case XFileType::GZFile:
         rc = gzeof(stream->gzfile);
         break;
     default:
@@ -446,10 +446,10 @@ long xfileGetSize(XFile* stream)
     long fileSize;
 
     switch (stream->type) {
-    case XFILE_TYPE_DFILE:
+    case XFileType::DFile:
         fileSize = dfileGetSize(stream->dfile);
         break;
-    case XFILE_TYPE_GZFILE:
+    case XFileType::GZFile:
         fileSize = 0;
         break;
     default:
@@ -631,9 +631,9 @@ static bool xlistEnumerate(const char* pattern, XListEnumerationHandler* handler
                         continue;
                     }
 
-                    context.type = XFILE_ENUMERATION_ENTRY_TYPE_DIRECTORY;
+                    context.type = XFileEnumerationEntryType::Directory;
                 } else {
-                    context.type = XFILE_ENUMERATION_ENTRY_TYPE_FILE;
+                    context.type = XFileEnumerationEntryType::File;
                 }
 
                 compat_makepath(context.name, drive, dir, entryName, nullptr);
@@ -651,7 +651,7 @@ static bool xlistEnumerate(const char* pattern, XListEnumerationHandler* handler
         if (xbase->isDbase) {
             DFileFindData dbaseFindData;
             if (dbaseFindFirstEntry(xbase->dbase, &dbaseFindData, pattern)) {
-                context.type = XFILE_ENUMERATION_ENTRY_TYPE_DFILE;
+                context.type = XFileEnumerationEntryType::DFile;
 
                 do {
                     strcpy(context.name, dbaseFindData.fileName);
@@ -677,9 +677,9 @@ static bool xlistEnumerate(const char* pattern, XListEnumerationHandler* handler
                             continue;
                         }
 
-                        context.type = XFILE_ENUMERATION_ENTRY_TYPE_DIRECTORY;
+                        context.type = XFileEnumerationEntryType::Directory;
                     } else {
-                        context.type = XFILE_ENUMERATION_ENTRY_TYPE_FILE;
+                        context.type = XFileEnumerationEntryType::File;
                     }
 
                     compat_makepath(context.name, drive, dir, entryName, nullptr);
@@ -705,9 +705,9 @@ static bool xlistEnumerate(const char* pattern, XListEnumerationHandler* handler
                     continue;
                 }
 
-                context.type = XFILE_ENUMERATION_ENTRY_TYPE_DIRECTORY;
+                context.type = XFileEnumerationEntryType::Directory;
             } else {
-                context.type = XFILE_ENUMERATION_ENTRY_TYPE_FILE;
+                context.type = XFileEnumerationEntryType::File;
             }
 
             compat_makepath(context.name, drive, dir, entryName, nullptr);
@@ -852,7 +852,7 @@ static void xbaseExitHandler(void)
 // 0x4E0278 xlistenumfunc
 static bool xlistEnumerateHandler(XListEnumerationContext* context)
 {
-    if (context->type == XFILE_ENUMERATION_ENTRY_TYPE_DIRECTORY) {
+    if (context->type == XFileEnumerationEntryType::Directory) {
         return true;
     }
 
@@ -861,7 +861,7 @@ static bool xlistEnumerateHandler(XListEnumerationContext* context)
 
 static bool xlistEnumerateDirectoriesHandler(XListEnumerationContext* context)
 {
-    if (context->type != XFILE_ENUMERATION_ENTRY_TYPE_DIRECTORY) {
+    if (context->type != XFileEnumerationEntryType::Directory) {
         return true;
     }
 
