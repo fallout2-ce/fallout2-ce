@@ -39,6 +39,7 @@
 #include "perk.h"
 #include "platform_compat.h"
 #include "proto.h"
+#include "scheduler.h"
 #include "scripts.h"
 #include "settings.h"
 #include "skill.h"
@@ -893,8 +894,6 @@ int characterEditorShow(bool isCreationMode)
 
     int rc = -1;
     while (rc == -1) {
-        sharedFpsLimiter.mark();
-
         _frame_time = getTicks();
         int keyCode = inputGetInput();
 
@@ -923,7 +922,7 @@ int characterEditorShow(bool isCreationMode)
                     messageListItemText = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 119);
                     stringCopy(line2, messageListItemText);
 
-                    showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+                    showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
                     windowRefresh(gCharacterEditorWindow);
 
                     rc = -1;
@@ -941,7 +940,7 @@ int characterEditorShow(bool isCreationMode)
                     messageListItemText = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 143);
                     stringCopy(line2, messageListItemText);
 
-                    showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+                    showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
                     windowRefresh(gCharacterEditorWindow);
 
                     rc = -1;
@@ -959,7 +958,7 @@ int characterEditorShow(bool isCreationMode)
                     messageListItemText = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 158);
                     stringCopy(line2, messageListItemText);
 
-                    showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+                    showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
                     windowRefresh(gCharacterEditorWindow);
 
                     rc = -1;
@@ -977,7 +976,7 @@ int characterEditorShow(bool isCreationMode)
                     messageListItemText = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 161);
                     stringCopy(line2, messageListItemText);
 
-                    if (showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_YES_NO) == 0) {
+                    if (showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::YesNoButtons) == 0) {
                         windowRefresh(gCharacterEditorWindow);
 
                         rc = -1;
@@ -1247,8 +1246,7 @@ int characterEditorShow(bool isCreationMode)
             }
         }
 
-        renderPresent();
-        sharedFpsLimiter.throttle();
+        scheduler.finishUpdate();
     }
 
     if (rc == 0) {
@@ -2286,7 +2284,7 @@ static void characterEditorDrawBigNumber(int x, int y, int flags, int value, int
                     onesBufferPtr,
                     windowWidth);
                 windowRefreshRect(windowHandle, &rect);
-                renderPresent();
+                scheduler.presentNow();
                 delay_ms(BIG_NUM_ANIMATION_DELAY - (getTicks() - _frame_time));
             }
 
@@ -2297,7 +2295,7 @@ static void characterEditorDrawBigNumber(int x, int y, int flags, int value, int
                 onesBufferPtr,
                 windowWidth);
             windowRefreshRect(windowHandle, &rect);
-            renderPresent();
+            scheduler.presentNow();
 
             if (previousValue / 10 != tens) {
                 _frame_time = getTicks();
@@ -2308,7 +2306,7 @@ static void characterEditorDrawBigNumber(int x, int y, int flags, int value, int
                     tensBufferPtr,
                     windowWidth);
                 windowRefreshRect(windowHandle, &rect);
-                renderPresent();
+                scheduler.presentNow();
                 delay_ms(BIG_NUM_ANIMATION_DELAY - (getTicks() - _frame_time));
             }
 
@@ -2319,7 +2317,7 @@ static void characterEditorDrawBigNumber(int x, int y, int flags, int value, int
                 tensBufferPtr,
                 windowWidth);
             windowRefreshRect(windowHandle, &rect);
-            renderPresent();
+            scheduler.presentNow();
         } else {
             blitBufferToBuffer(numbersGraphicBufferPtr + BIG_NUM_WIDTH * tens,
                 BIG_NUM_WIDTH,
@@ -3304,8 +3302,6 @@ static int characterEditorEditAge()
     }
 
     while (true) {
-        sharedFpsLimiter.mark();
-
         _frame_time = getTicks();
         change = 0;
         flags = 0;
@@ -3369,8 +3365,6 @@ static int characterEditorEditAge()
             _repFtime = 4;
 
             while (true) {
-                sharedFpsLimiter.mark();
-
                 _frame_time = getTicks();
 
                 v33++;
@@ -3424,8 +3418,7 @@ static int characterEditorEditAge()
                     break;
                 }
 
-                renderPresent();
-                sharedFpsLimiter.throttle();
+                scheduler.finishUpdate();
             }
         } else {
             windowRefresh(win);
@@ -3433,8 +3426,7 @@ static int characterEditorEditAge()
             delay_ms(1000 / 24 - (getTicks() - _frame_time));
         }
 
-        renderPresent();
-        sharedFpsLimiter.throttle();
+        scheduler.finishUpdate();
     }
 
     critterSetBaseStat(gDude, STAT_AGE, savedAge);
@@ -3539,8 +3531,6 @@ static void characterEditorEditGender()
     _win_set_button_rest_state(btns[savedGender], 1, 0);
 
     while (true) {
-        sharedFpsLimiter.mark();
-
         _frame_time = getTicks();
 
         int eventCode = inputGetInput();
@@ -3582,8 +3572,7 @@ static void characterEditorEditGender()
 
         delay_ms(41 - (getTicks() - _frame_time));
 
-        renderPresent();
-        sharedFpsLimiter.throttle();
+        scheduler.finishUpdate();
     }
 
     characterEditorDrawGender();
@@ -3609,8 +3598,6 @@ static void characterEditorAdjustPrimaryStat(int eventCode)
 
     bool cont = true;
     do {
-        sharedFpsLimiter.mark();
-
         _frame_time = getTicks();
         if (v11 <= 19.2) {
             v11++;
@@ -3664,8 +3651,7 @@ static void characterEditorAdjustPrimaryStat(int eventCode)
             delay_ms(1000 / 24 - (getTicks() - _frame_time));
         }
 
-        renderPresent();
-        sharedFpsLimiter.throttle();
+        scheduler.finishUpdate();
     } while (inputGetInput() != 518 && cont);
 
     characterEditorDrawCard();
@@ -3773,8 +3759,6 @@ static int characterEditorShowOptions()
 
         int rc = 0;
         while (rc == 0) {
-            sharedFpsLimiter.mark();
-
             int keyCode = inputGetInput();
 
             if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
@@ -3792,7 +3776,7 @@ static int characterEditorShowOptions()
                 stringCopy(string5, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 605));
                 stringCopy(string2, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 606));
 
-                if (showDialogBox(nullptr, dialogBody, 2, 169, 126, COLOR_GREEN, nullptr, COLOR_GREEN, DIALOG_BOX_YES_NO) != 0) {
+                if (showDialogBox(nullptr, dialogBody, 2, 169, 126, COLOR_GREEN, nullptr, COLOR_GREEN, DialogBoxOptions::YesNoButtons) != 0) {
                     _ResetPlayer();
                     skillsGetTagged(gCharacterEditorTempTaggedSkills, NUM_TAGGED_SKILLS);
 
@@ -3840,7 +3824,7 @@ static int characterEditorShowOptions()
                     // PRINT TO FILE
                     stringCopy(string4, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 602));
 
-                    if (showSaveFileDialog(string4, fileList, string1, fileListLength, 168, 80, 0) == 0) {
+                    if (showSaveFileDialog(string4, fileList, string1, fileListLength, 168, 80) == 0) {
                         stringAppend(string1, ".");
                         stringAppend(string1, "TXT");
 
@@ -3856,7 +3840,7 @@ static int characterEditorShowOptions()
 
                             stringCopy(string5, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 610));
 
-                            if (showDialogBox(string4, dialogBody, 1, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0x10) != 0) {
+                            if (showDialogBox(string4, dialogBody, 1, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::YesNoButtons) != 0) {
                                 rc = 1;
                             } else {
                                 rc = 0;
@@ -3874,7 +3858,7 @@ static int characterEditorShowOptions()
                                     "%s%s",
                                     compat_strupr(string1),
                                     getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 607));
-                                showDialogBox(string4, nullptr, 0, 169, 126, COLOR_GREEN, nullptr, COLOR_GREEN, 0);
+                                showDialogBox(string4, nullptr, 0, 169, 126, COLOR_GREEN, nullptr, COLOR_GREEN, DialogBoxOptions::None);
                             } else {
                                 soundPlayFile("iisxxxx1");
 
@@ -3883,7 +3867,7 @@ static int characterEditorShowOptions()
                                     getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 611),
                                     compat_strupr(string1),
                                     "!");
-                                showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_GREEN, 0x01);
+                                showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_GREEN, DialogBoxOptions::Large);
                             }
                         }
                     }
@@ -3893,7 +3877,7 @@ static int characterEditorShowOptions()
                     soundPlayFile("iisxxxx1");
 
                     stringCopy(string4, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 615));
-                    showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+                    showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
 
                     rc = 0;
                 }
@@ -3908,7 +3892,7 @@ static int characterEditorShowOptions()
                 if (fileNameListLength != -1) {
                     // NOTE: This value is not copied as in save dialog.
                     char* title = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 601);
-                    int loadFileDialogRc = showLoadFileDialog(title, fileNameList, string3, fileNameListLength, 168, 80, 0);
+                    int loadFileDialogRc = showLoadFileDialog(title, fileNameList, string3, fileNameListLength, 168, 80);
                     if (loadFileDialogRc == -1) {
                         fileNameListFree(&fileNameList, 0);
                         // FIXME: This branch ignores cleanup at the end of the loop.
@@ -3974,7 +3958,7 @@ static int characterEditorShowOptions()
                             stringAppend(string4, string3);
                             stringAppend(string4, "!");
 
-                            showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+                            showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
                         }
 
                         characterEditorResetScreen();
@@ -3988,7 +3972,7 @@ static int characterEditorShowOptions()
                     stringCopy(string4, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 615));
                     rc = 0;
 
-                    showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+                    showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
                 }
             } else if (keyCode == 500 || keyCode == KEY_UPPERCASE_S || keyCode == KEY_LOWERCASE_S) {
                 // SAVE
@@ -4002,7 +3986,7 @@ static int characterEditorShowOptions()
                     stringCopy(string1, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 617));
                     stringCopy(string4, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 600));
 
-                    if (showSaveFileDialog(string4, fileNameList, string1, fileNameListLength, 168, 80, 0) == 0) {
+                    if (showSaveFileDialog(string4, fileNameList, string1, fileNameListLength, 168, 80) == 0) {
                         stringAppend(string1, ".");
                         stringAppend(string1, "GCD");
 
@@ -4016,7 +4000,7 @@ static int characterEditorShowOptions()
                                 getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 609));
                             stringCopy(string5, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 610));
 
-                            if (showDialogBox(string4, dialogBody, 1, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_YES_NO) != 0) {
+                            if (showDialogBox(string4, dialogBody, 1, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::YesNoButtons) != 0) {
                                 shouldSave = true;
                             } else {
                                 shouldSave = false;
@@ -4037,13 +4021,13 @@ static int characterEditorShowOptions()
                                 snprintf(string4, sizeof(string4), "%s%s!",
                                     compat_strupr(string1),
                                     getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 611));
-                                showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                                showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                                 rc = 0;
                             } else {
                                 snprintf(string4, sizeof(string4), "%s%s",
                                     compat_strupr(string1),
                                     getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 607));
-                                showDialogBox(string4, nullptr, 0, 169, 126, COLOR_GREEN, nullptr, COLOR_GREEN, DIALOG_BOX_LARGE);
+                                showDialogBox(string4, nullptr, 0, 169, 126, COLOR_GREEN, nullptr, COLOR_GREEN, DialogBoxOptions::Large);
                                 rc = 1;
                             }
                         }
@@ -4055,7 +4039,7 @@ static int characterEditorShowOptions()
 
                     // Error reading file list!
                     char* msg = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 615);
-                    showDialogBox(msg, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+                    showDialogBox(msg, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
 
                     rc = 0;
                 }
@@ -4063,8 +4047,7 @@ static int characterEditorShowOptions()
 
             windowRefresh(win);
 
-            renderPresent();
-            sharedFpsLimiter.throttle();
+            scheduler.finishUpdate();
         }
 
         windowDestroy(win);
@@ -4090,7 +4073,7 @@ static int characterEditorShowOptions()
 
         // Error reading file list!
         stringCopy(pattern, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 615));
-        showDialogBox(pattern, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+        showDialogBox(pattern, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
         return 0;
     }
 
@@ -4101,7 +4084,7 @@ static int characterEditorShowOptions()
     char title[512];
     stringCopy(title, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 602));
 
-    if (showSaveFileDialog(title, fileNames, fileName, filesCount, 168, 80, 0) == 0) {
+    if (showSaveFileDialog(title, fileNames, fileName, filesCount, 168, 80) == 0) {
         stringAppend(fileName, ".TXT");
 
         title[0] = '\0';
@@ -4118,7 +4101,7 @@ static int characterEditorShowOptions()
             stringCopy(line2, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 610));
 
             const char* lines[] = { line2 };
-            v42 = showDialogBox(title, lines, 1, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0x10);
+            v42 = showDialogBox(title, lines, 1, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::YesNoButtons);
             if (v42) {
                 v42 = 1;
             }
@@ -4138,7 +4121,7 @@ static int characterEditorShowOptions()
                     getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 611),
                     compat_strupr(fileName),
                     "!");
-                showDialogBox(title, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 1);
+                showDialogBox(title, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
             }
         }
     }
@@ -5084,8 +5067,6 @@ static void characterEditorHandleAdjustSkillButtonPressed(int keyCode)
 
     int repeatDelay = 0;
     for (;;) {
-        sharedFpsLimiter.mark();
-
         _frame_time = getTicks();
         if (repeatDelay <= dbl_5018F0) {
             repeatDelay++;
@@ -5110,7 +5091,7 @@ static void characterEditorHandleAdjustSkillButtonPressed(int keyCode)
                         stringCopy(body1, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 132));
                         // Unable to increment it.
                         stringCopy(body2, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 133));
-                        showDialogBox(title, body, 2, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                        showDialogBox(title, body, 2, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                         rc = -1;
                     }
                 } else {
@@ -5118,7 +5099,7 @@ static void characterEditorHandleAdjustSkillButtonPressed(int keyCode)
 
                     // Not enough skill points available.
                     stringCopy(title, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 136));
-                    showDialogBox(title, nullptr, 0, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                    showDialogBox(title, nullptr, 0, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                     rc = -1;
                 }
             } else if (keyCode == 523) {
@@ -5143,7 +5124,7 @@ static void characterEditorHandleAdjustSkillButtonPressed(int keyCode)
                     stringCopy(body1, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 134));
                     // Unable to decrement it.
                     stringCopy(body2, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 135));
-                    showDialogBox(title, body, 2, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                    showDialogBox(title, body, 2, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                     rc = -1;
                 }
             }
@@ -5174,8 +5155,7 @@ static void characterEditorHandleAdjustSkillButtonPressed(int keyCode)
 
             int keyCode = inputGetInput();
             if (keyCode != 522 && keyCode != 524 && rc != -1) {
-                renderPresent();
-                sharedFpsLimiter.throttle();
+                scheduler.finishUpdate();
                 continue;
             }
         }
@@ -5233,7 +5213,7 @@ static void characterEditorToggleTaggedSkill(Skill skill)
             stringCopy(line2, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 141));
 
             const char* lines[] = { line2 };
-            showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+            showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
         }
     }
 
@@ -5357,7 +5337,7 @@ static void characterEditorToggleOptionalTrait(Trait trait)
             stringCopy(line2, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 149));
 
             const char* lines = { line2 };
-            showDialogBox(line1, &lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+            showDialogBox(line1, &lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
         } else {
             for (int index = 0; index < 2; index++) {
                 if (gCharacterEditorTempTraits[index] == -1) {
@@ -6148,8 +6128,6 @@ static int perkDialogHandleInput(int count, void (*refreshProc)())
 
     int rc = 0;
     while (rc == 0) {
-        sharedFpsLimiter.mark();
-
         int keyCode = inputGetInput();
         int v19 = 0;
 
@@ -6263,8 +6241,6 @@ static int perkDialogHandleInput(int count, void (*refreshProc)())
                 gPerkDialogPreviousCurrentLine = -2;
 
                 do {
-                    sharedFpsLimiter.mark();
-
                     _frame_time = getTicks();
                     if (v19 <= dbl_5019BE) {
                         v19++;
@@ -6296,8 +6272,7 @@ static int perkDialogHandleInput(int count, void (*refreshProc)())
                         delay_ms(1000 / _repFtime - (getTicks() - _frame_time));
                     }
 
-                    renderPresent();
-                    sharedFpsLimiter.throttle();
+                    scheduler.finishUpdate();
                 } while (inputGetInput() != 574);
 
                 break;
@@ -6307,8 +6282,6 @@ static int perkDialogHandleInput(int count, void (*refreshProc)())
 
                 if (count > 11) {
                     do {
-                        sharedFpsLimiter.mark();
-
                         _frame_time = getTicks();
                         if (v19 <= dbl_5019BE) {
                             v19++;
@@ -6341,13 +6314,10 @@ static int perkDialogHandleInput(int count, void (*refreshProc)())
                             delay_ms(1000 / _repFtime - (getTicks() - _frame_time));
                         }
 
-                        renderPresent();
-                        sharedFpsLimiter.throttle();
+                        scheduler.finishUpdate();
                     } while (inputGetInput() != 575);
                 } else {
                     do {
-                        sharedFpsLimiter.mark();
-
                         _frame_time = getTicks();
                         if (v19 <= dbl_5019BE) {
                             v19++;
@@ -6375,8 +6345,7 @@ static int perkDialogHandleInput(int count, void (*refreshProc)())
                             delay_ms(1000 / _repFtime - (getTicks() - _frame_time));
                         }
 
-                        renderPresent();
-                        sharedFpsLimiter.throttle();
+                        scheduler.finishUpdate();
                     } while (inputGetInput() != 575);
                 }
                 break;
@@ -6405,8 +6374,7 @@ static int perkDialogHandleInput(int count, void (*refreshProc)())
             }
         }
 
-        renderPresent();
-        sharedFpsLimiter.throttle();
+        scheduler.finishUpdate();
     }
 
     return rc;

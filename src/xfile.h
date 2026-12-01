@@ -10,11 +10,11 @@
 
 namespace fallout {
 
-typedef enum XFileType {
-    XFILE_TYPE_FILE,
-    XFILE_TYPE_DFILE,
-    XFILE_TYPE_GZFILE,
-} XFileType;
+enum class XFileType : int {
+    File,
+    DFile,
+    GZFile,
+};
 
 // A universal database of files.
 typedef struct XBase {

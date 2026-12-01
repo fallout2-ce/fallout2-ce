@@ -47,6 +47,7 @@
 #include "proto.h"
 #include "queue.h"
 #include "random.h"
+#include "scheduler.h"
 #include "scripts.h"
 #include "settings.h"
 #include "sfall_callbacks.h"
@@ -578,7 +579,7 @@ int lsgSaveGame(LoadSaveMode mode)
         const char* body[] = {
             _str1,
         };
-        showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+        showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
 
         loadSaveMessageListReset();
 
@@ -618,7 +619,7 @@ int lsgSaveGame(LoadSaveMode mode)
             _str1,
             _str2,
         };
-        showDialogBox(_str0, body, 2, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+        showDialogBox(_str0, body, 2, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
 
         lsgWindowFree(LoadSaveWindowType::SaveGame);
 
@@ -656,8 +657,6 @@ int lsgSaveGame(LoadSaveMode mode)
     int rc = -1;
     int doubleClickSlot = -1;
     while (rc == -1) {
-        sharedFpsLimiter.mark();
-
         unsigned int tick = getTicks();
         int keyCode = inputGetInput();
         bool selectionChanged = false;
@@ -803,7 +802,7 @@ int lsgSaveGame(LoadSaveMode mode)
                 rc = 1;
                 // Save game already exists, overwrite?
                 const char* title = getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 131);
-                if (showDialogBox(title, nullptr, 0, 169, 131, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_YES_NO) == 0) {
+                if (showDialogBox(title, nullptr, 0, 169, 131, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::YesNoButtons) == 0) {
                     rc = -1;
                 }
             } else {
@@ -821,8 +820,6 @@ int lsgSaveGame(LoadSaveMode mode)
             unsigned int lastStepTick = 0;
 
             do {
-                sharedFpsLimiter.mark();
-
                 unsigned int now = getTicks();
                 bool shouldStep = false;
 
@@ -910,8 +907,7 @@ int lsgSaveGame(LoadSaveMode mode)
                 keyCode = inputGetInput();
 
                 renderFpsCounter();
-                renderPresent();
-                sharedFpsLimiter.throttle();
+                scheduler.finishUpdate();
             } while (keyCode != 505 && keyCode != 503);
         } else {
             if (selectionChanged) {
@@ -971,7 +967,7 @@ int lsgSaveGame(LoadSaveMode mode)
                 const char* body[1] = {
                     _str1,
                 };
-                showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                 rc = -1;
             } else if (v50 == 0) {
                 gameMouseSetCursor(MOUSE_CURSOR_ARROW);
@@ -991,7 +987,7 @@ int lsgSaveGame(LoadSaveMode mode)
                     const char* body[1] = {
                         _str1,
                     };
-                    showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                    showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
 
                     if (_GetSlotList() == -1) {
                         windowRefresh(gLoadSaveWindow);
@@ -1012,7 +1008,7 @@ int lsgSaveGame(LoadSaveMode mode)
                             _str1,
                             _str2,
                         };
-                        showDialogBox(_str0, body, 2, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                        showDialogBox(_str0, body, 2, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
 
                         lsgWindowFree(LoadSaveWindowType::SaveGame);
 
@@ -1057,8 +1053,7 @@ int lsgSaveGame(LoadSaveMode mode)
         }
 
         renderFpsCounter();
-        renderPresent();
-        sharedFpsLimiter.throttle();
+        scheduler.finishUpdate();
     }
 
     gameMouseSetCursor(MOUSE_CURSOR_ARROW);
@@ -1159,7 +1154,7 @@ int lsgLoadGame(LoadSaveMode mode)
         soundPlayFile("iisxxxx1");
         stringCopy(_str0, getmsg(&gLoadSaveMessageList, &messageListItem, 134));
         stringCopy(_str1, getmsg(&gLoadSaveMessageList, &messageListItem, 135));
-        showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+        showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
 
         loadSaveMessageListReset();
         mapNewMap();
@@ -1203,7 +1198,7 @@ int lsgLoadGame(LoadSaveMode mode)
     if (_GetSlotList() == -1) {
         gameMouseSetCursor(MOUSE_CURSOR_ARROW);
         windowRefresh(gLoadSaveWindow);
-        renderPresent();
+        scheduler.presentNow();
         if (mode == LoadSaveMode::FromMainMenu) {
             mainMenuShowSubscreen(true);
         }
@@ -1211,7 +1206,7 @@ int lsgLoadGame(LoadSaveMode mode)
         stringCopy(_str0, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 106));
         stringCopy(_str1, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 107));
         snprintf(_str2, sizeof(_str2), "\"%s\\\"", "SAVEGAME");
-        showDialogBox(_str0, body, 2, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+        showDialogBox(_str0, body, 2, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
         lsgWindowFree(windowType);
         return -1;
     }
@@ -1258,7 +1253,7 @@ int lsgLoadGame(LoadSaveMode mode)
     _ShowSlotList(LoadSaveWindowType::LoadGame);
     _DrawInfoBox(_slot_cursor);
     windowRefresh(gLoadSaveWindow);
-    renderPresent();
+    scheduler.presentNow();
     if (mode == LoadSaveMode::FromMainMenu) {
         mainMenuShowSubscreen(true);
     }
@@ -1268,8 +1263,6 @@ int lsgLoadGame(LoadSaveMode mode)
 
     int doubleClickSlot = -1;
     while (rc == -1) {
-        sharedFpsLimiter.mark();
-
         unsigned int time = getTicks();
         int keyCode = devAutoloadPending ? kLoadSaveActionDone : inputGetInput();
         devAutoloadPending = false;
@@ -1424,8 +1417,6 @@ int lsgLoadGame(LoadSaveMode mode)
             unsigned int lastStepTick = 0;
 
             do {
-                sharedFpsLimiter.mark();
-
                 unsigned int now = getTicks();
                 bool shouldStep = false;
 
@@ -1512,8 +1503,7 @@ int lsgLoadGame(LoadSaveMode mode)
                 keyCode = inputGetInput();
 
                 renderFpsCounter();
-                renderPresent();
-                sharedFpsLimiter.throttle();
+                scheduler.finishUpdate();
             } while (keyCode != 505 && keyCode != 503);
         } else {
             if (selectionChanged) {
@@ -1564,14 +1554,14 @@ int lsgLoadGame(LoadSaveMode mode)
                 stringCopy(_str0, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 134));
                 stringCopy(_str1, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 136));
                 stringCopy(_str2, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 135));
-                showDialogBox(_str0, body, 2, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                showDialogBox(_str0, body, 2, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                 rc = -1;
                 break;
             case LoadSaveSlotState::Error:
                 soundPlayFile("iisxxxx1");
                 stringCopy(_str0, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 134));
                 stringCopy(_str1, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 136));
-                showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                 rc = -1;
                 break;
             default:
@@ -1580,7 +1570,7 @@ int lsgLoadGame(LoadSaveMode mode)
                     soundPlayFile("iisxxxx1");
                     stringCopy(_str0, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 134));
                     stringCopy(_str1, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 135));
-                    showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                    showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                     mapNewMap();
                     _game_user_wants_to_quit = GAME_QUIT_REQUEST_MAIN_MENU;
                     rc = -1;
@@ -1590,8 +1580,7 @@ int lsgLoadGame(LoadSaveMode mode)
         }
 
         renderFpsCounter();
-        renderPresent();
-        sharedFpsLimiter.throttle();
+        scheduler.finishUpdate();
     }
 
     if (mode == LoadSaveMode::FromMainMenu && rc == 0) {

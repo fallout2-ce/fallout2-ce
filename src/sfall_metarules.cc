@@ -2440,11 +2440,11 @@ void mf_message_box(OpcodeContext& ctx)
         pch = strchr(pch + 1, '\n');
     }
 
-    int flags = DIALOG_BOX_LARGE | DIALOG_BOX_YES_NO;
+    DialogBoxOptions flags = DialogBoxOptions::Large | DialogBoxOptions::YesNoButtons;
     if (ctx.numArgs() > 1) {
         int flagParam = ctx.arg(1).asInt();
         if (flagParam != -1) {
-            flags = flagParam;
+            flags = static_cast<DialogBoxOptions>(flagParam);
         }
     }
 

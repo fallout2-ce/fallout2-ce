@@ -1322,7 +1322,7 @@ static void op_create_message_window(Program* program)
         COLOR_AMBER,
         nullptr,
         COLOR_AMBER,
-        DIALOG_BOX_LARGE);
+        DialogBoxOptions::Large);
     showing = false;
 
     internal_free(copy);

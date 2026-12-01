@@ -44,6 +44,7 @@
 #include "proto_instance.h"
 #include "random.h"
 #include "reaction.h"
+#include "scheduler.h"
 #include "scripts.h"
 #include "settings.h"
 #include "sfall_script_hooks.h"
@@ -2257,14 +2258,11 @@ void InventoryDialogBase::run()
 void InventoryDialogBase::runFrames()
 {
     for (;;) {
-        sharedFpsLimiter.mark();
-
         if (!handleFrame()) {
             break;
         }
 
-        renderPresent();
-        sharedFpsLimiter.throttle();
+        scheduler.finishUpdate();
     }
 }
 
@@ -5334,8 +5332,6 @@ void InventoryDialogBase::openContextMenu(int keyCode, int inventoryWindowType)
 
     MouseButtonEvent mouseEvent;
     do {
-        sharedFpsLimiter.mark();
-
         inputGetInput();
 
         contextMenuTick();
@@ -5347,8 +5343,7 @@ void InventoryDialogBase::openContextMenu(int keyCode, int inventoryWindowType)
             return;
         }
 
-        renderPresent();
-        sharedFpsLimiter.throttle();
+        scheduler.finishUpdate();
     } while ((mouseEvent & MouseButtonEvent::LeftButtonDownRepeat) != MouseButtonEvent::LeftButtonDownRepeat);
 
     inventorySetCursor(INVENTORY_WINDOW_CURSOR_BLANK);
@@ -5424,8 +5419,6 @@ int InventoryDialogBase::presentContextMenu(int inventoryWindowType, const Inven
     int menuItemIndex = 0;
     int previousMouseY = y;
     while ((mouseGetEvent() & MouseButtonEvent::LeftButtonUp) == MouseButtonEvent::None) {
-        sharedFpsLimiter.mark();
-
         inputGetInput();
 
         contextMenuTick();
@@ -5446,8 +5439,7 @@ int InventoryDialogBase::presentContextMenu(int inventoryWindowType, const Inven
             previousMouseY = y;
         }
 
-        renderPresent();
-        sharedFpsLimiter.throttle();
+        scheduler.finishUpdate();
     }
 
     buttonDestroy(btn);
@@ -5949,7 +5941,7 @@ bool NPCLootDialog::handleFrame()
                 // Sorry, you cannot carry that much.
                 messageListItem.num = 31;
                 if (messageListGetItem(&gInventoryMessageList, &messageListItem)) {
-                    showDialogBox(messageListItem.text, nullptr, 0, 169, 117, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+                    showDialogBox(messageListItem.text, nullptr, 0, 169, 117, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
                 }
             }
         }
@@ -6386,12 +6378,9 @@ bool InventoryDialogBase::dragItem(Object* item)
     }
 
     do {
-        sharedFpsLimiter.mark();
-
         inputGetInput();
 
-        renderPresent();
-        sharedFpsLimiter.throttle();
+        scheduler.finishUpdate();
     } while ((mouseGetEvent() & MouseButtonEvent::LeftButtonRepeat) != MouseButtonEvent::None);
 
     if (itemInventoryFrmImage.isLocked()) {
@@ -7234,8 +7223,6 @@ static int inventoryQuantitySelect(int inventoryWindowType, Object* item, int ma
 
     bool isTyping = false;
     for (;;) {
-        sharedFpsLimiter.mark();
-
         int keyCode = inputGetInput();
         if (keyCode == KEY_ESCAPE) {
             inventoryQuantityWindowFree(inventoryWindowType);
@@ -7270,8 +7257,6 @@ static int inventoryQuantitySelect(int inventoryWindowType, Object* item, int ma
 
                         unsigned int delay = 100;
                         while ((mouseGetEvent() & MouseButtonEvent::LeftButtonRepeat) != MouseButtonEvent::None) {
-                            sharedFpsLimiter.mark();
-
                             if (value < max) {
                                 value++;
                             }
@@ -7284,8 +7269,7 @@ static int inventoryQuantitySelect(int inventoryWindowType, Object* item, int ma
                                 inputPauseForTocks(delay);
                             }
 
-                            renderPresent();
-                            sharedFpsLimiter.throttle();
+                            scheduler.finishUpdate();
                         }
                     } else {
                         if (value < max) {
@@ -7308,8 +7292,6 @@ static int inventoryQuantitySelect(int inventoryWindowType, Object* item, int ma
 
                         unsigned int delay = 100;
                         while ((mouseGetEvent() & MouseButtonEvent::LeftButtonRepeat) != MouseButtonEvent::None) {
-                            sharedFpsLimiter.mark();
-
                             if (value > min) {
                                 value--;
                             }
@@ -7322,8 +7304,7 @@ static int inventoryQuantitySelect(int inventoryWindowType, Object* item, int ma
                                 inputPauseForTocks(delay);
                             }
 
-                            renderPresent();
-                            sharedFpsLimiter.throttle();
+                            scheduler.finishUpdate();
                         }
                     } else {
                         if (value > min) {
@@ -7364,8 +7345,7 @@ static int inventoryQuantitySelect(int inventoryWindowType, Object* item, int ma
             }
         }
 
-        renderPresent();
-        sharedFpsLimiter.throttle();
+        scheduler.finishUpdate();
     }
 
     inventoryQuantityWindowFree(inventoryWindowType);
