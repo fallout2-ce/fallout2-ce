@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <functional>
 #include <stdio.h>
+#include <string>
 #include <string_view>
 
 #include "art.h"
@@ -392,27 +393,14 @@ namespace {
         } // namespace file
 
         namespace alert {
-            typedef enum DialogType {
-                DIALOG_TYPE_MEDIUM,
-                DIALOG_TYPE_LARGE,
-                DIALOG_TYPE_COUNT,
-            } DialogType;
-
-            // 0x5108C8 dbox
-            constexpr InterfaceFrmId kDialogBoxBackgroundFrmIds[DIALOG_TYPE_COUNT] = {
-                InterfaceFrameId::MediumDialog,
-                InterfaceFrameId::LargeDialog,
-            };
 
             struct DialogConfig {
                 InterfaceFrmId backgroundFrameId;
                 int x, y, doneX, doneY, lines;
             };
 
-            constexpr DialogConfig kDialogConfigs[DIALOG_TYPE_COUNT] = {
-                { InterfaceFrameId::MediumDialog, 29, 23, 51, 81, 5 },
-                { InterfaceFrameId::LargeDialog, 29, 27, 37, 98, 6 }
-            };
+            constexpr DialogConfig kMediumDialogConfig = { InterfaceFrameId::MediumDialog, 29, 23, 51, 81, 5 };
+            constexpr DialogConfig kLargeDialogConfig = { InterfaceFrameId::LargeDialog, 29, 27, 37, 98, 6 };
 
             struct DialogFrms {
                 FrmImage done;
@@ -666,7 +654,7 @@ const char* showDescriptionInputDialog(const char* title, const char* currentInp
 }
 
 // 0x41CF20 dialog_out
-int showDialogBox(const char* title, const char** body, int bodyLength, int x, int y, ColorWithFlags titleColor, const char* secondaryButtonText, ColorWithFlags bodyColor, int flags)
+int showDialogBox(const char* title, const char** body, int bodyLength, int x, int y, ColorWithFlags titleColor, const char* secondaryButtonText, ColorWithFlags bodyColor, DialogBoxOptions flags)
 {
     using namespace fallout::dbox;
 
@@ -678,10 +666,10 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
     bool hasTwoButtons = (secondaryButtonText != nullptr);
     const bool hasTitle = (title != nullptr);
 
-    if ((flags & DIALOG_BOX_YES_NO) != 0) {
+    if ((flags & DialogBoxOptions::YesNoButtons) != DialogBoxOptions::None) {
         hasTwoButtons = true;
-        flags |= DIALOG_BOX_LARGE;
-        flags &= ~DIALOG_BOX_NO_BUTTONS;
+        flags = flags | DialogBoxOptions::Large;
+        flags = flags & ~DialogBoxOptions::NoButtons;
     }
 
     int maximumLineWidth = hasTitle ? fontGetStringWidth(title) : 0;
@@ -690,22 +678,20 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
     }
 
     int linesCount = bodyLength;
-    int dialogType;
+    alert::DialogConfig config;
 
-    if ((flags & DIALOG_BOX_LARGE) != 0 || hasTwoButtons) {
-        dialogType = alert::DIALOG_TYPE_LARGE;
-    } else if ((flags & DIALOG_BOX_MEDIUM) != 0) {
-        dialogType = alert::DIALOG_TYPE_MEDIUM;
+    if ((flags & DialogBoxOptions::Large) != DialogBoxOptions::None || hasTwoButtons) {
+        config = alert::kLargeDialogConfig;
+    } else if ((flags & DialogBoxOptions::Medium) != DialogBoxOptions::None) {
+        config = alert::kMediumDialogConfig;
     } else {
         if (hasTitle) linesCount++;
 
-        dialogType = (maximumLineWidth > 168 || linesCount > 5) ? alert::DIALOG_TYPE_LARGE : alert::DIALOG_TYPE_MEDIUM;
+        config = (maximumLineWidth > 168 || linesCount > 5) ? alert::kLargeDialogConfig : alert::kMediumDialogConfig;
     }
 
-    alert::DialogConfig config = alert::kDialogConfigs[dialogType];
-
     FrmImage bg;
-    if (!bg.lock(alert::kDialogBoxBackgroundFrmIds[dialogType])) return -1;
+    if (!bg.lock(config.backgroundFrameId)) return -1;
 
     // Maintain original position in original resolution, otherwise center it.
     x += (screenGetWidth() - 640) / 2;
@@ -721,8 +707,8 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
     alert::DialogFrms frms;
 
     // Resources init
-    const bool hasPrimaryButton = (flags & DIALOG_BOX_NO_BUTTONS) == 0;
-    const bool hasSecondaryButton = hasTwoButtons && dialogType == alert::DIALOG_TYPE_LARGE;
+    const bool hasPrimaryButton = (flags & DialogBoxOptions::NoButtons) == DialogBoxOptions::None;
+    const bool hasSecondaryButton = hasTwoButtons && config.backgroundFrameId == InterfaceFrameId::LargeDialog;
 
     if (hasPrimaryButton || hasSecondaryButton) {
         if (!alert::loadImages(frms) || !messageListInit(&messageList)) return -1;
@@ -747,7 +733,7 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
             blitBufferToBuffer(frms.done.getData(), frms.done.getWidth(), frms.done.getHeight(), frms.done.getWidth(),
                 windowBuf + bgWidth * config.doneY + doneBoxX, bgWidth);
 
-            messageListItem.num = ((flags & DIALOG_BOX_YES_NO) == 0) ? 100 : 101; // 100 - DONE, 101 - YES
+            messageListItem.num = ((flags & DialogBoxOptions::YesNoButtons) == DialogBoxOptions::None) ? 100 : 101; // 100 - DONE, 101 - YES
             if (messageListGetItem(&messageList, &messageListItem)) {
                 fontDrawText(windowBuf + bgWidth * (config.doneY + 3) + doneBoxX + 35,
                     messageListItem.text, bgWidth, bgWidth, COLOR_DARK_YELLOW);
@@ -761,7 +747,7 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
 
         // Second button
         if (hasSecondaryButton) {
-            if ((flags & DIALOG_BOX_YES_NO) != 0) {
+            if ((flags & DialogBoxOptions::YesNoButtons) != DialogBoxOptions::None) {
                 secondaryButtonText = getmsg(&messageList, &messageListItem, 102); // 102 - NO
             }
 
@@ -794,7 +780,7 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
         int bgWidth = bg.getWidth();
         int xOffset = 0;
 
-        if ((flags & DIALOG_BOX_NO_HORIZONTAL_CENTERING) != 0) {
+        if ((flags & DialogBoxOptions::NoHorizontalCentering) != DialogBoxOptions::None) {
             xOffset = config.x;
         } else {
             xOffset = (bgWidth - fontGetStringWidth(text)) / 2;
@@ -804,7 +790,7 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
     };
 
     // Vertical center
-    if ((flags & DIALOG_BOX_NO_VERTICAL_CENTERING) == 0) {
+    if ((flags & DialogBoxOptions::NoVerticalCentering) == DialogBoxOptions::None) {
         int numberOfLines = hasTitle ? 1 : 0;
 
         for (int index = 0; index < bodyLength; index++) {
@@ -879,7 +865,7 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
         } else if (keyCode == KEY_ESCAPE || keyCode == btnId::cancel) { // Second button (NO) or ESC
             rc = 0;
         } else {
-            if ((flags & DIALOG_BOX_YES_NO) != 0) {
+            if ((flags & DialogBoxOptions::YesNoButtons) != DialogBoxOptions::None) {
                 if (keyCode == KEY_UPPERCASE_Y || keyCode == KEY_LOWERCASE_Y) {
                     rc = 1;
                 } else if (keyCode == KEY_UPPERCASE_N || keyCode == KEY_LOWERCASE_N) {
@@ -923,7 +909,7 @@ namespace {
 } // namespace
 
 // 0x41DE90 file_dialog
-int showLoadFileDialog(char* title, char** fileList, char* dest, int fileListLength, int x, int y, int flags)
+int showLoadFileDialog(char* title, char** fileList, char* dest, int fileListLength, int x, int y)
 {
     using namespace fallout::dbox;
     ScopedFont mainFont(103);
@@ -1051,7 +1037,7 @@ namespace {
 } // namespace
 
 // 0x41EA78 save_file_dialog
-int showSaveFileDialog(char* title, char** fileList, char* dest, int fileListLength, int x, int y, int flags)
+int showSaveFileDialog(char* title, char** fileList, char* dest, int fileListLength, int x, int y)
 {
     using namespace fallout::dbox;
     ScopedFont mainFont(103);
