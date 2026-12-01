@@ -16,7 +16,6 @@ enum class DBaseFormat : int {
 
 enum class DBaseErrorFlags : unsigned int {
     None = 0,
-    Unused = 1,
     Empty = 2,
     Descriptors = 4,
     Zip64 = 8,
