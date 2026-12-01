@@ -474,7 +474,8 @@ protected:
     virtual void exitContainer(int keyCode);
     void openContextMenu(int keyCode, int inventoryWindowType);
     virtual InventoryContextMenuSelection contextMenuSelection(int keyCode,
-        Object* item, Object** itemSlot, Object* owner, ItemType itemType) = 0;
+        Object* item, Object** itemSlot, Object* owner, ItemType itemType)
+        = 0;
     virtual void useContextMenuDrug(Object* item, Object** itemSlot, Object* owner, Object* drugRecipient);
     void removeContextMenuDrug(Object* item, Object** itemSlot, Object* owner, RemoveInventoryObjectHookReason reason);
     int presentContextMenu(int inventoryWindowType, const InventoryContextMenuActions& actions,
