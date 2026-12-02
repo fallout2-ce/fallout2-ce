@@ -1174,7 +1174,7 @@ Skill partyMemberGetBestSkill(Object* object)
 // Returns party member with highest skill level.
 //
 // 0x495560 partyMemberWithHighestSkill
-Object* partyMemberGetBestInSkill(Skill skill)
+Object* partyMemberGetBestInSkill(Skill skill, bool (*isEligible)(Object*, Skill))
 {
     int bestValue = 0;
     Object* bestPartyMember = nullptr;
@@ -1182,6 +1182,10 @@ Object* partyMemberGetBestInSkill(Skill skill)
     for (int index = 0; index < gPartyMembersLength; index++) {
         Object* object = gPartyMembers[index].object;
         if ((object->flags & OBJECT_HIDDEN) == OBJECT_NONE && ProtoId(object).objectType() == OBJ_TYPE_CRITTER) {
+            if (isEligible != nullptr && !isEligible(object, skill)) {
+                continue;
+            }
+
             int value = skillGetValue(object, skill);
             if (value > bestValue) {
                 bestValue = value;
