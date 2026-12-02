@@ -42,6 +42,12 @@ enum class SettingApplyPolicy {
     Restart,
 };
 
+enum class CritterHighlightMode {
+    Off,
+    Always,
+    Obstructed,
+};
+
 using SettingValue = std::variant<bool, int, double, std::string>;
 
 struct SettingChoice {
@@ -208,6 +214,7 @@ struct PreferencesSettings {
     ViolenceLevel violence_level = VIOLENCE_LEVEL_MAXIMUM_BLOOD;
     TargetHighlight target_highlight = TARGET_HIGHLIGHT_TARGETING_ONLY;
     bool item_highlight = true;
+    CritterHighlightMode critter_highlight = CritterHighlightMode::Off;
     bool combat_looks = false;
     bool combat_messages = true;
     bool combat_taunts = true;
