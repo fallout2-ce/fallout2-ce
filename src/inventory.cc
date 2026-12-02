@@ -318,7 +318,8 @@ typedef struct InventoryLootLayout {
     int partyArmorSlotY;
 } InventoryLootLayout;
 
-typedef struct InventoryScroller {
+template <typename Context>
+struct InventoryScroller {
     Rect hitRect;
     int* offsetPtr;
     int step;
@@ -330,59 +331,502 @@ typedef struct InventoryScroller {
     int keyPageDown;
     int keyHome;
     int keyEnd;
-    void (*redraw)(const InventoryScroller& scroller, void* context);
-    void* redrawContext;
+    void (*redraw)(int offset, Context* context);
+    Context* redrawContext;
     bool refreshWindow;
-} InventoryScroller;
 
-typedef struct InventoryScrollerDisplayContext {
-    int inventoryWindowType;
+    void handleInput(int keyCode, MouseButtonEvent mouseEvent) const;
+
+private:
+    void jumpTo(int offset) const;
+    void scroll(int direction) const;
+    void page(int direction) const;
+};
+
+struct InventoryContextMenuActions {
+    const GameMouseActionMenuItem* items;
+    int length;
+};
+
+struct InventoryContextMenuSelection {
+    InventoryContextMenuActions actions;
+    // Null selects the current left-pane root when the action is performed.
+    Object* drugRecipient = nullptr;
+};
+
+struct InventorySlotSelection {
+    Object* item = nullptr;
+    Object** itemSlot = nullptr;
+    Object* owner = nullptr;
+    int quantity = 0;
+};
+
+class InventoryContainerPath {
+public:
+    Object* root() const { return objects_[0]; }
+    Object* current() const { return objects_[depth_]; }
+    Object* parent() const
+    {
+        assert(depth_ > 0);
+        return objects_[depth_ - 1];
+    }
+    int depth() const { return depth_; }
+    int& offset() { return offsets_[depth_]; }
+    int rootOffset() const { return offsets_[0]; }
+    Inventory* inventory() const { return inventory_; }
+    InventoryItem* slot(int slotIndex) const;
+    void setInventory(Inventory* inventory) { inventory_ = inventory; }
+
+    void reset(Object* root)
+    {
+        depth_ = 0;
+        objects_[0] = root;
+        offsets_[0] = 0;
+        inventory_ = &root->data.inventory;
+    }
+
+    void enter(Object* container)
+    {
+        assert(depth_ < 9);
+        depth_++;
+        objects_[depth_] = container;
+        offsets_[depth_] = 0;
+        inventory_ = &container->data.inventory;
+    }
+
+    void leave()
+    {
+        assert(depth_ > 0);
+        depth_--;
+        inventory_ = &current()->data.inventory;
+    }
+
+private:
+    Object* objects_[10] {};
+    int offsets_[10] {};
+    int depth_ = 0;
+    Inventory* inventory_ = nullptr;
+};
+
+class InventoryPartyNavigator {
+public:
+    void add(Object* target) { targets_.push_back(target); }
+    void select(Object* target);
+    bool canCycle() const { return targets_.size() > 1; }
+    Object* cycle(int direction);
+
+private:
+    std::vector<Object*> targets_;
+    int index_ = 0;
+};
+
+class InventoryDialogBase {
+public:
+    explicit InventoryDialogBase(GameMode::Flags initialGameMode)
+        : gameMode(initialGameMode)
+    {
+    }
+
+    virtual ~InventoryDialogBase() = default;
+    virtual void run();
+    virtual void renderInventory(int stackOffset, int dragSlotIndex) = 0;
+    virtual ConstBuffer2D backgroundBuffer(InterfaceFrameId fallbackFrmId, FrmImage& fallbackImage, int& sourceXOffset);
+    virtual void renderPortraits();
+    virtual InventorySlotSelection resolveItemSlot(int keyCode);
+    std::pair<int, int> windowMax() const { return { windowMaxX, windowMaxY }; }
+    int hoveredSlotKey() const { return currentHoveredSlotKey; }
+    void setHoveredSlotKey(int keyCode) { currentHoveredSlotKey = keyCode; }
+
+protected:
+    virtual bool open() = 0;
+    virtual bool handleFrame() = 0;
+    virtual void close() = 0;
+    virtual void updateLayout();
+    virtual void createWindow() = 0;
+    virtual std::pair<int, int> windowSize() const = 0;
+    virtual void drawWindowBackground(Buffer2D dest, InterfaceFrameId fallbackFrmId);
+    virtual void createItemButtons() = 0;
+    virtual std::pair<int, int> doneButtonPosition() const;
+    virtual void createScrollAndBodyButtons() = 0;
+    virtual void createAdditionalButtons();
+    virtual void resetScrollButtons();
+    virtual void contextMenuTick();
+    virtual void contextMenuLook(Object* item);
+    virtual void contextMenuExamine(Object* item);
+    virtual void redrawAfterContextMenu();
+    virtual void contextMenuRedraw(int inventoryWindowType, int actionMenuItem);
+    virtual void contextMenuRedrawExtra();
+    virtual std::pair<int, int> portraitPosition(int index) const = 0;
+    virtual int portraitWindow() const;
+    virtual InterfaceFrameId portraitBackgroundFrame(int index) const = 0;
+    virtual void restorePortraitBackground(Buffer2D dest, const Rect& rect, int index);
+    virtual void renderPortraitOverlay(unsigned char* windowBuffer, int pitch, const Rect& rect, int index);
+    bool beginPortraitRendering();
+    void finishPortraitRendering();
+    void renderLeftPortrait(Rotation rotation);
+    void renderPortraitArt(Art* art, int frame, Rotation rotation, int index);
+    void setupInventory();
+    void createStandardWindow(InventoryWindowType inventoryWindowType, bool centerAtVanillaWidth);
+    void exitInventory();
+    void stripEquippedItems();
+    void restoreEquippedItems();
+    virtual void enterContainer(int keyCode);
+    virtual void exitContainer(int keyCode);
+    void openContextMenu(int keyCode, int inventoryWindowType);
+    virtual InventoryContextMenuSelection contextMenuSelection(int keyCode,
+        Object* item, Object** itemSlot, Object* owner, ItemType itemType)
+        = 0;
+    virtual void useContextMenuDrug(Object* item, Object** itemSlot, Object* owner, Object* drugRecipient);
+    void removeContextMenuDrug(Object* item, Object** itemSlot, Object* owner, RemoveInventoryObjectHookReason reason);
+    int presentContextMenu(int inventoryWindowType, const InventoryContextMenuActions& actions,
+        unsigned char* windowBuffer, int x, int y, FrmImage& backgroundFrmImage);
+    void performContextMenuAction(int keyCode, int actionMenuItem,
+        Object* item, Object** itemSlot, Object* owner, int quantity, ItemType itemType, Object* drugRecipient);
+    void dropContextMenuItem(int keyCode, Object* item, Object** itemSlot, Object* owner, int quantity);
+    void useContextMenuItem(int keyCode, Object* item, Object** itemSlot,
+        Object* owner, ItemType itemType, Object* drugRecipient);
+    void unloadContextMenuItem(Object* item, Object** itemSlot, Object* owner);
+    void runFrames();
+    bool dragItem(Object* item);
+    static void createSlotButtons(int baseKeyCode, int scrollerX, int scrollerY, int columns);
+    static int createStandardScrollButton(int x, int keyCode, bool up);
+    void createSinglePaneScrollAndBodyButtons(int scrollX, int bodyX);
+    static void renderSlot(const InventoryItem& inventoryItem, unsigned char* dest, int pitch, bool isDragged);
+    static void renderSlotGrid(const Inventory& inventory, int stackOffset, int dragSlotIndex,
+        int visibleSlots, int columns, unsigned char* dest, int pitch);
+
+    int visibleSlots = 6;
+    int inventoryScrollUpButton = -1;
+    int inventoryScrollDownButton = -1;
+    int windowMaxX = 0;
+    int windowMaxY = 0;
+    int currentHoveredSlotKey = -1;
+    bool uiWasDisabled = false;
+
+private:
+    GameMode::Flags gameMode;
+    bool isoWasEnabled = false;
+    bool droppedExplosive = false;
+    Object* droppedExplosiveOwner = nullptr;
+};
+
+class TwoPaneInventoryDialog : public InventoryDialogBase {
+public:
+    explicit TwoPaneInventoryDialog(GameMode::Flags initialGameMode)
+        : InventoryDialogBase(initialGameMode)
+    {
+    }
+
+    void renderInventory(int stackOffset, int dragSlotIndex) override;
+    void renderTargetInventory(int stackOffset, int dragSlotIndex, Inventory* inventory);
+    void renderPortraits() override;
+    void renderPortraits(const FrmId& targetFrmId);
+    InventorySlotSelection resolveItemSlot(int keyCode) override;
+
+protected:
+    void resetScrollButtons() override;
+    void redrawAfterContextMenu() override;
+    void contextMenuRedraw(int inventoryWindowType, int actionMenuItem) override;
+    void enterContainer(int keyCode) override;
+    void exitContainer(int keyCode) override;
+    InventoryContextMenuSelection contextMenuSelection(int keyCode,
+        Object* item, Object** itemSlot, Object* owner, ItemType itemType) override;
+    virtual FrmId portraitTargetFrmId(const FrmId& frmId) const;
+    virtual Rotation portraitTargetRotation() const;
+    virtual int portraitTargetFrame(const FrmId& frmId, Art* art) const;
+    virtual bool canUnloadContextMenuWeapon(Object* item) const;
+    void renderPortraitOverlay(unsigned char* windowBuffer, int pitch, const Rect& rect, int index) override;
+    virtual void renderPane(int stackOffset, int dragSlotIndex, Inventory* inventory, bool targetPane) = 0;
+    void renderPanes();
+    void setLeftPaneCritter(Object* critter, Object* target, InventoryWindowType inventoryWindowType);
+
+    InventoryPartyNavigator partyNavigator;
+    int targetScrollUpButton = -1;
+    int targetScrollDownButton = -1;
+};
+
+struct InventoryTargetScrollerDisplayContext {
+    TwoPaneInventoryDialog* dialog;
     Inventory* inventory;
-} InventoryScrollerDisplayContext;
+};
 
-typedef struct InventoryScrollerBarterContext {
+class PlayerCharacterInventoryDialog : public InventoryDialogBase {
+public:
+    PlayerCharacterInventoryDialog()
+        : InventoryDialogBase(GameMode::kInventory)
+    {
+    }
+
+    void run() override;
+    const InventoryNormalLayout& layout() const { return dialogLayout; }
+    void releaseInventoryArt();
+    void renderInventory(int stackOffset, int dragSlotIndex) override;
+    ConstBuffer2D backgroundBuffer(InterfaceFrameId fallbackFrmId, FrmImage& fallbackImage, int& sourceXOffset) override;
+    void renderSummary();
+
+private:
+    bool open() override;
+    bool handleFrame() override;
+    void close() override;
+    void updateLayout() override;
+    void createWindow() override;
+    std::pair<int, int> windowSize() const override;
+    void drawWindowBackground(Buffer2D dest, InterfaceFrameId fallbackFrmId) override;
+    void createItemButtons() override;
+    std::pair<int, int> doneButtonPosition() const override;
+    void createScrollAndBodyButtons() override;
+    void createEquipmentButtons();
+    void contextMenuTick() override;
+    void contextMenuLook(Object* item) override;
+    void contextMenuExamine(Object* item) override;
+    void contextMenuRedraw(int inventoryWindowType, int actionMenuItem) override;
+    InventoryContextMenuSelection contextMenuSelection(int keyCode,
+        Object* item, Object** itemSlot, Object* owner, ItemType itemType) override;
+    std::pair<int, int> portraitPosition(int index) const override;
+    InterfaceFrameId portraitBackgroundFrame(int index) const override;
+    bool handleInput(int keyCode, MouseButtonEvent mouseEvent);
+    void pickup(int keyCode, int indexOffset);
+    void switchHand(Object* sourceItem, Object** targetSlot, Object** sourceSlot, int itemIndex);
+    void updateLighting(Object* activeItem);
+    void examineItem(Object* critter, Object* item);
+    void renderItemDescription(const char* string);
+    static void renderItemDescriptionCallback(const char* string);
+    static InventoryNormalLayout createLayout(int columns);
+
+    InventoryNormalLayout dialogLayout {};
+    FrmImage background;
+    Object* oldArmor = nullptr;
+    int descriptionLine = 1;
+};
+
+class UseItemOnNPCDialog : public InventoryDialogBase {
+public:
+    explicit UseItemOnNPCDialog(Object* initialTarget)
+        : InventoryDialogBase(GameMode::kUseOn)
+        , targetObject(initialTarget)
+    {
+    }
+
+    void run() override;
+    void renderInventory(int stackOffset, int dragSlotIndex) override;
+
+private:
+    bool open() override;
+    bool handleFrame() override;
+    void close() override;
+    void createWindow() override;
+    std::pair<int, int> windowSize() const override;
+    void createItemButtons() override;
+    std::pair<int, int> doneButtonPosition() const override;
+    void createScrollAndBodyButtons() override;
+    InventoryContextMenuSelection contextMenuSelection(int keyCode,
+        Object* item, Object** itemSlot, Object* owner, ItemType itemType) override;
+    std::pair<int, int> portraitPosition(int index) const override;
+    InterfaceFrameId portraitBackgroundFrame(int index) const override;
+
+    Object* targetObject;
+};
+
+class NPCLootDialog : public TwoPaneInventoryDialog {
+public:
+    NPCLootDialog(Object* initialLooter, Object* initialTarget)
+        : TwoPaneInventoryDialog(GameMode::kLoot)
+        , targetObject(initialTarget)
+        , looter(initialLooter)
+    {
+    }
+
+    void run() override;
+    const InventoryLootLayout& layout() const { return dialogLayout; }
+    virtual void releaseInventoryArt();
+    virtual bool hasPartySlots() const;
+    virtual Object** getPartySlotItemPtr(InvenSlot slot);
+    Object* baseTarget() const { return lootBaseTarget; }
+    void resetTargetState();
+    void renderPane(int stackOffset, int dragSlotIndex, Inventory* inventory, bool targetPane) override;
+    ConstBuffer2D backgroundBuffer(InterfaceFrameId fallbackFrmId, FrmImage& fallbackImage, int& sourceXOffset) override;
+    virtual FrmId getTargetDisplayFrmId() const;
+    virtual void onContextMenuWeaponUnloaded();
+
+protected:
+    InventoryContextMenuSelection contextMenuSelection(int keyCode,
+        Object* item, Object** itemSlot, Object* owner, ItemType itemType) override;
+    virtual InventoryContextMenuActions lootContextMenuActions(int keyCode,
+        Object* item, Object** itemSlot, Object* owner, ItemType itemType, bool isPartyMemberLootInventory);
+    void useContextMenuDrug(Object* item, Object** itemSlot, Object* owner, Object* drugRecipient) override;
+    bool canUnloadContextMenuWeapon(Object* item) const override;
+    virtual void renderPartySlots();
+    virtual void createPartySlotButtons();
+    virtual void handleSpecialSlotClick(int keyCode);
+    virtual bool tryEquipPartyItem(Object* item, bool fromLeftPane);
+    virtual bool tryReloadPartyWeapon(Object* ammo, int quantity, int slotIndex);
+    virtual bool preparePartyNavigation();
+    virtual void setPartyNavigationTarget(Object* partyTarget);
+    bool mouseHitTestScroller(bool targetInventory) const;
+    void setLootTarget(Object* target);
+    void refreshAfterTargetChange();
+
+    Object* targetObject;
+    CritterEquipped* targetEquipped = nullptr;
+    Object* lootBaseTarget = nullptr;
+    int targetEquippedWeight = 0;
+
+private:
+    bool open() override;
+    bool handleFrame() override;
+    void close() override;
+    void updateLayout() override;
+    void createWindow() override;
+    std::pair<int, int> windowSize() const override;
+    void drawWindowBackground(Buffer2D dest, InterfaceFrameId fallbackFrmId) override;
+    void createItemButtons() override;
+    std::pair<int, int> doneButtonPosition() const override;
+    void createScrollAndBodyButtons() override;
+    void createAdditionalButtons() override;
+    std::pair<int, int> portraitPosition(int index) const override;
+    InterfaceFrameId portraitBackgroundFrame(int index) const override;
+    FrmId portraitTargetFrmId(const FrmId& frmId) const override;
+    int portraitTargetFrame(const FrmId& frmId, Art* art) const override;
+    void transferSlot(int slotIndex, bool isPlanting);
+    void cyclePartyTarget(int direction);
+    void cycleCritter(int direction);
+    InventoryMoveResult moveItem(Object* item, int slotIndex, Object* targetObj, bool isPlanting, int* stealXpOverridePtr);
+    int getSlotX(bool targetInventory, int slotIndex) const;
+    int getSlotY(int slotIndex) const;
+    void renderPaneWeight(unsigned char* windowBuffer, int pitch, bool targetPane, Object* object, int extraWeight);
+    static InventoryLootLayout createLayout(int columns);
+
+    InventoryLootLayout dialogLayout {};
+    FrmImage background;
+    Object* looter;
+    Object* hiddenBox = nullptr;
+    CritterEquipped stealTargetEquipped {};
+    Object** critters = nullptr;
+    int critterCount = 0;
+    int critterIndex = 0;
+    Object* playerObj = nullptr;
+    FrmId savedDudeFrmId = FrmId::Empty();
+    bool isCaughtStealing = false;
+    int stealingXp = 0;
+    int stealingXpBonus = 10;
+};
+
+class PartyMemberLootDialog : public NPCLootDialog {
+public:
+    PartyMemberLootDialog(Object* initialLooter, Object* initialTarget)
+        : NPCLootDialog(initialLooter, initialTarget)
+    {
+    }
+
+    bool hasPartySlots() const override;
+    Object** getPartySlotItemPtr(InvenSlot slot) override;
+    FrmId getTargetDisplayFrmId() const override;
+    void onContextMenuWeaponUnloaded() override;
+    void releaseInventoryArt() override;
+
+private:
+    InventorySlotSelection resolveItemSlot(int keyCode) override;
+    InventoryContextMenuActions lootContextMenuActions(int keyCode,
+        Object* item, Object** itemSlot, Object* owner, ItemType itemType, bool isPartyMemberLootInventory) override;
+    Rotation portraitTargetRotation() const override;
+    void renderPartySlots() override;
+    void createPartySlotButtons() override;
+    void handleSpecialSlotClick(int keyCode) override;
+    bool tryEquipPartyItem(Object* item, bool fromLeftPane) override;
+    bool tryReloadPartyWeapon(Object* ammo, int quantity, int slotIndex) override;
+    bool preparePartyNavigation() override;
+    void setPartyNavigationTarget(Object* partyTarget) override;
+    Object* getPartySlotItem(InvenSlot slot);
+    Rect getPartySlotRect(InvenSlot slot) const;
+    void refreshPartyEquippedAfterAction();
+    void recalculatePartyEquippedWeight();
+    bool tryUnequipPartyItem(InvenSlot slot);
+    bool tryMovePartyItemToLeftPane(InvenSlot slot, Object* item);
+    void handlePartySlotPickup(InvenSlot slot);
+    static int unequipPartyArmor(Object* critter);
+
+    FrmImage partySlotImage;
+    bool switchActivePartyTarget = false;
+};
+
+class BarterDialog : public TwoPaneInventoryDialog {
+public:
+    BarterDialog(int backgroundWin, Object* initialBarterer, Object* initialPlayerTable, Object* initialBartererTable, int initialBarterMod)
+        : TwoPaneInventoryDialog(GameMode::kBarter)
+        , win(backgroundWin)
+        , barterer(initialBarterer)
+        , playerTable(initialPlayerTable)
+        , bartererTable(initialBartererTable)
+        , barterMod(initialBarterMod)
+    {
+    }
+
+    void run() override;
+    int backgroundWindow() const { return win; }
+    void renderPane(int stackOffset, int dragSlotIndex, Inventory* inventory, bool targetPane) override;
+    ConstBuffer2D backgroundBuffer(InterfaceFrameId fallbackFrmId, FrmImage& fallbackImage, int& sourceXOffset) override;
+    void redrawTables() { displayTables(playerTable, bartererTable, -1); }
+    InventoryItem* tableItem(bool player, int slotIndex);
+    Object* tableOwner(bool player) const { return player ? playerTable : bartererTable; }
+
+private:
+    InventorySlotSelection resolveItemSlot(int keyCode) override;
+    bool open() override;
+    bool handleFrame() override;
+    void close() override;
+    void createWindow() override;
+    std::pair<int, int> windowSize() const override;
+    void createItemButtons() override;
+    void createScrollAndBodyButtons() override;
+    void createAdditionalButtons() override;
+    void contextMenuRedrawExtra() override;
+    std::pair<int, int> portraitPosition(int index) const override;
+    InterfaceFrameId portraitBackgroundFrame(int index) const override;
+    int portraitWindow() const override;
+    void restorePortraitBackground(Buffer2D dest, const Rect& rect, int index) override;
+    void restoreBartererItems();
+    void clampTableOffsets();
+    std::pair<int, int> computeTablesValue(Object* dude, Object* npc, bool offerButton = false);
+    std::pair<int, int> computeTablesWeight(Object* dude, Object* npc);
+    int attemptTransaction(Object* dude, Object* offerTable, Object* npc, Object* barterTable);
+    int getMovedQuantity(Object* item, int maxQuantity, bool fromPlayer, bool fromInventory, bool immediate);
+    void moveToTable(Object* item, int quantity, int slotIndex, int indexOffset, Object* npc, Object* sourceTable, bool fromDude);
+    void moveFromTable(Object* item, int quantity, int slotIndex, Object* npc, Object* sourceTable, bool fromDude);
+    void displayTables(Object* leftTable, Object* rightTable, int draggedSlotIndex);
+
     int win;
+    Object* barterer;
     Object* playerTable;
     Object* bartererTable;
-} InventoryScrollerBarterContext;
+    int barterMod;
+    Object* armor = nullptr;
+    Object* item1 = nullptr;
+    Object* item2 = nullptr;
+    Object* hiddenBox = nullptr;
+    Object* playerObj = nullptr;
+    FrmId savedDudeFrmId = FrmId::Empty();
+    int finalModifier = 0;
+    int barterReactionModifier = 0;
+    int previousKeyCode = -1;
+    int playerTableScrollUpButton = -1;
+    int playerTableScrollDownButton = -1;
+    int bartererTableScrollUpButton = -1;
+    int bartererTableScrollDownButton = -1;
+    int playerTableOffset = 0;
+    int bartererTableOffset = 0;
+};
 
 static int inventoryMessageListInit();
 static int inventoryMessageListFree();
-static bool _setup_inventory(int inventoryWindowType);
-static void _exit_inventory(bool shouldEnableIso);
-static void _display_inventory(int stackOffset, int draggedSlotIndex, int inventoryWindowType);
-static void _display_target_inventory(int stackOffset, int dragSlotIndex, Inventory* inventory, int inventoryWindowType);
 static void _display_inventory_info(Object* item, int quantity, unsigned char* dest, int pitch, bool isDragged);
-static void inventoryLootRenderPaneWeight(unsigned char* windowBuffer, int pitch, bool targetPane, Object* object, int extraWeight);
-static void inventoryScrollerHandleInput(const InventoryScroller& scroller, int keyCode, MouseButtonEvent mouseEvent);
 static void inventoryUpdateScrollButtons(int upButton, int downButton, int offset, int totalItems, int visibleSlots, int step = 1);
-static void _display_body(const FrmId& frmId, int inventoryWindowType);
-static int inventoryCommonInit();
-static void inventoryCommonFree();
+static int inventoryCommonInit(bool& uiWasDisabled);
+static void inventoryCommonFree(bool uiWasDisabled);
 static void inventorySetCursor(int cursor);
 static void inventoryItemSlotOnMouseEnter(int btn, int keyCode);
 static void inventoryItemSlotOnMouseExit(int btn, int keyCode);
-static void _inven_update_lighting(Object* activeItem);
-static void _inven_pickup(int keyCode, int indexOffset);
-static void _switch_hand(Object* sourceItem, Object** targetSlot, Object** sourceSlot, int itemIndex);
 static void _adjust_fid();
-static void inventoryRenderSummary();
-static int _inven_from_button(int keyCode, Object** outItem, Object*** outItemSlot, Object** outOwner);
-static void inventoryRenderItemDescription(const char* string);
 static void inventoryDrawCenteredText(unsigned char* buffer, int pitch, int width, int x, int y, const char* text, ColorWithFlags color);
-static void inventoryExamineItem(Object* critter, Object* item);
-static void inventorySetLeftPaneCritter(Object* critter, Object* target, int inventoryWindowType);
-static void inventoryWindowOpenContextMenu(int eventCode, int inventoryWindowType);
-static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* targetObj, bool isPlanting, int* stealXpOverridePtr);
-static std::pair<int, int> barterComputeTablesValue(Object* dude, Object* npc, bool offerButton = false);
-static std::pair<int, int> barterComputeTablesWeight(Object* dude, Object* npc);
-static int barterAttemptTransaction(Object* dude, Object* offerTable, Object* npc, Object* barterTable);
-static int barterGetMovedQuantity(Object* item, int maxQuantity, bool fromPlayer, bool fromInventory, bool immediate);
-static void barterMoveToTable(Object* item, int quantity, int slotIndex, int indexOffset, Object* npc, Object* sourceTable, bool fromDude);
-static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Object* npc, Object* sourceTable, bool fromDude);
-static void barterDisplayTables(int win, Object* leftTable, Object* rightTable, int draggedSlotIndex);
-static void _container_enter(int keyCode, int inventoryWindowType);
-static void _container_exit(int keyCode, int inventoryWindowType);
 static int _drop_into_container(Object* container, Object* item, int sourceIndex, Object** itemSlot, int quantity);
 static void inventoryUnloadWeaponToOwner(Object* owner, Object* weapon);
 static InventoryAmmoMoveResult _drop_ammo_into_weapon(Object* owner, Object* weapon, Object* ammo, Object** ammoItemSlot, int quantity, int keyCode);
@@ -391,32 +835,11 @@ static int inventoryQuantitySelect(int inventoryWindowType, Object* item, int ma
 static int inventoryQuantityWindowInit(int inventoryWindowType, Object* item);
 static int inventoryQuantityWindowFree(int inventoryWindowType);
 static void inventoryDisplayMessage(int num);
-static bool _ctrl_pressed();
-static void _drag_item_loop(Object* item, bool immediate);
-static void inventoryNormalLayoutUpdate();
 static bool inventoryBackgroundLoad(FrmImage& image, InterfaceFrameId col1FrmId, const char* col2Name, int columns);
 static int inventoryChooseColumns(FrmImage& image, int expandedWidth, InterfaceFrameId col1FrmId, const char* col2Name);
-static void inventoryCreateSlotButtons(int baseKeyCode, int scrollerX, int scrollerY, int columns);
 static bool inventoryGetCurrentWindowType(InventoryWindowType* inventoryWindowTypePtr);
-static int inventoryGetWindowWidth(int inventoryWindowType);
-static int inventoryGetWindowHeight(int inventoryWindowType);
 static void inventoryNormalClampStackOffset();
-static void inventoryLootLayoutUpdate();
-static int inventoryLootGetSlotX(bool targetInventory, int slotIndex);
-static int inventoryLootGetSlotY(int slotIndex);
-static bool inventoryLootMouseHitTestScroller(bool targetInventory);
-static void renderPartySlots();
-static void createPartySlotButtons();
-static void handlePartySlotPickup(InvenSlot slot);
-static bool tryEquipPartyItem(Object* item, bool fromLeftPane);
-static bool tryReloadPartyWeapon(Object* ammo, int quantity, int slotIndex);
 static int critterEquippedWeight(const CritterEquipped& equipped);
-static bool tryUnequipPartyItem(InvenSlot slot);
-static bool tryMovePartyItemToLeftPane(InvenSlot slot, Object* item);
-static FrmId buildPartyDisplayFrmId();
-static FrmId getTargetDisplayFrmId();
-static void setLootTarget(Object* target, Object* hiddenBox);
-static void refreshAfterTargetChange();
 static int inventoryWrapIndex(int index, int count, int direction);
 static int inventoryComputeAlignedMaxOffset(int length, int visibleSlots, int scrollStep);
 static int inventoryGetCenteredWindowY(int windowHeight);
@@ -452,17 +875,123 @@ static constexpr InterfaceFrmId kInventoryArrowFrmIds[INVENTORY_ARROW_FRM_COUNT]
     InterfaceFrameId::RightArrowDown,
 };
 
-// The number of items to show in scroller.
-//
-// 0x519054 inven_cur_disp
-static int gInventorySlotsCount = 6;
+static InventoryDialogBase* gActiveInventoryDialog = nullptr;
+static PlayerCharacterInventoryDialog* gActiveCharacterInventoryDialog = nullptr;
+static UseItemOnNPCDialog* gActiveUseItemOnDialog = nullptr;
+static NPCLootDialog* gActiveLootDialog = nullptr;
+static BarterDialog* gActiveBarterDialog = nullptr;
 
-static InventoryNormalLayout inventoryLayout;
-static InventoryLootLayout inventoryLootLayout;
+static void inventoryNotifySetup()
+{
+    if (gActiveLootDialog != nullptr) {
+        gActiveLootDialog->resetTargetState();
+    }
+}
 
-static FrmImage inventoryFrmImage;
-static FrmImage inventoryLootFrmImage;
-static FrmImage partySlotFrmImage;
+static void inventoryReleaseActiveDialogArt()
+{
+    if (gActiveCharacterInventoryDialog != nullptr) {
+        gActiveCharacterInventoryDialog->releaseInventoryArt();
+    }
+    if (gActiveLootDialog != nullptr) {
+        gActiveLootDialog->releaseInventoryArt();
+    }
+}
+
+template <typename Dialog>
+class ScopedActiveDialog {
+public:
+    ScopedActiveDialog(Dialog*& active, Dialog& dialog)
+        : active_(active)
+        , previous_(active)
+    {
+        active_ = &dialog;
+    }
+
+    ~ScopedActiveDialog()
+    {
+        active_ = previous_;
+    }
+
+    ScopedActiveDialog(const ScopedActiveDialog&) = delete;
+    ScopedActiveDialog& operator=(const ScopedActiveDialog&) = delete;
+
+private:
+    Dialog*& active_;
+    Dialog* previous_;
+};
+
+static InventoryDialogBase& activeInventoryDialog()
+{
+    assert(gActiveInventoryDialog != nullptr);
+    return *gActiveInventoryDialog;
+}
+
+static PlayerCharacterInventoryDialog& activeCharacterInventoryDialog()
+{
+    assert(gActiveCharacterInventoryDialog != nullptr);
+    return *gActiveCharacterInventoryDialog;
+}
+
+static const InventoryNormalLayout& inventoryNormalLayout()
+{
+    return activeCharacterInventoryDialog().layout();
+}
+
+static UseItemOnNPCDialog& activeUseItemOnDialog()
+{
+    assert(gActiveUseItemOnDialog != nullptr);
+    return *gActiveUseItemOnDialog;
+}
+
+static NPCLootDialog& activeLootDialog()
+{
+    assert(gActiveLootDialog != nullptr);
+    return *gActiveLootDialog;
+}
+
+static const InventoryLootLayout& inventoryLootLayout()
+{
+    return activeLootDialog().layout();
+}
+
+static BarterDialog& activeBarterDialog()
+{
+    assert(gActiveBarterDialog != nullptr);
+    return *gActiveBarterDialog;
+}
+
+static InventoryDialogBase* inventoryDialogForWindowType(InventoryWindowType inventoryWindowType)
+{
+    switch (inventoryWindowType) {
+    case INVENTORY_WINDOW_TYPE_NORMAL:
+        return &activeCharacterInventoryDialog();
+    case INVENTORY_WINDOW_TYPE_USE_ITEM_ON:
+        return &activeUseItemOnDialog();
+    case INVENTORY_WINDOW_TYPE_LOOT:
+        return &activeLootDialog();
+    case INVENTORY_WINDOW_TYPE_TRADE:
+        return &activeBarterDialog();
+    default:
+        debugPrint("\nCannot select inventory dialog for window type %d.", inventoryWindowType);
+        assert(false && "Should be unreachable");
+        return nullptr;
+    }
+}
+
+static TwoPaneInventoryDialog* inventoryTwoPaneDialogForWindowType(InventoryWindowType inventoryWindowType)
+{
+    switch (inventoryWindowType) {
+    case INVENTORY_WINDOW_TYPE_LOOT:
+        return &activeLootDialog();
+    case INVENTORY_WINDOW_TYPE_TRADE:
+        return &activeBarterDialog();
+    default:
+        debugPrint("\nCannot select two-pane inventory dialog for window type %d.", inventoryWindowType);
+        assert(false && "Should be unreachable");
+        return nullptr;
+    }
+}
 
 // 0x519058 inven_dude
 static Object* _inven_dude = nullptr;
@@ -475,9 +1004,6 @@ static ProtoId inventoryProtoId = ProtoId::Empty();
 // 0x519060 inven_is_initialized
 static bool _inven_is_initialized = false;
 
-// 0x519064 inven_display_msg_line
-static int _inven_display_msg_line = 1;
-
 // 0x519068 iscr_data
 static const InventoryWindowDescription gInventoryWindowDescriptions[INVENTORY_WINDOW_TYPE_COUNT] = {
     { InterfaceFrameId::InventoryBox, INVENTORY_WINDOW_WIDTH, 377, 80, 0 },
@@ -487,28 +1013,6 @@ static const InventoryWindowDescription gInventoryWindowDescriptions[INVENTORY_W
     { InterfaceFrameId::MoveMultipleItemsInterface, INVENTORY_TIMER_WINDOW_WIDTH, 162, 140, 80 },
     { InterfaceFrameId::MoveMultipleItemsInterface, INVENTORY_TIMER_WINDOW_WIDTH, 162, 140, 80 },
 };
-
-// 0x5190E0 dropped_explosive
-static bool _dropped_explosive = false;
-// Object the armed explosive was dropped from; its position is the explosion origin.
-static Object* _dropped_explosive_owner = nullptr;
-
-// 0x5190E4 inven_scroll_up_bid
-static int gInventoryScrollUpButton = -1;
-
-// 0x5190E8 inven_scroll_dn_bid
-static int gInventoryScrollDownButton = -1;
-
-// 0x5190EC loot_scroll_up_bid
-static int gSecondaryInventoryScrollUpButton = -1;
-
-// 0x5190F0 loot_scroll_dn_bid
-static int gSecondaryInventoryScrollDownButton = -1;
-
-static int playerTableScrollUpButton = -1;
-static int playerTableScrollDownButton = -1;
-static int bartererTableScrollUpButton = -1;
-static int bartererTableScrollDownButton = -1;
 
 // 0x5190F4 ticker
 static unsigned int gInventoryWindowDudeRotationTimestamp = 0;
@@ -571,26 +1075,13 @@ static const GameMouseActionMenuItem _act_weap2[3] = {
     GAME_MOUSE_ACTION_MENU_ITEM_CANCEL,
 };
 
-// Scroll offsets to target inventory for every container nesting level (stack).
-// 0x59E7EC target_stack_offset
-static int _target_stack_offset[10];
+static InventoryContainerPath gLeftInventoryPath;
+static InventoryContainerPath gTargetInventoryPath;
 
 // inventory.msg
 //
 // 0x59E814 inventry_message_file
 static MessageList gInventoryMessageList;
-
-// Current target critter or container for every nesting level (stack).
-// 0x59E81C target_stack
-static Object* _target_stack[10];
-
-// Scroll offsets to main inventory for every container nesting level (stack).
-// 0x59E844 stack_offset
-static int _stack_offset[10];
-
-// Current critter or container for every nesting level (stack).
-// 0x59E86C stack
-static Object* _stack[10];
 
 // 0x59E894 mt_wid
 static int _mt_wid;
@@ -603,49 +1094,14 @@ static int inventoryApCost = kDefaultInventoryApCost;
 static int inventoryDefaultApCost = kDefaultInventoryApCost;
 static int quickPocketsApCostReduction = kDefaultQuickPocketsApCostReduction;
 
-// Current barter price modifier, based on gGameDialogBarterModifier, with the reaction-based modifier added (in percent).
-// 0x59E898 barter_mod
-static int gBarterFinalModifier;
-
-// 0x59E89C btable_offset
-static int gBartererTableOffset;
-
-// 0x59E8A0 ptable_offset
-static int gPlayerTableOffset;
-
-// An inventory containing a subset of Player's items offered to the NPC during barter.
-// 0x59E8A4 ptable_pud
-static Inventory* gPlayerTableInventory;
-
 // 0x59E8A8 imdata
 static InventoryCursorData gInventoryCursorData[INVENTORY_WINDOW_CURSOR_COUNT];
-
-// An object (PID -1) with an inventory containing a subset of Player's items offered to the NPC during barter.
-// 0x59E934 ptable
-static Object* gPlayerTableObj;
 
 // 0x59E938 display_msg
 static InventoryPrintItemDescriptionHandler* gInventoryPrintItemDescriptionHandler;
 
-// 0x59E93C im_value
-static int _im_value; // "keyCode" corresponding to an inventory item "button", or -1 if nothing
-
 // 0x59E940 immode
 static int gInventoryCursor;
-
-// An object (PID -1) with an inventory containing a subset of NPC's items asked for by the player during barter.
-// 0x59E944 btable
-static Object* gBartererTableObj;
-
-// Current nesting level for viewing target's bag/backpack contents.
-// 0x59E948 target_curr_stack
-static int _target_curr_stack;
-
-// 0x59E94C btable_pud
-static Inventory* gBartererTableInventory;
-
-// 0x59E950 inven_ui_was_disabled
-static bool _inven_ui_was_disabled;
 
 // 0x59E954 i_worn
 static Object* gInventoryArmor;
@@ -658,37 +1114,12 @@ static Object* gInventoryLeftHandItem;
 // 0x59E95C i_fid
 static FrmId gInventoryWindowDudeFrmId;
 
-// 0x59E960 pud
-static Inventory* _pud;
-
 // 0x59E964 i_wid
 static int gInventoryWindow = -1;
 
 // item2
 // 0x59E968 i_rhand
 static Object* gInventoryRightHandItem;
-
-// Current nesting level for viewing bag/backpack contents.
-// 0x59E96C curr_stack
-static int _curr_stack;
-
-// 0x59E970 i_wid_max_y
-static int gInventoryWindowMaxY;
-
-// 0x59E974 i_wid_max_x
-static int gInventoryWindowMaxX;
-
-// 0x59E978 target_pud
-static Inventory* _target_pud;
-
-// 0x59E97C barter_back_win
-static int gInventoryBarterBackgroundWindow;
-
-// Weight of equipped items stripped from the left/right loot-pane critter.
-// Non-zero only while inventoryOpenLooting is active.
-static int partyRightEquippedWeight = 0;
-static CritterEquipped* partyTargetEquipped = nullptr; // stripped equipment of party member being "looted"
-static Object* partyBaseTarget = nullptr;
 
 static FrmImage _inventoryFrmImages[INVENTORY_FRM_COUNT];
 static FrmImage _moveFrmImages[8];
@@ -735,33 +1166,39 @@ static int buttonCreateActionWithFrm(int win, int x, int y, int mouseDownEventCo
     return btn;
 }
 
-static ConstBuffer2D inventoryGetBackgroundBuffer(int inventoryWindowType, InterfaceFrameId fallbackFrmId, FrmImage& fallbackImage, int& sourceXOffset)
+static ConstBuffer2D inventoryGetFallbackBackgroundBuffer(InterfaceFrameId fallbackFrmId, FrmImage& fallbackImage, int& sourceXOffset)
 {
     sourceXOffset = 0;
-
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL) {
-        return inventoryFrmImage.getBuffer();
-    }
-
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT) {
-        return inventoryLootFrmImage.getBuffer();
-    }
-
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
-        sourceXOffset = INVENTORY_TRADE_WINDOW_OFFSET;
-        return { windowGetBuffer(gInventoryBarterBackgroundWindow),
-            INVENTORY_TRADE_BACKGROUND_WINDOW_WIDTH,
-            windowGetHeight(gInventoryBarterBackgroundWindow) };
-    }
-
     if (fallbackImage.lock(fallbackFrmId)) {
         return fallbackImage.getBuffer();
     }
-
     return {};
 }
 
-static void inventoryCreateSlotButtons(int baseKeyCode, int scrollerX, int scrollerY, int columns)
+ConstBuffer2D InventoryDialogBase::backgroundBuffer(InterfaceFrameId fallbackFrmId, FrmImage& fallbackImage, int& sourceXOffset)
+{
+    return inventoryGetFallbackBackgroundBuffer(fallbackFrmId, fallbackImage, sourceXOffset);
+}
+
+ConstBuffer2D PlayerCharacterInventoryDialog::backgroundBuffer(InterfaceFrameId, FrmImage&, int& sourceXOffset)
+{
+    sourceXOffset = 0;
+    return background.getBuffer();
+}
+
+ConstBuffer2D NPCLootDialog::backgroundBuffer(InterfaceFrameId, FrmImage&, int& sourceXOffset)
+{
+    sourceXOffset = 0;
+    return background.getBuffer();
+}
+
+ConstBuffer2D BarterDialog::backgroundBuffer(InterfaceFrameId, FrmImage&, int& sourceXOffset)
+{
+    sourceXOffset = INVENTORY_TRADE_WINDOW_OFFSET;
+    return { windowGetBuffer(win), INVENTORY_TRADE_BACKGROUND_WINDOW_WIDTH, windowGetHeight(win) };
+}
+
+void InventoryDialogBase::createSlotButtons(int baseKeyCode, int scrollerX, int scrollerY, int columns)
 {
     for (int row = 0; row < INVENTORY_ROWS; row++) {
         for (int column = 0; column < columns; column++) {
@@ -803,20 +1240,6 @@ static bool inventoryGetCurrentWindowType(InventoryWindowType* inventoryWindowTy
     return false;
 }
 
-static int inventoryGetWindowWidth(int inventoryWindowType)
-{
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL) return inventoryLayout.windowWidth;
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT) return inventoryLootLayout.windowWidth;
-    return gInventoryWindowDescriptions[inventoryWindowType].width;
-}
-
-static int inventoryGetWindowHeight(int inventoryWindowType)
-{
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL) return inventoryLayout.windowHeight;
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT) return inventoryLootLayout.windowHeight;
-    return gInventoryWindowDescriptions[inventoryWindowType].height;
-}
-
 static int inventoryGetCenteredWindowY(int windowHeight)
 {
     return (screenGetVisibleHeight() - windowHeight) / 2;
@@ -835,86 +1258,115 @@ static int inventoryChooseColumns(FrmImage& image, int expandedWidth, InterfaceF
     return 1;
 }
 
-static void inventoryNormalApplyLayout(int columns)
+InventoryNormalLayout PlayerCharacterInventoryDialog::createLayout(int columns)
 {
+    InventoryNormalLayout layout;
     int shift = (columns - 1) * INVENTORY_SLOT_WIDTH;
-    inventoryLayout.columns = columns;
-    inventoryLayout.visibleSlots = INVENTORY_ROWS * columns;
-    inventoryLayout.windowWidth = INVENTORY_WINDOW_WIDTH + shift;
-    inventoryLayout.windowHeight = gInventoryWindowDescriptions[INVENTORY_WINDOW_TYPE_NORMAL].height;
-    inventoryLayout.scrollerX = INVENTORY_SCROLLER_X;
-    inventoryLayout.scrollerY = INVENTORY_SCROLLER_Y;
-    inventoryLayout.scrollerWidth = columns * INVENTORY_SLOT_WIDTH;
-    inventoryLayout.scrollerHeight = INVENTORY_ROWS * INVENTORY_SLOT_HEIGHT;
-    inventoryLayout.leftHandSlotX = INVENTORY_LEFT_HAND_SLOT_X + shift;
-    inventoryLayout.rightHandSlotX = INVENTORY_RIGHT_HAND_SLOT_X + shift;
-    inventoryLayout.armorSlotX = INVENTORY_ARMOR_SLOT_X + shift;
-    inventoryLayout.bodyViewX = INVENTORY_PC_BODY_VIEW_X + shift;
-    inventoryLayout.summaryX = INVENTORY_SUMMARY_X + shift;
-    inventoryLayout.scrollButtonX = 128 + shift;
-    inventoryLayout.doneButtonX = 437 + shift;
+    layout.columns = columns;
+    layout.visibleSlots = INVENTORY_ROWS * columns;
+    layout.windowWidth = INVENTORY_WINDOW_WIDTH + shift;
+    layout.windowHeight = gInventoryWindowDescriptions[INVENTORY_WINDOW_TYPE_NORMAL].height;
+    layout.scrollerX = INVENTORY_SCROLLER_X;
+    layout.scrollerY = INVENTORY_SCROLLER_Y;
+    layout.scrollerWidth = columns * INVENTORY_SLOT_WIDTH;
+    layout.scrollerHeight = INVENTORY_ROWS * INVENTORY_SLOT_HEIGHT;
+    layout.leftHandSlotX = INVENTORY_LEFT_HAND_SLOT_X + shift;
+    layout.rightHandSlotX = INVENTORY_RIGHT_HAND_SLOT_X + shift;
+    layout.armorSlotX = INVENTORY_ARMOR_SLOT_X + shift;
+    layout.bodyViewX = INVENTORY_PC_BODY_VIEW_X + shift;
+    layout.summaryX = INVENTORY_SUMMARY_X + shift;
+    layout.scrollButtonX = 128 + shift;
+    layout.doneButtonX = 437 + shift;
+    return layout;
 }
 
-static void inventoryLootApplyLayout(int columns)
+InventoryLootLayout NPCLootDialog::createLayout(int columns)
 {
+    InventoryLootLayout layout;
     int extraColumns = columns - 1;
     int scrollerShift = extraColumns * (367 - INVENTORY_LOOT_RIGHT_SCROLLER_X);
     int leftBodyViewShift = extraColumns * (47 - INVENTORY_LOOT_LEFT_BODY_VIEW_X);
     int rightBodyViewShift = extraColumns * (563 - INVENTORY_LOOT_RIGHT_BODY_VIEW_X);
     int rightPaneShift = extraColumns * (612 - 476);
 
-    inventoryLootLayout.columns = columns;
-    inventoryLootLayout.visibleSlots = INVENTORY_ROWS * columns;
-    inventoryLootLayout.windowWidth = INVENTORY_LOOT_WINDOW_WIDTH + extraColumns * (INVENTORY_LOOT_WINDOW_WIDTH_EXPANDED - INVENTORY_LOOT_WINDOW_WIDTH);
-    inventoryLootLayout.windowHeight = gInventoryWindowDescriptions[INVENTORY_WINDOW_TYPE_LOOT].height;
-    inventoryLootLayout.leftScrollerX = INVENTORY_LOOT_LEFT_SCROLLER_X;
-    inventoryLootLayout.leftScrollerY = INVENTORY_LOOT_LEFT_SCROLLER_Y;
-    inventoryLootLayout.rightScrollerX = INVENTORY_LOOT_RIGHT_SCROLLER_X + scrollerShift;
-    inventoryLootLayout.rightScrollerY = INVENTORY_LOOT_RIGHT_SCROLLER_Y;
-    inventoryLootLayout.scrollerWidth = columns * INVENTORY_SLOT_WIDTH;
-    inventoryLootLayout.scrollerHeight = INVENTORY_ROWS * INVENTORY_SLOT_HEIGHT;
-    inventoryLootLayout.leftBodyViewX = INVENTORY_LOOT_LEFT_BODY_VIEW_X + leftBodyViewShift;
-    inventoryLootLayout.rightBodyViewX = INVENTORY_LOOT_RIGHT_BODY_VIEW_X + rightBodyViewShift;
-    inventoryLootLayout.leftScrollButtonX = 128;
-    inventoryLootLayout.rightScrollButtonX = 379 + rightPaneShift;
-    inventoryLootLayout.takeAllButtonX = 432 + rightPaneShift;
-    inventoryLootLayout.doneButtonX = 476 + rightPaneShift;
+    layout.columns = columns;
+    layout.visibleSlots = INVENTORY_ROWS * columns;
+    layout.windowWidth = INVENTORY_LOOT_WINDOW_WIDTH + extraColumns * (INVENTORY_LOOT_WINDOW_WIDTH_EXPANDED - INVENTORY_LOOT_WINDOW_WIDTH);
+    layout.windowHeight = gInventoryWindowDescriptions[INVENTORY_WINDOW_TYPE_LOOT].height;
+    layout.leftScrollerX = INVENTORY_LOOT_LEFT_SCROLLER_X;
+    layout.leftScrollerY = INVENTORY_LOOT_LEFT_SCROLLER_Y;
+    layout.rightScrollerX = INVENTORY_LOOT_RIGHT_SCROLLER_X + scrollerShift;
+    layout.rightScrollerY = INVENTORY_LOOT_RIGHT_SCROLLER_Y;
+    layout.scrollerWidth = columns * INVENTORY_SLOT_WIDTH;
+    layout.scrollerHeight = INVENTORY_ROWS * INVENTORY_SLOT_HEIGHT;
+    layout.leftBodyViewX = INVENTORY_LOOT_LEFT_BODY_VIEW_X + leftBodyViewShift;
+    layout.rightBodyViewX = INVENTORY_LOOT_RIGHT_BODY_VIEW_X + rightBodyViewShift;
+    layout.leftScrollButtonX = 128;
+    layout.rightScrollButtonX = 379 + rightPaneShift;
+    layout.takeAllButtonX = 432 + rightPaneShift;
+    layout.doneButtonX = 476 + rightPaneShift;
     // Center the two 20px-wide critter-nav arrows below the right avatar
-    int critterBtnCenterX = inventoryLootLayout.rightBodyViewX + INVENTORY_BODY_VIEW_WIDTH / 2;
-    inventoryLootLayout.prevCritterButtonX = critterBtnCenterX - 20;
-    inventoryLootLayout.nextCritterButtonX = critterBtnCenterX;
-    inventoryLootLayout.partySlotX = inventoryLootLayout.rightBodyViewX - 22;
-    inventoryLootLayout.partyArmorSlotY = 181;
+    int critterBtnCenterX = layout.rightBodyViewX + INVENTORY_BODY_VIEW_WIDTH / 2;
+    layout.prevCritterButtonX = critterBtnCenterX - 20;
+    layout.nextCritterButtonX = critterBtnCenterX;
+    layout.partySlotX = layout.rightBodyViewX - 22;
+    layout.partyArmorSlotY = 181;
+    return layout;
 }
 
-static void inventoryNormalLayoutUpdate()
+void InventoryDialogBase::updateLayout()
 {
-    int columns = inventoryChooseColumns(inventoryFrmImage, INVENTORY_WINDOW_WIDTH + INVENTORY_SLOT_WIDTH, InterfaceFrameId::InventoryBox, "invbox2.png");
-    if (columns == 1) {
-        inventoryBackgroundLoad(inventoryFrmImage, InterfaceFrameId::InventoryBox, "invbox2.png", 1);
-    }
-
-    inventoryNormalApplyLayout(columns);
 }
 
-static void inventoryLootLayoutUpdate()
+void PlayerCharacterInventoryDialog::updateLayout()
 {
-    int columns = inventoryChooseColumns(inventoryLootFrmImage, INVENTORY_LOOT_WINDOW_WIDTH_EXPANDED, InterfaceFrameId::LootContainerWindow, "loot2.png");
+    int columns = inventoryChooseColumns(background, INVENTORY_WINDOW_WIDTH + INVENTORY_SLOT_WIDTH, InterfaceFrameId::InventoryBox, "invbox2.png");
     if (columns == 1) {
-        inventoryBackgroundLoad(inventoryLootFrmImage, InterfaceFrameId::LootContainerWindow, "loot2.png", 1);
+        inventoryBackgroundLoad(background, InterfaceFrameId::InventoryBox, "invbox2.png", 1);
     }
 
-    inventoryLootApplyLayout(columns);
+    dialogLayout = createLayout(columns);
+}
+
+void NPCLootDialog::updateLayout()
+{
+    int columns = inventoryChooseColumns(background, INVENTORY_LOOT_WINDOW_WIDTH_EXPANDED, InterfaceFrameId::LootContainerWindow, "loot2.png");
+    if (columns == 1) {
+        inventoryBackgroundLoad(background, InterfaceFrameId::LootContainerWindow, "loot2.png", 1);
+    }
+
+    dialogLayout = createLayout(columns);
+    visibleSlots = dialogLayout.visibleSlots;
+}
+
+void InventoryDialogBase::drawWindowBackground(Buffer2D dest, InterfaceFrameId fallbackFrmId)
+{
+    FrmImage background;
+    if (background.lock(fallbackFrmId)) {
+        blitBuffer2D(background.getBuffer(), dest);
+    }
+}
+
+void PlayerCharacterInventoryDialog::drawWindowBackground(Buffer2D dest, InterfaceFrameId)
+{
+    assert(background.isLocked());
+    blitBuffer2D(background.getBuffer(), dest);
+}
+
+void NPCLootDialog::drawWindowBackground(Buffer2D dest, InterfaceFrameId)
+{
+    assert(background.isLocked());
+    blitBuffer2D(background.getBuffer(), dest);
 }
 
 static void inventoryNormalClampStackOffset()
 {
-    int maxOffset = inventoryComputeAlignedMaxOffset(_pud->length, inventoryLayout.visibleSlots, inventoryLayout.columns);
-    if (_stack_offset[_curr_stack] > maxOffset) {
-        _stack_offset[_curr_stack] = maxOffset;
+    int maxOffset = inventoryComputeAlignedMaxOffset(gLeftInventoryPath.inventory()->length, inventoryNormalLayout().visibleSlots, inventoryNormalLayout().columns);
+    if (gLeftInventoryPath.offset() > maxOffset) {
+        gLeftInventoryPath.offset() = maxOffset;
     }
-    if (_stack_offset[_curr_stack] < 0) {
-        _stack_offset[_curr_stack] = 0;
+    if (gLeftInventoryPath.offset() < 0) {
+        gLeftInventoryPath.offset() = 0;
     }
 }
 
@@ -931,15 +1383,10 @@ static void inventoryClampOffset(int* offsetPtr, int inventoryLength, int visibl
     }
 }
 
-static void barterClampTableOffsets()
+void BarterDialog::clampTableOffsets()
 {
-    if (gPlayerTableInventory != nullptr) {
-        inventoryClampOffset(&gPlayerTableOffset, gPlayerTableInventory->length, gInventorySlotsCount);
-    }
-
-    if (gBartererTableInventory != nullptr) {
-        inventoryClampOffset(&gBartererTableOffset, gBartererTableInventory->length, gInventorySlotsCount);
-    }
+    inventoryClampOffset(&playerTableOffset, playerTable->data.inventory.length, visibleSlots);
+    inventoryClampOffset(&bartererTableOffset, bartererTable->data.inventory.length, visibleSlots);
 }
 
 static InventoryItem* inventoryGetReversedSlot(Inventory* inventory, int index)
@@ -951,33 +1398,49 @@ static InventoryItem* inventoryGetReversedSlot(Inventory* inventory, int index)
     return &(inventory->items[inventory->length - (index + 1)]);
 }
 
-static int inventoryLootGetSlotX(bool targetInventory, int slotIndex)
+InventoryItem* InventoryContainerPath::slot(int slotIndex) const
 {
-    int scrollerX = targetInventory ? inventoryLootLayout.rightScrollerX : inventoryLootLayout.leftScrollerX;
-    return scrollerX + slotIndex % inventoryLootLayout.columns * INVENTORY_SLOT_WIDTH;
+    if (slotIndex < 0) {
+        return nullptr;
+    }
+
+    return inventoryGetReversedSlot(inventory_, offsets_[depth_] + slotIndex);
 }
 
-static int inventoryLootGetSlotY(int slotIndex)
+InventoryItem* BarterDialog::tableItem(bool player, int slotIndex)
 {
-    return inventoryLootLayout.leftScrollerY + slotIndex / inventoryLootLayout.columns * INVENTORY_SLOT_HEIGHT;
+    Object* table = tableOwner(player);
+    int offset = player ? playerTableOffset : bartererTableOffset;
+    return inventoryGetReversedSlot(&table->data.inventory, offset + slotIndex);
 }
 
-static bool inventoryLootMouseHitTestScroller(bool targetInventory)
+int NPCLootDialog::getSlotX(bool targetInventory, int slotIndex) const
 {
-    int scrollerX = targetInventory ? inventoryLootLayout.rightScrollerX : inventoryLootLayout.leftScrollerX;
-    int scrollerY = targetInventory ? inventoryLootLayout.rightScrollerY : inventoryLootLayout.leftScrollerY;
+    int scrollerX = targetInventory ? dialogLayout.rightScrollerX : dialogLayout.leftScrollerX;
+    return scrollerX + slotIndex % dialogLayout.columns * INVENTORY_SLOT_WIDTH;
+}
+
+int NPCLootDialog::getSlotY(int slotIndex) const
+{
+    return dialogLayout.leftScrollerY + slotIndex / dialogLayout.columns * INVENTORY_SLOT_HEIGHT;
+}
+
+bool NPCLootDialog::mouseHitTestScroller(bool targetInventory) const
+{
+    int scrollerX = targetInventory ? dialogLayout.rightScrollerX : dialogLayout.leftScrollerX;
+    int scrollerY = targetInventory ? dialogLayout.rightScrollerY : dialogLayout.leftScrollerY;
     return mouseHitTestInWindow(gInventoryWindow,
         scrollerX,
         scrollerY,
-        scrollerX + inventoryLootLayout.scrollerWidth,
-        scrollerY + inventoryLootLayout.scrollerHeight);
+        scrollerX + dialogLayout.scrollerWidth,
+        scrollerY + dialogLayout.scrollerHeight);
 }
 
-static void inventoryLootRenderPaneWeight(unsigned char* windowBuffer, int pitch, bool targetPane, Object* object, int extraWeight)
+void NPCLootDialog::renderPaneWeight(unsigned char* windowBuffer, int pitch, bool targetPane, Object* object, int extraWeight)
 {
     int loot_weight_indicator = settings.ui.loot_weight_indicator;
 
-    bool showLabel = inventoryLootLayout.columns > 1;
+    bool showLabel = dialogLayout.columns > 1;
     bool showDetailed = loot_weight_indicator == 2 && showLabel;
     bool showSize = loot_weight_indicator == 3;
     bool showSimple = loot_weight_indicator == 1 || (loot_weight_indicator == 2 && !showLabel) || showSize;
@@ -1006,13 +1469,13 @@ static void inventoryLootRenderPaneWeight(unsigned char* windowBuffer, int pitch
     int oldFont = fontGetCurrent();
     fontSetCurrent(101);
 
-    if (inventoryLootFrmImage.isLocked()) {
-        int x = targetPane ? inventoryLootLayout.rightScrollerX : inventoryLootLayout.leftScrollerX;
-        int y = (targetPane ? inventoryLootLayout.rightScrollerY : inventoryLootLayout.leftScrollerY) + inventoryLootLayout.scrollerHeight + 2;
-        blitBufferToBuffer(inventoryLootFrmImage.getData() + inventoryLootFrmImage.getWidth() * y + x,
-            inventoryLootLayout.scrollerWidth,
+    if (background.isLocked()) {
+        int x = targetPane ? dialogLayout.rightScrollerX : dialogLayout.leftScrollerX;
+        int y = (targetPane ? dialogLayout.rightScrollerY : dialogLayout.leftScrollerY) + dialogLayout.scrollerHeight + 2;
+        blitBufferToBuffer(background.getData() + background.getWidth() * y + x,
+            dialogLayout.scrollerWidth,
             fontGetLineHeight(),
-            inventoryLootFrmImage.getWidth(),
+            background.getWidth(),
             windowBuffer + pitch * y + x,
             pitch);
     }
@@ -1063,87 +1526,88 @@ static void inventoryLootRenderPaneWeight(unsigned char* windowBuffer, int pitch
     }
 
     if (strlen(formattedText) > 0) {
-        int x = targetPane ? inventoryLootLayout.rightScrollerX : inventoryLootLayout.leftScrollerX;
-        int y = (targetPane ? inventoryLootLayout.rightScrollerY : inventoryLootLayout.leftScrollerY) + inventoryLootLayout.scrollerHeight + 2;
-        inventoryDrawCenteredText(windowBuffer, pitch, inventoryLootLayout.scrollerWidth, x, y, formattedText, color);
+        int x = targetPane ? dialogLayout.rightScrollerX : dialogLayout.leftScrollerX;
+        int y = (targetPane ? dialogLayout.rightScrollerY : dialogLayout.leftScrollerY) + dialogLayout.scrollerHeight + 2;
+        inventoryDrawCenteredText(windowBuffer, pitch, dialogLayout.scrollerWidth, x, y, formattedText, color);
     }
 
     fontSetCurrent(oldFont);
 }
 
-static void inventoryScrollerRedrawInventory(const InventoryScroller& scroller, void* context)
+static void inventoryScrollerRedrawInventory(int offset, InventoryDialogBase* dialog)
 {
-    InventoryScrollerDisplayContext* displayContext = static_cast<InventoryScrollerDisplayContext*>(context);
-    _display_inventory(*scroller.offsetPtr, -1, displayContext->inventoryWindowType);
+    dialog->renderInventory(offset, -1);
 }
 
-static void inventoryScrollerRedrawTargetInventory(const InventoryScroller& scroller, void* context)
+static void inventoryScrollerRedrawTargetInventory(int offset, InventoryTargetScrollerDisplayContext* displayContext)
 {
-    InventoryScrollerDisplayContext* displayContext = static_cast<InventoryScrollerDisplayContext*>(context);
-    _display_target_inventory(*scroller.offsetPtr, -1, displayContext->inventory, displayContext->inventoryWindowType);
+    displayContext->dialog->renderTargetInventory(offset, -1, displayContext->inventory);
 }
 
-static void inventoryScrollerRedrawBarterTables(const InventoryScroller& scroller, void* context)
+static void inventoryScrollerRedrawBarterTables(int, BarterDialog* dialog)
 {
-    InventoryScrollerBarterContext* barterContext = static_cast<InventoryScrollerBarterContext*>(context);
-    barterDisplayTables(barterContext->win, barterContext->playerTable, barterContext->bartererTable, -1);
+    dialog->redrawTables();
 }
 
-static void inventoryScrollerJumpTo(const InventoryScroller& scroller, int offset)
+template <typename Context>
+void InventoryScroller<Context>::jumpTo(int offset) const
 {
-    assert(scroller.offsetPtr != nullptr);
-    assert(scroller.redraw != nullptr);
+    assert(offsetPtr != nullptr);
+    assert(redraw != nullptr);
 
-    int maxOffset = inventoryComputeAlignedMaxOffset(scroller.totalItems, scroller.visibleSlots, scroller.step);
+    int maxOffset = inventoryComputeAlignedMaxOffset(totalItems, visibleSlots, step);
     int nextOffset = std::clamp(offset, 0, maxOffset);
-    if (nextOffset == *scroller.offsetPtr) {
+    if (nextOffset == *offsetPtr) {
         return;
     }
 
-    *scroller.offsetPtr = nextOffset;
-    scroller.redraw(scroller, scroller.redrawContext);
-    if (scroller.refreshWindow) {
+    *offsetPtr = nextOffset;
+    redraw(*offsetPtr, redrawContext);
+    if (refreshWindow) {
         windowRefresh(gInventoryWindow);
     }
 }
 
-static void inventoryScrollerScroll(const InventoryScroller& scroller, int direction)
+template <typename Context>
+void InventoryScroller<Context>::scroll(int direction) const
 {
-    assert(scroller.offsetPtr != nullptr);
-    assert(scroller.step > 0);
-    assert(scroller.redraw != nullptr);
+    assert(offsetPtr != nullptr);
+    assert(step > 0);
+    assert(redraw != nullptr);
 
-    inventoryScrollerJumpTo(scroller, *scroller.offsetPtr + direction * scroller.step);
+    jumpTo(*offsetPtr + direction * step);
 }
 
-static void inventoryScrollerPage(const InventoryScroller& scroller, int direction)
+template <typename Context>
+void InventoryScroller<Context>::page(int direction) const
 {
-    assert(scroller.offsetPtr != nullptr);
-    assert(scroller.visibleSlots > 0);
-    assert(scroller.redraw != nullptr);
+    assert(offsetPtr != nullptr);
+    assert(visibleSlots > 0);
+    assert(redraw != nullptr);
 
-    inventoryScrollerJumpTo(scroller, *scroller.offsetPtr + direction * scroller.visibleSlots);
+    jumpTo(*offsetPtr + direction * visibleSlots);
 }
 
-static void inventoryScrollerHandleInput(const InventoryScroller& scroller, int keyCode, MouseButtonEvent mouseEvent)
+template <typename Context>
+void InventoryScroller<Context>::handleInput(int keyCode, MouseButtonEvent mouseEvent) const
 {
-    if (scroller.keyUp != -1 && keyCode == scroller.keyUp) {
-        inventoryScrollerScroll(scroller, -1);
-    } else if (scroller.keyDown != -1 && keyCode == scroller.keyDown) {
-        inventoryScrollerScroll(scroller, 1);
-    } else if (scroller.keyPageUp != -1 && keyCode == scroller.keyPageUp) {
-        inventoryScrollerPage(scroller, -1);
-    } else if (scroller.keyPageDown != -1 && keyCode == scroller.keyPageDown) {
-        inventoryScrollerPage(scroller, 1);
-    } else if (scroller.keyHome != -1 && keyCode == scroller.keyHome) {
-        inventoryScrollerJumpTo(scroller, 0);
-    } else if (scroller.keyEnd != -1 && keyCode == scroller.keyEnd) {
-        inventoryScrollerJumpTo(scroller, scroller.totalItems - scroller.visibleSlots);
+    if (keyUp != -1 && keyCode == keyUp) {
+        scroll(-1);
+    } else if (keyDown != -1 && keyCode == keyDown) {
+        scroll(1);
+    } else if (keyPageUp != -1 && keyCode == keyPageUp) {
+        page(-1);
+    } else if (keyPageDown != -1 && keyCode == keyPageDown) {
+        page(1);
+    } else if (keyHome != -1 && keyCode == keyHome) {
+        jumpTo(0);
+    } else if (keyEnd != -1 && keyCode == keyEnd) {
+        jumpTo(totalItems - visibleSlots);
     }
     if ((mouseEvent & MouseButtonEvent::Wheel) == MouseButtonEvent::None) {
         return;
     }
-    if (!mouseHitTestInWindow(gInventoryWindow, scroller.hitRect.left, scroller.hitRect.top, scroller.hitRect.right, scroller.hitRect.bottom)) {
+    if (!mouseHitTestInWindow(gInventoryWindow, hitRect.left, hitRect.top, hitRect.right, hitRect.bottom)) {
         return;
     }
 
@@ -1151,9 +1615,9 @@ static void inventoryScrollerHandleInput(const InventoryScroller& scroller, int 
     int wheelY;
     mouseGetWheel(&wheelX, &wheelY);
     if (wheelY > 0) {
-        inventoryScrollerScroll(scroller, -1);
+        scroll(-1);
     } else if (wheelY < 0) {
-        inventoryScrollerScroll(scroller, 1);
+        scroll(1);
     }
 }
 
@@ -1178,19 +1642,41 @@ static void inventoryUpdateScrollButtons(int upButton, int downButton, int offse
     }
 }
 
-static bool hasPartySlots()
+bool NPCLootDialog::hasPartySlots() const
 {
-    return inventoryLootLayout.columns == 2
-        && _gIsSteal
-        && _target_curr_stack == 0
-        && partyTargetEquipped != nullptr
-        && partyBaseTarget != nullptr
-        && _target_stack[0] == partyBaseTarget
-        && ProtoId(partyBaseTarget).objectType() == OBJ_TYPE_CRITTER
-        && objectIsPartyMember(partyBaseTarget);
+    return false;
 }
 
-static Object** getPartySlotItemPtr(InvenSlot slot)
+bool PartyMemberLootDialog::hasPartySlots() const
+{
+    Object* target = baseTarget();
+    return layout().columns == 2
+        && _gIsSteal
+        && gTargetInventoryPath.depth() == 0
+        && targetEquipped != nullptr
+        && target != nullptr
+        && gTargetInventoryPath.root() == target
+        && ProtoId(target).objectType() == OBJ_TYPE_CRITTER
+        && objectIsPartyMember(target);
+}
+
+static bool hasPartySlots()
+{
+    return gActiveLootDialog != nullptr && gActiveLootDialog->hasPartySlots();
+}
+
+void NPCLootDialog::resetTargetState()
+{
+    targetEquipped = nullptr;
+    lootBaseTarget = nullptr;
+}
+
+Object** NPCLootDialog::getPartySlotItemPtr(InvenSlot)
+{
+    return nullptr;
+}
+
+Object** PartyMemberLootDialog::getPartySlotItemPtr(InvenSlot slot)
 {
     if (!hasPartySlots()) {
         return nullptr;
@@ -1198,33 +1684,33 @@ static Object** getPartySlotItemPtr(InvenSlot slot)
 
     switch (slot) {
     case InvenSlot::RightHand:
-        return &(partyTargetEquipped->rightHand);
+        return &(targetEquipped->rightHand);
     case InvenSlot::Armor:
-        return &(partyTargetEquipped->armor);
+        return &(targetEquipped->armor);
     default:
         assert(false);
         return nullptr;
     }
 }
 
-static Object* getPartySlotItem(InvenSlot slot)
+Object* PartyMemberLootDialog::getPartySlotItem(InvenSlot slot)
 {
     Object** itemSlot = getPartySlotItemPtr(slot);
     return itemSlot != nullptr ? *itemSlot : nullptr;
 }
 
-static Rect getPartySlotRect(InvenSlot slot)
+Rect PartyMemberLootDialog::getPartySlotRect(InvenSlot slot) const
 {
     Rect rect {};
 
     switch (slot) {
     case InvenSlot::RightHand:
-        rect.left = inventoryLootLayout.partySlotX;
-        rect.top = inventoryLootLayout.partyArmorSlotY + kPartySlotHeight;
+        rect.left = layout().partySlotX;
+        rect.top = layout().partyArmorSlotY + kPartySlotHeight;
         break;
     case InvenSlot::Armor:
-        rect.left = inventoryLootLayout.partySlotX;
-        rect.top = inventoryLootLayout.partyArmorSlotY;
+        rect.left = layout().partySlotX;
+        rect.top = layout().partyArmorSlotY;
         break;
     default:
         assert(false);
@@ -1236,18 +1722,22 @@ static Rect getPartySlotRect(InvenSlot slot)
     return rect;
 }
 
-static void renderPartySlots()
+void NPCLootDialog::renderPartySlots()
 {
-    if (!partySlotFrmImage.isLocked()) {
+}
+
+void PartyMemberLootDialog::renderPartySlots()
+{
+    if (!partySlotImage.isLocked()) {
         return;
     }
 
     unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
-    int pitch = inventoryLootLayout.windowWidth;
+    int pitch = layout().windowWidth;
 
     Rect armorRect = getPartySlotRect(InvenSlot::Armor);
     Rect weaponRect = getPartySlotRect(InvenSlot::RightHand);
-    blitBufferToBuffer(partySlotFrmImage.getData(),
+    blitBufferToBuffer(partySlotImage.getData(),
         kPartySlotWidth,
         kPartySlotImageHeight,
         kPartySlotWidth,
@@ -1277,28 +1767,32 @@ static void renderPartySlots()
     }
 }
 
-static void createPartySlotButtons()
+void NPCLootDialog::createPartySlotButtons()
+{
+}
+
+void PartyMemberLootDialog::createPartySlotButtons()
 {
     if (!hasPartySlots()) {
         return;
     }
 
-    bool slotImageLoaded = partySlotFrmImage.lock(OBJ_TYPE_INTERFACE, "partyslot.png");
+    bool slotImageLoaded = partySlotImage.lock(OBJ_TYPE_INTERFACE, "partyslot.png");
     if (!slotImageLoaded) {
         return;
     }
 
     buttonCreateSlot(gInventoryWindow,
-        inventoryLootLayout.partySlotX,
-        inventoryLootLayout.partyArmorSlotY,
+        layout().partySlotX,
+        layout().partyArmorSlotY,
         kPartySlotWidth,
         kPartySlotHeight,
         PARTY_ARMOR_SLOT_KEY,
         inventoryItemSlotOnMouseEnter,
         inventoryItemSlotOnMouseExit);
     buttonCreateSlot(gInventoryWindow,
-        inventoryLootLayout.partySlotX,
-        inventoryLootLayout.partyArmorSlotY + kPartySlotHeight,
+        layout().partySlotX,
+        layout().partyArmorSlotY + kPartySlotHeight,
         kPartySlotWidth,
         kPartySlotHeight,
         PARTY_WEAPON_SLOT_KEY,
@@ -1306,57 +1800,70 @@ static void createPartySlotButtons()
         inventoryItemSlotOnMouseExit);
 }
 
-static FrmId buildPartyDisplayFrmId()
+FrmId NPCLootDialog::getTargetDisplayFrmId() const
 {
+    return FrmId(gTargetInventoryPath.current()->fid);
+}
+
+FrmId PartyMemberLootDialog::getTargetDisplayFrmId() const
+{
+    if (!hasPartySlots()) {
+        return NPCLootDialog::getTargetDisplayFrmId();
+    }
+
     WeaponAnimation weaponAnimationCode = WeaponAnimation::None;
-    Object* rightHandItem = partyTargetEquipped->rightHand;
+    Object* rightHandItem = targetEquipped->rightHand;
     if (rightHandItem != nullptr && itemGetType(rightHandItem) == ITEM_TYPE_WEAPON) {
         weaponAnimationCode = weaponGetAnimationCode(rightHandItem);
     }
 
-    return FrmId(partyBaseTarget, ANIM_STAND, weaponAnimationCode, ROTATION_NE);
+    return FrmId(lootBaseTarget, ANIM_STAND, weaponAnimationCode, ROTATION_NE);
 }
 
-static FrmId getTargetDisplayFrmId()
+void PlayerCharacterInventoryDialog::releaseInventoryArt()
 {
-    if (!hasPartySlots()) {
-        return FrmId(_target_stack[_target_curr_stack]->fid);
-    }
-
-    return buildPartyDisplayFrmId();
+    background.unlock();
 }
 
-static void setLootTarget(Object* target, Object* hiddenBox)
+void NPCLootDialog::releaseInventoryArt()
+{
+    background.unlock();
+}
+
+void PartyMemberLootDialog::releaseInventoryArt()
+{
+    NPCLootDialog::releaseInventoryArt();
+    partySlotImage.unlock();
+}
+
+void NPCLootDialog::setLootTarget(Object* target)
 {
     assert(target != nullptr);
     assert(hiddenBox != nullptr);
 
-    if (partyBaseTarget != nullptr && partyBaseTarget != target) {
-        if (partyTargetEquipped != nullptr) {
-            critterRestoreEquipped(partyBaseTarget, *partyTargetEquipped);
+    if (lootBaseTarget != nullptr && lootBaseTarget != target) {
+        if (targetEquipped != nullptr) {
+            critterRestoreEquipped(lootBaseTarget, *targetEquipped);
         }
-        itemMoveAll(hiddenBox, partyBaseTarget);
+        itemMoveAll(hiddenBox, lootBaseTarget);
     }
 
     itemMoveAllHidden(target, hiddenBox);
-    if (partyTargetEquipped != nullptr) {
-        *partyTargetEquipped = critterStripEquipped(target);
-        partyRightEquippedWeight = partyTargetEquipped->weight;
+    if (targetEquipped != nullptr) {
+        *targetEquipped = critterStripEquipped(target);
+        targetEquippedWeight = targetEquipped->weight;
     }
 
-    partyBaseTarget = target;
-    _target_pud = &(target->data.inventory);
-    _target_curr_stack = 0;
-    _target_stack[0] = target;
-    _target_stack_offset[0] = 0;
+    lootBaseTarget = target;
+    gTargetInventoryPath.reset(target);
     gInventoryWindowDudeRotationTimestamp = 0;
 }
 
-static void refreshAfterTargetChange()
+void NPCLootDialog::refreshAfterTargetChange()
 {
-    _display_target_inventory(0, -1, _target_pud, INVENTORY_WINDOW_TYPE_LOOT);
-    _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_LOOT);
-    _display_body(getTargetDisplayFrmId(), INVENTORY_WINDOW_TYPE_LOOT);
+    renderTargetInventory(0, -1, gTargetInventoryPath.inventory());
+    renderInventory(gLeftInventoryPath.offset(), -1);
+    renderPortraits(getTargetDisplayFrmId());
 }
 
 static int inventoryWrapIndex(int index, int count, int direction)
@@ -1364,24 +1871,53 @@ static int inventoryWrapIndex(int index, int count, int direction)
     assert(count > 0);
     return (index + direction + count) % count;
 }
-static void recalculatePartyEquippedWeight()
-{
-    assert(hasPartySlots());
 
-    partyTargetEquipped->weight = critterEquippedWeight(*partyTargetEquipped);
-    partyRightEquippedWeight = partyTargetEquipped->weight;
+void InventoryPartyNavigator::select(Object* target)
+{
+    for (int index = 0; index < targets_.size(); index++) {
+        if (targets_[index] == target) {
+            index_ = index;
+            break;
+        }
+    }
 }
 
-static void refreshPartyEquippedAfterAction()
+Object* InventoryPartyNavigator::cycle(int direction)
+{
+    assert(canCycle());
+    index_ = inventoryWrapIndex(index_, targets_.size(), direction);
+    return targets_[index_];
+}
+
+void NPCLootDialog::onContextMenuWeaponUnloaded()
+{
+}
+
+void PartyMemberLootDialog::onContextMenuWeaponUnloaded()
+{
+    if (hasPartySlots()) {
+        recalculatePartyEquippedWeight();
+    }
+}
+
+void PartyMemberLootDialog::recalculatePartyEquippedWeight()
 {
     assert(hasPartySlots());
 
-    *partyTargetEquipped = critterStripEquipped(partyBaseTarget);
-    partyRightEquippedWeight = partyTargetEquipped->weight;
+    targetEquipped->weight = critterEquippedWeight(*targetEquipped);
+    targetEquippedWeight = targetEquipped->weight;
+}
+
+void PartyMemberLootDialog::refreshPartyEquippedAfterAction()
+{
+    assert(hasPartySlots());
+
+    *targetEquipped = critterStripEquipped(lootBaseTarget);
+    targetEquippedWeight = targetEquipped->weight;
     gInventoryWindowDudeRotationTimestamp = 0;
 }
 
-static int unequipLootArmorFunc(Object* critter)
+int PartyMemberLootDialog::unequipPartyArmor(Object* critter)
 {
     Object* armor = critterGetArmor(critter);
     if (armor == nullptr) {
@@ -1397,7 +1933,7 @@ static int unequipLootArmorFunc(Object* critter)
     return 0;
 }
 
-static bool tryUnequipPartyItem(InvenSlot slot)
+bool PartyMemberLootDialog::tryUnequipPartyItem(InvenSlot slot)
 {
     assert(hasPartySlots());
 
@@ -1406,21 +1942,21 @@ static bool tryUnequipPartyItem(InvenSlot slot)
         return false;
     }
 
-    critterRestoreEquipped(partyBaseTarget, *partyTargetEquipped);
+    critterRestoreEquipped(lootBaseTarget, *targetEquipped);
 
     int rc = -1;
     if (slot == InvenSlot::RightHand) {
-        rc = inventoryUnequipFunc(partyBaseTarget, HAND_RIGHT, false);
+        rc = inventoryUnequipFunc(lootBaseTarget, HAND_RIGHT, false);
     } else if (slot == InvenSlot::Armor) {
-        rc = unequipLootArmorFunc(partyBaseTarget);
+        rc = unequipPartyArmor(lootBaseTarget);
     }
 
     if (rc == 0) {
-        Object* unequippedItem = inventoryFindById(partyBaseTarget, item->id);
+        Object* unequippedItem = inventoryFindById(lootBaseTarget, item->id);
         if (unequippedItem != nullptr) {
             // fix stacking
-            itemRemoveQuietly(partyBaseTarget, unequippedItem, 1);
-            itemAdd(partyBaseTarget, unequippedItem, 1);
+            itemRemoveQuietly(lootBaseTarget, unequippedItem, 1);
+            itemAdd(lootBaseTarget, unequippedItem, 1);
         }
     }
 
@@ -1428,9 +1964,14 @@ static bool tryUnequipPartyItem(InvenSlot slot)
     return rc == 0;
 }
 
-static bool tryEquipPartyItem(Object* item, bool fromLeftPane)
+bool NPCLootDialog::tryEquipPartyItem(Object*, bool)
 {
-    if (!hasPartySlots() || !partySlotFrmImage.isLocked() || item == nullptr) {
+    return false;
+}
+
+bool PartyMemberLootDialog::tryEquipPartyItem(Object* item, bool fromLeftPane)
+{
+    if (!hasPartySlots() || !partySlotImage.isLocked() || item == nullptr) {
         return false;
     }
 
@@ -1450,39 +1991,44 @@ static bool tryEquipPartyItem(Object* item, bool fromLeftPane)
 
     if (partySlot == InvenSlot::RightHand) {
         if (!scriptHooks_CanUseWeapon(
-                critterCanUseWeapon(partyBaseTarget, item, HIT_MODE_RIGHT_WEAPON_PRIMARY),
-                partyBaseTarget,
+                critterCanUseWeapon(lootBaseTarget, item, HIT_MODE_RIGHT_WEAPON_PRIMARY),
+                lootBaseTarget,
                 item,
                 HIT_MODE_RIGHT_WEAPON_PRIMARY)) {
             displayMonitorAddMessage("I can't use that."); // TODO: translate
             return false;
         }
-    } else if (partySlot == InvenSlot::Armor && !partyMemberProtoIdCanEquipArmor(partyBaseTarget)) {
+    } else if (partySlot == InvenSlot::Armor && !partyMemberProtoIdCanEquipArmor(lootBaseTarget)) {
         displayMonitorAddMessage("I can't use that."); // TODO: translate
         return false;
     }
 
-    critterRestoreEquipped(partyBaseTarget, *partyTargetEquipped);
+    critterRestoreEquipped(lootBaseTarget, *targetEquipped);
 
     // move from player -> party member
-    if (fromLeftPane && itemMove(_inven_dude, partyBaseTarget, item, 1) != 0) {
+    if (fromLeftPane && itemMove(_inven_dude, lootBaseTarget, item, 1) != 0) {
         refreshPartyEquippedAfterAction();
         return false;
     }
 
     // equip from target's inventory
-    int rc = inventoryEquipFunc(partyBaseTarget, item, HAND_RIGHT, false);
+    int rc = inventoryEquipFunc(lootBaseTarget, item, HAND_RIGHT, false);
     if (rc != 0 && fromLeftPane) {
-        itemMove(partyBaseTarget, _inven_dude, item, 1);
+        itemMove(lootBaseTarget, _inven_dude, item, 1);
     }
 
     refreshPartyEquippedAfterAction();
     return rc == 0;
 }
 
-static bool tryReloadPartyWeapon(Object* ammo, int quantity, int slotIndex)
+bool NPCLootDialog::tryReloadPartyWeapon(Object*, int, int)
 {
-    if (!hasPartySlots() || !partySlotFrmImage.isLocked() || !critterIsActive(partyBaseTarget) || ammo == nullptr || itemGetType(ammo) != ITEM_TYPE_AMMO) {
+    return false;
+}
+
+bool PartyMemberLootDialog::tryReloadPartyWeapon(Object* ammo, int quantity, int slotIndex)
+{
+    if (!hasPartySlots() || !partySlotImage.isLocked() || !critterIsActive(lootBaseTarget) || ammo == nullptr || itemGetType(ammo) != ITEM_TYPE_AMMO) {
         return false;
     }
 
@@ -1497,12 +2043,12 @@ static bool tryReloadPartyWeapon(Object* ammo, int quantity, int slotIndex)
     }
 
     int keyCode = 2000 + slotIndex;
-    InventoryAmmoMoveResult result = _drop_ammo_into_weapon(partyBaseTarget, weapon, ammo, nullptr, quantity, keyCode);
+    InventoryAmmoMoveResult result = _drop_ammo_into_weapon(lootBaseTarget, weapon, ammo, nullptr, quantity, keyCode);
     recalculatePartyEquippedWeight();
     return result == INVENTORY_AMMO_MOVE_RESULT_SUCCESS;
 }
 
-static bool tryMovePartyItemToLeftPane(InvenSlot slot, Object* item)
+bool PartyMemberLootDialog::tryMovePartyItemToLeftPane(InvenSlot slot, Object* item)
 {
     if (!hasPartySlots() || item == nullptr) {
         return false;
@@ -1512,12 +2058,12 @@ static bool tryMovePartyItemToLeftPane(InvenSlot slot, Object* item)
         return false;
     }
 
-    Object* movedItem = inventoryFindById(partyBaseTarget, item->id);
+    Object* movedItem = inventoryFindById(lootBaseTarget, item->id);
     if (movedItem == nullptr) {
         return false;
     }
 
-    if (itemMove(partyBaseTarget, _inven_dude, movedItem, 1) == 0) {
+    if (itemMove(lootBaseTarget, _inven_dude, movedItem, 1) == 0) {
         return true;
     }
 
@@ -1525,7 +2071,24 @@ static bool tryMovePartyItemToLeftPane(InvenSlot slot, Object* item)
     return false;
 }
 
-static void handlePartySlotPickup(InvenSlot slot)
+void NPCLootDialog::handleSpecialSlotClick(int)
+{
+}
+
+void PartyMemberLootDialog::handleSpecialSlotClick(int keyCode)
+{
+    if ((keyCode != PARTY_WEAPON_SLOT_KEY && keyCode != PARTY_ARMOR_SLOT_KEY) || !hasPartySlots()) {
+        return;
+    }
+
+    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+        openContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT);
+    } else {
+        handlePartySlotPickup(keyCode == PARTY_WEAPON_SLOT_KEY ? InvenSlot::RightHand : InvenSlot::Armor);
+    }
+}
+
+void PartyMemberLootDialog::handlePartySlotPickup(InvenSlot slot)
 {
     Object* item = getPartySlotItem(slot);
     if (item == nullptr) {
@@ -1534,28 +2097,26 @@ static void handlePartySlotPickup(InvenSlot slot)
 
     Rect rect = getPartySlotRect(slot);
     unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
-    assert(partySlotFrmImage.isLocked());
+    assert(partySlotImage.isLocked());
     int sourceY = slot == InvenSlot::RightHand ? kPartySlotHeight : 0;
-    blitBufferToBuffer(partySlotFrmImage.getData() + kPartySlotWidth * sourceY,
+    blitBufferToBuffer(partySlotImage.getData() + kPartySlotWidth * sourceY,
         kPartySlotWidth,
         kPartySlotHeight,
         kPartySlotWidth,
-        windowBuffer + inventoryLootLayout.windowWidth * rect.top + rect.left,
-        inventoryLootLayout.windowWidth);
+        windowBuffer + layout().windowWidth * rect.top + rect.left,
+        layout().windowWidth);
     windowRefreshRect(gInventoryWindow, &rect);
 
-    bool immediate = _ctrl_pressed();
-    _drag_item_loop(item, immediate);
+    bool immediate = dragItem(item);
 
-    if (!immediate && inventoryLootMouseHitTestScroller(false)) {
+    if (!immediate && mouseHitTestScroller(false)) {
         tryMovePartyItemToLeftPane(slot, item);
-    } else if (immediate || inventoryLootMouseHitTestScroller(true)) {
+    } else if (immediate || mouseHitTestScroller(true)) {
         tryUnequipPartyItem(slot);
     }
 
-    _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, INVENTORY_WINDOW_TYPE_LOOT);
-    _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_LOOT);
-    _display_body(getTargetDisplayFrmId(), INVENTORY_WINDOW_TYPE_LOOT);
+    renderPanes();
+    renderPortraits(getTargetDisplayFrmId());
     windowRefresh(gInventoryWindow);
     inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
 }
@@ -1683,17 +2244,59 @@ static int inventoryMessageListFree()
     return 0;
 }
 
+void InventoryDialogBase::run()
+{
+    ScopedActiveDialog<InventoryDialogBase> activeDialog(gActiveInventoryDialog, *this);
+    if (!open()) {
+        return;
+    }
+
+    ScopedGameMode gm(gameMode);
+    runFrames();
+    close();
+}
+
+void InventoryDialogBase::runFrames()
+{
+    for (;;) {
+        if (!handleFrame()) {
+            break;
+        }
+
+        scheduler.finishUpdate();
+    }
+}
+
 // 0x46E7B0
 void inventoryOpen()
 {
+    PlayerCharacterInventoryDialog dialog;
+    dialog.run();
+}
+
+void PlayerCharacterInventoryDialog::run()
+{
+    ScopedActiveDialog<PlayerCharacterInventoryDialog> activeDialog(gActiveCharacterInventoryDialog, *this);
+    InventoryDialogBase::run();
+}
+
+bool PlayerCharacterInventoryDialog::handleFrame()
+{
+    int keyCode = inputGetInput();
+    MouseButtonEvent mouseEvent = mouseGetEvent();
+    return handleInput(keyCode, mouseEvent);
+}
+
+bool PlayerCharacterInventoryDialog::open()
+{
     if (isInCombat()) {
         if (_combat_whose_turn() != _inven_dude) {
-            return;
+            return false;
         }
     }
 
-    if (inventoryCommonInit() == -1) {
-        return;
+    if (inventoryCommonInit(uiWasDisabled) == -1) {
+        return false;
     }
 
     if (isInCombat()) {
@@ -1703,9 +2306,9 @@ void inventoryOpen()
                 inventoryDisplayMessage(19); // You don't have enough action points to use inventory.
 
                 // NOTE: Uninline.
-                inventoryCommonFree();
+                inventoryCommonFree(uiWasDisabled);
 
-                return;
+                return false;
             }
 
             if (actionPointsRequired > 0) {
@@ -1719,81 +2322,18 @@ void inventoryOpen()
         }
     }
 
-    Object* oldArmor = critterGetArmor(_inven_dude);
-    bool isoWasEnabled = _setup_inventory(INVENTORY_WINDOW_TYPE_NORMAL);
+    oldArmor = critterGetArmor(_inven_dude);
+    setupInventory();
     reg_anim_clear(_inven_dude);
-    inventoryRenderSummary();
-    _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_NORMAL);
+    renderSummary();
+    renderInventory(gLeftInventoryPath.offset(), -1);
     inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
-    ScopedGameMode gm(GameMode::kInventory);
+    return true;
+}
 
-    for (;;) {
-        int keyCode = inputGetInput();
-        MouseButtonEvent mouseEvent = mouseGetEvent();
-        InventoryScrollerDisplayContext inventoryScrollerContext { INVENTORY_WINDOW_TYPE_NORMAL, nullptr };
-        Rect normalRect = { inventoryLayout.scrollerX, inventoryLayout.scrollerY, inventoryLayout.scrollerX + inventoryLayout.scrollerWidth, inventoryLayout.scrollerY + inventoryLayout.scrollerHeight };
-        InventoryScroller normalScroller {
-            normalRect,
-            &(_stack_offset[_curr_stack]),
-            inventoryLayout.columns,
-            inventoryLayout.visibleSlots,
-            _pud->length,
-            KEY_ARROW_UP,
-            KEY_ARROW_DOWN,
-            KEY_PAGE_UP,
-            KEY_PAGE_DOWN,
-            KEY_HOME,
-            KEY_END,
-            inventoryScrollerRedrawInventory,
-            &inventoryScrollerContext,
-            false,
-        };
-
-        // SFALL: Close with 'I'.
-        if (keyCode == KEY_ESCAPE || keyCode == KEY_UPPERCASE_I || keyCode == KEY_LOWERCASE_I) {
-            break;
-        }
-
-        if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
-            break;
-        }
-
-        _display_body(FrmId::Empty(), INVENTORY_WINDOW_TYPE_NORMAL);
-
-        if (gameGetState() == GameState::DialogRequested) {
-            break;
-        }
-
-        if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X) {
-            showQuitConfirmationDialog();
-        } else if (keyCode == 2500) {
-            _container_exit(keyCode, INVENTORY_WINDOW_TYPE_NORMAL);
-        } else {
-            inventoryScrollerHandleInput(normalScroller, keyCode, mouseEvent);
-
-            if ((mouseEvent & MouseButtonEvent::RightButtonDown) != MouseButtonEvent::None) {
-                if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_HAND) {
-                    inventorySetCursor(INVENTORY_WINDOW_CURSOR_ARROW);
-                } else if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
-                    inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
-                    inventoryRenderSummary();
-                    windowRefresh(gInventoryWindow);
-                }
-            } else if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
-                if ((keyCode >= 1000 && keyCode < 1000 + inventoryLayout.visibleSlots) || keyCode == INVENTORY_HAND_RIGHT_KEY || keyCode == INVENTORY_HAND_LEFT_KEY || keyCode == INVENTORY_ARMOR_KEY) {
-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
-                        inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_NORMAL);
-                    } else {
-                        _inven_pickup(keyCode, _stack_offset[_curr_stack]);
-                    }
-                }
-            }
-        }
-
-        scheduler.finishUpdate();
-    }
-
-    _inven_dude = _stack[0];
+void PlayerCharacterInventoryDialog::close()
+{
+    _inven_dude = gLeftInventoryPath.root();
     _adjust_fid();
 
     if (_inven_dude == gDude) {
@@ -1809,170 +2349,414 @@ void inventoryOpen()
         }
     }
 
-    _exit_inventory(isoWasEnabled);
+    exitInventory();
 
     // NOTE: Uninline.
-    inventoryCommonFree();
+    inventoryCommonFree(uiWasDisabled);
 
     if (_inven_dude == gDude) {
         interfaceUpdateItems(false, INTERFACE_ITEM_ACTION_DEFAULT, INTERFACE_ITEM_ACTION_DEFAULT);
     }
 }
 
-// 0x46EC90
-static bool _setup_inventory(int inventoryWindowType)
+bool PlayerCharacterInventoryDialog::handleInput(int keyCode, MouseButtonEvent mouseEvent)
 {
-    _dropped_explosive = 0;
-    _dropped_explosive_owner = nullptr;
-    _curr_stack = 0;
-    _stack_offset[0] = 0;
-    gInventorySlotsCount = 6;
-    _pud = &(_inven_dude->data.inventory);
-    _stack[0] = _inven_dude;
-    gInventoryScrollUpButton = -1;
-    gInventoryScrollDownButton = -1;
-    gSecondaryInventoryScrollUpButton = -1;
-    gSecondaryInventoryScrollDownButton = -1;
-    playerTableScrollUpButton = -1;
-    playerTableScrollDownButton = -1;
-    bartererTableScrollUpButton = -1;
-    bartererTableScrollDownButton = -1;
-    bool isNormalWindow = inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL;
+    Rect normalRect = { dialogLayout.scrollerX, dialogLayout.scrollerY, dialogLayout.scrollerX + dialogLayout.scrollerWidth, dialogLayout.scrollerY + dialogLayout.scrollerHeight };
+    InventoryScroller<InventoryDialogBase> normalScroller {
+        normalRect,
+        &(gLeftInventoryPath.offset()),
+        dialogLayout.columns,
+        dialogLayout.visibleSlots,
+        gLeftInventoryPath.inventory()->length,
+        KEY_ARROW_UP,
+        KEY_ARROW_DOWN,
+        KEY_PAGE_UP,
+        KEY_PAGE_DOWN,
+        KEY_HOME,
+        KEY_END,
+        inventoryScrollerRedrawInventory,
+        this,
+        false,
+    };
 
-    if (inventoryWindowType <= INVENTORY_WINDOW_TYPE_LOOT) {
-        if (isNormalWindow) {
-            inventoryNormalLayoutUpdate();
-        } else if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT) {
-            inventoryLootLayoutUpdate();
-            gInventorySlotsCount = inventoryLootLayout.visibleSlots;
-        }
+    // SFALL: Close with 'I'.
+    if (keyCode == KEY_ESCAPE || keyCode == KEY_UPPERCASE_I || keyCode == KEY_LOWERCASE_I) {
+        return false;
+    }
 
-        const InventoryWindowDescription* windowDescription = &(gInventoryWindowDescriptions[inventoryWindowType]);
-        int windowWidth = inventoryGetWindowWidth(inventoryWindowType);
-        int windowHeight = inventoryGetWindowHeight(inventoryWindowType);
+    if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+        return false;
+    }
 
-        // Maintain original position in original resolution, otherwise center it.
-        bool preserveVanillaX = screenGetWidth() == 640
-            && windowWidth == windowDescription->width
-            && inventoryWindowType != INVENTORY_WINDOW_TYPE_LOOT;
-        bool preserveVanillaY = screenGetHeight() == 480;
-        int inventoryWindowX = preserveVanillaX
-            ? INVENTORY_WINDOW_X
-            : (screenGetWidth() - windowWidth) / 2;
-        int inventoryWindowY = preserveVanillaY
-            ? INVENTORY_WINDOW_Y
-            : inventoryGetCenteredWindowY(windowHeight);
-        gInventoryWindow = windowCreate(
-            inventoryWindowX, inventoryWindowY, windowWidth, windowHeight,
-            static_cast<ColorWithFlags>(257), WINDOW_MODAL | WINDOW_MOVE_ON_TOP);
-        gInventoryWindowMaxX = windowWidth + inventoryWindowX;
-        gInventoryWindowMaxY = windowHeight + inventoryWindowY;
+    renderPortraits();
 
-        Buffer2D destBuf { windowGetBuffer(gInventoryWindow), windowWidth, windowHeight };
+    if (gameGetState() == GameState::DialogRequested) {
+        return false;
+    }
 
-        if (isNormalWindow) {
-            assert(inventoryFrmImage.isLocked());
-            blitBuffer2D(inventoryFrmImage.getBuffer(), destBuf);
-        } else if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT) {
-            assert(inventoryLootFrmImage.isLocked());
-            blitBuffer2D(inventoryLootFrmImage.getBuffer(), destBuf);
-        } else {
-            FrmImage backgroundFrmImage;
-            if (backgroundFrmImage.lock(windowDescription->frmId)) {
-                blitBuffer2D(backgroundFrmImage.getBuffer(), destBuf);
+    if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X) {
+        showQuitConfirmationDialog();
+    } else if (keyCode == 2500) {
+        exitContainer(keyCode);
+    } else {
+        normalScroller.handleInput(keyCode, mouseEvent);
+
+        if ((mouseEvent & MouseButtonEvent::RightButtonDown) != MouseButtonEvent::None) {
+            if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_HAND) {
+                inventorySetCursor(INVENTORY_WINDOW_CURSOR_ARROW);
+            } else if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
+                renderSummary();
+                windowRefresh(gInventoryWindow);
+            }
+        } else if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
+            if ((keyCode >= 1000 && keyCode < 1000 + dialogLayout.visibleSlots) || keyCode == INVENTORY_HAND_RIGHT_KEY || keyCode == INVENTORY_HAND_LEFT_KEY || keyCode == INVENTORY_ARMOR_KEY) {
+                if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                    openContextMenu(keyCode, INVENTORY_WINDOW_TYPE_NORMAL);
+                } else {
+                    pickup(keyCode, gLeftInventoryPath.offset());
+                }
             }
         }
-
-        gInventoryPrintItemDescriptionHandler = displayMonitorAddMessage;
-    } else if (inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
-        if (gInventoryBarterBackgroundWindow == -1) {
-            exit(1);
-        }
-
-        int extraSlots = gameDialogIsBarterWindowExpanded() ? kExpandedBarterExtraSlots : 0;
-        gInventorySlotsCount = kTradeSlotCount + extraSlots;
-
-        int tradeWindowHeight = INVENTORY_TRADE_WINDOW_HEIGHT + extraSlots * INVENTORY_SLOT_HEIGHT;
-
-        // Trade inventory window is a part of game dialog, which is 640x480.
-        Rect bgWindowRect;
-        windowGetRect(gInventoryBarterBackgroundWindow, &bgWindowRect);
-        int tradeWindowX = bgWindowRect.left + INVENTORY_TRADE_WINDOW_X;
-        int tradeWindowY = bgWindowRect.top + INVENTORY_TRADE_WINDOW_Y;
-        gInventoryWindow = windowCreate(tradeWindowX, tradeWindowY, INVENTORY_TRADE_WINDOW_WIDTH, tradeWindowHeight, static_cast<ColorWithFlags>(257), WINDOW_NONE);
-        gInventoryWindowMaxX = tradeWindowX + INVENTORY_TRADE_WINDOW_WIDTH;
-        gInventoryWindowMaxY = tradeWindowY + tradeWindowHeight;
-
-        Buffer2D dest { windowGetBuffer(gInventoryWindow), INVENTORY_TRADE_WINDOW_WIDTH, tradeWindowHeight };
-        ConstBuffer2D src { windowGetBuffer(gInventoryBarterBackgroundWindow), INVENTORY_TRADE_BACKGROUND_WINDOW_WIDTH, windowGetHeight(gInventoryBarterBackgroundWindow) };
-        blitBuffer2D(src, INVENTORY_TRADE_WINDOW_X, 0, INVENTORY_TRADE_WINDOW_WIDTH, tradeWindowHeight, dest);
-
-        gInventoryPrintItemDescriptionHandler = gameDialogRenderSupplementaryMessage;
     }
 
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT) {
-        inventoryCreateSlotButtons(1000, inventoryLootLayout.leftScrollerX, inventoryLootLayout.leftScrollerY, inventoryLootLayout.columns);
-        inventoryCreateSlotButtons(2000, inventoryLootLayout.rightScrollerX, inventoryLootLayout.rightScrollerY, inventoryLootLayout.columns);
-    } else if (inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
-        int y1 = INVENTORY_TRADE_SCROLLER_Y;
-        int y2 = INVENTORY_TRADE_INNER_SCROLLER_Y;
+    return true;
+}
 
-        for (int index = 0; index < gInventorySlotsCount; index++) {
-            buttonCreateSlot(gInventoryWindow, INVENTORY_TRADE_LEFT_SCROLLER_X, y1,
-                INVENTORY_SLOT_WIDTH, INVENTORY_SLOT_HEIGHT, 1000 + index,
-                inventoryItemSlotOnMouseEnter, inventoryItemSlotOnMouseExit);
-            buttonCreateSlot(gInventoryWindow, INVENTORY_TRADE_RIGHT_SCROLLER_X, y1,
-                INVENTORY_SLOT_WIDTH, INVENTORY_SLOT_HEIGHT, 2000 + index,
-                inventoryItemSlotOnMouseEnter, inventoryItemSlotOnMouseExit);
-            buttonCreateSlot(gInventoryWindow, INVENTORY_TRADE_INNER_LEFT_SCROLLER_X, y2,
-                INVENTORY_SLOT_WIDTH, INVENTORY_SLOT_HEIGHT, 2300 + index,
-                inventoryItemSlotOnMouseEnter, inventoryItemSlotOnMouseExit);
-            buttonCreateSlot(gInventoryWindow, INVENTORY_TRADE_INNER_RIGHT_SCROLLER_X, y2,
-                INVENTORY_SLOT_WIDTH, INVENTORY_SLOT_HEIGHT, 2400 + index,
-                inventoryItemSlotOnMouseEnter, inventoryItemSlotOnMouseExit);
-            y1 += INVENTORY_SLOT_HEIGHT;
-            y2 += INVENTORY_SLOT_HEIGHT;
-        }
-    } else if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL) {
-        inventoryCreateSlotButtons(1000, inventoryLayout.scrollerX, inventoryLayout.scrollerY, inventoryLayout.columns);
-    } else {
-        // Create invisible buttons representing item slots.
-        for (int index = 0; index < gInventorySlotsCount; index++) {
-            buttonCreateSlot(gInventoryWindow,
-                INVENTORY_SCROLLER_X,
-                INVENTORY_SLOT_HEIGHT * (gInventorySlotsCount - index - 1) + INVENTORY_SCROLLER_Y,
-                INVENTORY_SLOT_WIDTH, INVENTORY_SLOT_HEIGHT,
-                999 + gInventorySlotsCount - index,
-                inventoryItemSlotOnMouseEnter, inventoryItemSlotOnMouseExit);
-        }
-    }
+void PlayerCharacterInventoryDialog::createItemButtons()
+{
+    createSlotButtons(1000, dialogLayout.scrollerX, dialogLayout.scrollerY, dialogLayout.columns);
+    createEquipmentButtons();
+}
 
-    if (isNormalWindow) {
-        // Item2 slot
-        buttonCreateSlot(gInventoryWindow, inventoryLayout.rightHandSlotX, INVENTORY_RIGHT_HAND_SLOT_Y,
-            INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_LARGE_SLOT_HEIGHT, INVENTORY_HAND_RIGHT_KEY,
-            inventoryItemSlotOnMouseEnter, inventoryItemSlotOnMouseExit);
-
-        // Item1 slot
-        buttonCreateSlot(gInventoryWindow, inventoryLayout.leftHandSlotX, INVENTORY_LEFT_HAND_SLOT_Y,
-            INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_LARGE_SLOT_HEIGHT, INVENTORY_HAND_LEFT_KEY,
-            inventoryItemSlotOnMouseEnter, inventoryItemSlotOnMouseExit);
-
-        // Armor slot
-        buttonCreateSlot(gInventoryWindow, inventoryLayout.armorSlotX, INVENTORY_ARMOR_SLOT_Y,
-            INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_LARGE_SLOT_HEIGHT, INVENTORY_ARMOR_KEY,
+void UseItemOnNPCDialog::createItemButtons()
+{
+    for (int index = 0; index < visibleSlots; index++) {
+        buttonCreateSlot(gInventoryWindow,
+            INVENTORY_SCROLLER_X,
+            INVENTORY_SLOT_HEIGHT * (visibleSlots - index - 1) + INVENTORY_SCROLLER_Y,
+            INVENTORY_SLOT_WIDTH, INVENTORY_SLOT_HEIGHT,
+            999 + visibleSlots - index,
             inventoryItemSlotOnMouseEnter, inventoryItemSlotOnMouseExit);
     }
+}
 
-    std::pair<int, int> doneButtonXY = { -1, -1 };
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL) {
-        doneButtonXY = { inventoryLayout.doneButtonX, 329 };
-    } else if (inventoryWindowType == INVENTORY_WINDOW_TYPE_USE_ITEM_ON) {
-        doneButtonXY = { 233, 328 };
-    } else if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT) {
-        doneButtonXY = { inventoryLootLayout.doneButtonX, 331 };
+void NPCLootDialog::createItemButtons()
+{
+    createSlotButtons(1000, dialogLayout.leftScrollerX, dialogLayout.leftScrollerY, dialogLayout.columns);
+    createSlotButtons(2000, dialogLayout.rightScrollerX, dialogLayout.rightScrollerY, dialogLayout.columns);
+}
+
+std::pair<int, int> InventoryDialogBase::doneButtonPosition() const
+{
+    return { -1, -1 };
+}
+
+std::pair<int, int> PlayerCharacterInventoryDialog::doneButtonPosition() const
+{
+    return { dialogLayout.doneButtonX, 329 };
+}
+
+std::pair<int, int> UseItemOnNPCDialog::doneButtonPosition() const
+{
+    return { 233, 328 };
+}
+
+std::pair<int, int> NPCLootDialog::doneButtonPosition() const
+{
+    return { dialogLayout.doneButtonX, 331 };
+}
+
+int InventoryDialogBase::createStandardScrollButton(int x, int keyCode, bool up)
+{
+    int button = buttonCreateActionWithFrm(gInventoryWindow,
+        x, up ? 39 : 62, keyCode, -1,
+        up ? InterfaceFrameId::InventoryButtonOutUp : InterfaceFrameId::InventoryButtonOutDown,
+        up ? InterfaceFrameId::InventoryButtonInUp : InterfaceFrameId::InventoryButtonInDown);
+    if (button != -1) {
+        auto disabledFrm = up ? InterfaceFrameId::InventoryButtonUpDisabled : InterfaceFrameId::InventoryButtonDownDisabled;
+        buttonSetDisabledFrm(button, disabledFrm, disabledFrm, disabledFrm);
+        buttonDisable(button);
+    }
+    return button;
+}
+
+void InventoryDialogBase::createSinglePaneScrollAndBodyButtons(int scrollX, int bodyX)
+{
+    inventoryScrollUpButton = createStandardScrollButton(scrollX, KEY_ARROW_UP, true);
+    inventoryScrollDownButton = createStandardScrollButton(scrollX, KEY_ARROW_DOWN, false);
+    buttonCreateAction(gInventoryWindow, bodyX, INVENTORY_PC_BODY_VIEW_Y,
+        INVENTORY_BODY_VIEW_WIDTH, INVENTORY_BODY_VIEW_HEIGHT, 2500);
+}
+
+void PlayerCharacterInventoryDialog::createScrollAndBodyButtons()
+{
+    createSinglePaneScrollAndBodyButtons(dialogLayout.scrollButtonX, dialogLayout.bodyViewX);
+}
+
+void UseItemOnNPCDialog::createScrollAndBodyButtons()
+{
+    createSinglePaneScrollAndBodyButtons(128, INVENTORY_PC_BODY_VIEW_X);
+}
+
+void NPCLootDialog::createScrollAndBodyButtons()
+{
+    inventoryScrollUpButton = createStandardScrollButton(dialogLayout.leftScrollButtonX, KEY_ARROW_UP, true);
+    targetScrollUpButton = createStandardScrollButton(dialogLayout.rightScrollButtonX, KEY_CTRL_ARROW_UP, true);
+    inventoryScrollDownButton = createStandardScrollButton(dialogLayout.leftScrollButtonX, KEY_ARROW_DOWN, false);
+    buttonCreateAction(gInventoryWindow, dialogLayout.leftBodyViewX, INVENTORY_LOOT_LEFT_BODY_VIEW_Y,
+        INVENTORY_BODY_VIEW_WIDTH, INVENTORY_BODY_VIEW_HEIGHT, 2500);
+    targetScrollDownButton = createStandardScrollButton(dialogLayout.rightScrollButtonX, KEY_CTRL_ARROW_DOWN, false);
+    buttonCreateAction(gInventoryWindow, dialogLayout.rightBodyViewX, INVENTORY_LOOT_RIGHT_BODY_VIEW_Y,
+        INVENTORY_BODY_VIEW_WIDTH, INVENTORY_BODY_VIEW_HEIGHT, 2501);
+}
+
+void InventoryDialogBase::createAdditionalButtons()
+{
+}
+
+void NPCLootDialog::createAdditionalButtons()
+{
+    if (!_gIsSteal) {
+        buttonCreateActionWithFrm(gInventoryWindow,
+            dialogLayout.takeAllButtonX, 204, 2502, -1,
+            InterfaceFrameId::InventoryLootAllUp, InterfaceFrameId::InventoryLootAllDown);
+    }
+}
+
+void PlayerCharacterInventoryDialog::createEquipmentButtons()
+{
+    buttonCreateSlot(gInventoryWindow, dialogLayout.rightHandSlotX, INVENTORY_RIGHT_HAND_SLOT_Y,
+        INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_LARGE_SLOT_HEIGHT, INVENTORY_HAND_RIGHT_KEY,
+        inventoryItemSlotOnMouseEnter, inventoryItemSlotOnMouseExit);
+    buttonCreateSlot(gInventoryWindow, dialogLayout.leftHandSlotX, INVENTORY_LEFT_HAND_SLOT_Y,
+        INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_LARGE_SLOT_HEIGHT, INVENTORY_HAND_LEFT_KEY,
+        inventoryItemSlotOnMouseEnter, inventoryItemSlotOnMouseExit);
+    buttonCreateSlot(gInventoryWindow, dialogLayout.armorSlotX, INVENTORY_ARMOR_SLOT_Y,
+        INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_LARGE_SLOT_HEIGHT, INVENTORY_ARMOR_KEY,
+        inventoryItemSlotOnMouseEnter, inventoryItemSlotOnMouseExit);
+}
+
+void InventoryDialogBase::createStandardWindow(InventoryWindowType inventoryWindowType, bool centerAtVanillaWidth)
+{
+    const InventoryWindowDescription* windowDescription = &(gInventoryWindowDescriptions[inventoryWindowType]);
+    auto [windowWidth, windowHeight] = windowSize();
+
+    // Maintain original position in original resolution, otherwise center it.
+    bool preserveVanillaX = screenGetWidth() == 640
+        && windowWidth == windowDescription->width
+        && !centerAtVanillaWidth;
+    bool preserveVanillaY = screenGetHeight() == 480;
+    int inventoryWindowX = preserveVanillaX
+        ? INVENTORY_WINDOW_X
+        : (screenGetWidth() - windowWidth) / 2;
+    int inventoryWindowY = preserveVanillaY
+        ? INVENTORY_WINDOW_Y
+        : inventoryGetCenteredWindowY(windowHeight);
+    gInventoryWindow = windowCreate(
+        inventoryWindowX, inventoryWindowY, windowWidth, windowHeight,
+        static_cast<ColorWithFlags>(257), WINDOW_MODAL | WINDOW_MOVE_ON_TOP);
+    windowMaxX = windowWidth + inventoryWindowX;
+    windowMaxY = windowHeight + inventoryWindowY;
+
+    Buffer2D destBuf { windowGetBuffer(gInventoryWindow), windowWidth, windowHeight };
+    drawWindowBackground(destBuf, windowDescription->frmId);
+    gInventoryPrintItemDescriptionHandler = displayMonitorAddMessage;
+}
+
+void PlayerCharacterInventoryDialog::createWindow()
+{
+    createStandardWindow(INVENTORY_WINDOW_TYPE_NORMAL, false);
+}
+
+std::pair<int, int> PlayerCharacterInventoryDialog::windowSize() const
+{
+    return { dialogLayout.windowWidth, dialogLayout.windowHeight };
+}
+
+void UseItemOnNPCDialog::createWindow()
+{
+    createStandardWindow(INVENTORY_WINDOW_TYPE_USE_ITEM_ON, false);
+}
+
+std::pair<int, int> UseItemOnNPCDialog::windowSize() const
+{
+    const InventoryWindowDescription& description = gInventoryWindowDescriptions[INVENTORY_WINDOW_TYPE_USE_ITEM_ON];
+    return { description.width, description.height };
+}
+
+void NPCLootDialog::createWindow()
+{
+    createStandardWindow(INVENTORY_WINDOW_TYPE_LOOT, true);
+}
+
+std::pair<int, int> NPCLootDialog::windowSize() const
+{
+    return { dialogLayout.windowWidth, dialogLayout.windowHeight };
+}
+
+std::pair<int, int> BarterDialog::windowSize() const
+{
+    // Context menus use the nominal height even when the barter window is expanded.
+    const InventoryWindowDescription& description = gInventoryWindowDescriptions[INVENTORY_WINDOW_TYPE_TRADE];
+    return { description.width, description.height };
+}
+
+void BarterDialog::createWindow()
+{
+    if (win == -1) {
+        exit(1);
     }
 
+    int extraSlots = gameDialogIsBarterWindowExpanded() ? kExpandedBarterExtraSlots : 0;
+    visibleSlots = kTradeSlotCount + extraSlots;
+
+    int tradeWindowHeight = INVENTORY_TRADE_WINDOW_HEIGHT + extraSlots * INVENTORY_SLOT_HEIGHT;
+
+    // Trade inventory window is a part of game dialog, which is 640x480.
+    Rect bgWindowRect;
+    windowGetRect(win, &bgWindowRect);
+    int tradeWindowX = bgWindowRect.left + INVENTORY_TRADE_WINDOW_X;
+    int tradeWindowY = bgWindowRect.top + INVENTORY_TRADE_WINDOW_Y;
+    gInventoryWindow = windowCreate(tradeWindowX, tradeWindowY, INVENTORY_TRADE_WINDOW_WIDTH, tradeWindowHeight, static_cast<ColorWithFlags>(257), WINDOW_NONE);
+    windowMaxX = tradeWindowX + INVENTORY_TRADE_WINDOW_WIDTH;
+    windowMaxY = tradeWindowY + tradeWindowHeight;
+
+    Buffer2D dest { windowGetBuffer(gInventoryWindow), INVENTORY_TRADE_WINDOW_WIDTH, tradeWindowHeight };
+    ConstBuffer2D src { windowGetBuffer(win), INVENTORY_TRADE_BACKGROUND_WINDOW_WIDTH, windowGetHeight(win) };
+    blitBuffer2D(src, INVENTORY_TRADE_WINDOW_X, 0, INVENTORY_TRADE_WINDOW_WIDTH, tradeWindowHeight, dest);
+
+    gInventoryPrintItemDescriptionHandler = gameDialogRenderSupplementaryMessage;
+}
+
+void BarterDialog::createItemButtons()
+{
+    int y1 = INVENTORY_TRADE_SCROLLER_Y;
+    int y2 = INVENTORY_TRADE_INNER_SCROLLER_Y;
+
+    for (int index = 0; index < visibleSlots; index++) {
+        buttonCreateSlot(gInventoryWindow, INVENTORY_TRADE_LEFT_SCROLLER_X, y1,
+            INVENTORY_SLOT_WIDTH, INVENTORY_SLOT_HEIGHT, 1000 + index,
+            inventoryItemSlotOnMouseEnter, inventoryItemSlotOnMouseExit);
+        buttonCreateSlot(gInventoryWindow, INVENTORY_TRADE_RIGHT_SCROLLER_X, y1,
+            INVENTORY_SLOT_WIDTH, INVENTORY_SLOT_HEIGHT, 2000 + index,
+            inventoryItemSlotOnMouseEnter, inventoryItemSlotOnMouseExit);
+        buttonCreateSlot(gInventoryWindow, INVENTORY_TRADE_INNER_LEFT_SCROLLER_X, y2,
+            INVENTORY_SLOT_WIDTH, INVENTORY_SLOT_HEIGHT, 2300 + index,
+            inventoryItemSlotOnMouseEnter, inventoryItemSlotOnMouseExit);
+        buttonCreateSlot(gInventoryWindow, INVENTORY_TRADE_INNER_RIGHT_SCROLLER_X, y2,
+            INVENTORY_SLOT_WIDTH, INVENTORY_SLOT_HEIGHT, 2400 + index,
+            inventoryItemSlotOnMouseEnter, inventoryItemSlotOnMouseExit);
+        y1 += INVENTORY_SLOT_HEIGHT;
+        y2 += INVENTORY_SLOT_HEIGHT;
+    }
+}
+
+void BarterDialog::createScrollAndBodyButtons()
+{
+    inventoryScrollUpButton = buttonCreateActionWithFrm(gInventoryWindow,
+        109, 56, KEY_ARROW_UP, -1,
+        InterfaceFrameId::DialogUpButtonUp, InterfaceFrameId::DialogUpButtonDown);
+    if (inventoryScrollUpButton != -1) {
+        buttonSetDisabledFrm(inventoryScrollUpButton, "di_upds.png", "di_upds.png", "di_upds.png");
+    }
+
+    targetScrollUpButton = buttonCreateActionWithFrm(gInventoryWindow,
+        342, 56, KEY_CTRL_ARROW_UP, -1,
+        InterfaceFrameId::DialogUpButtonUp, InterfaceFrameId::DialogUpButtonDown);
+    if (targetScrollUpButton != -1) {
+        buttonSetDisabledFrm(targetScrollUpButton, "di_upds.png", "di_upds.png", "di_upds.png");
+    }
+
+    inventoryScrollDownButton = buttonCreateActionWithFrm(gInventoryWindow,
+        109, 82, KEY_ARROW_DOWN, -1,
+        InterfaceFrameId::DialogDownButtonUp, InterfaceFrameId::DialogDownButtonDown);
+    if (inventoryScrollDownButton != -1) {
+        buttonSetDisabledFrm(inventoryScrollDownButton, "di_dnds.png", "di_dnds.png", "di_dnds.png");
+    }
+
+    targetScrollDownButton = buttonCreateActionWithFrm(gInventoryWindow,
+        342, 82, KEY_CTRL_ARROW_DOWN, -1,
+        InterfaceFrameId::DialogDownButtonUp, InterfaceFrameId::DialogDownButtonDown);
+    if (targetScrollDownButton != -1) {
+        buttonSetDisabledFrm(targetScrollDownButton, "di_dnds.png", "di_dnds.png", "di_dnds.png");
+    }
+
+    buttonCreateAction(win,
+        INVENTORY_BARTER_LEFT_BODY_VIEW_X, INVENTORY_BARTER_LEFT_BODY_VIEW_Y, INVENTORY_BODY_VIEW_WIDTH, INVENTORY_BODY_VIEW_HEIGHT, 2500);
+    buttonCreateAction(win,
+        560, 25, INVENTORY_BODY_VIEW_WIDTH, INVENTORY_BODY_VIEW_HEIGHT, 2501);
+}
+
+void BarterDialog::createAdditionalButtons()
+{
+    playerTableScrollUpButton = buttonCreateActionWithFrm(gInventoryWindow,
+        128, 113, KEY_PAGE_UP, -1,
+        InterfaceFrameId::InventoryButtonOutUp, InterfaceFrameId::InventoryButtonInUp);
+    if (playerTableScrollUpButton != -1) {
+        buttonSetDisabledFrm(playerTableScrollUpButton,
+            InterfaceFrameId::InventoryButtonUpDisabled,
+            InterfaceFrameId::InventoryButtonUpDisabled,
+            InterfaceFrameId::InventoryButtonUpDisabled);
+    }
+
+    playerTableScrollDownButton = buttonCreateActionWithFrm(gInventoryWindow,
+        128, 136, KEY_PAGE_DOWN, -1,
+        InterfaceFrameId::InventoryButtonOutDown, InterfaceFrameId::InventoryButtonInDown);
+    if (playerTableScrollDownButton != -1) {
+        buttonSetDisabledFrm(playerTableScrollDownButton,
+            InterfaceFrameId::InventoryButtonDownDisabled,
+            InterfaceFrameId::InventoryButtonDownDisabled,
+            InterfaceFrameId::InventoryButtonDownDisabled);
+    }
+
+    bartererTableScrollUpButton = buttonCreateActionWithFrm(gInventoryWindow,
+        333, 113, KEY_CTRL_PAGE_UP, -1,
+        InterfaceFrameId::InventoryButtonOutUp, InterfaceFrameId::InventoryButtonInUp);
+    if (bartererTableScrollUpButton != -1) {
+        buttonSetDisabledFrm(bartererTableScrollUpButton,
+            InterfaceFrameId::InventoryButtonUpDisabled,
+            InterfaceFrameId::InventoryButtonUpDisabled,
+            InterfaceFrameId::InventoryButtonUpDisabled);
+    }
+
+    bartererTableScrollDownButton = buttonCreateActionWithFrm(gInventoryWindow,
+        333, 136, KEY_CTRL_PAGE_DOWN, -1,
+        InterfaceFrameId::InventoryButtonOutDown, InterfaceFrameId::InventoryButtonInDown);
+    if (bartererTableScrollDownButton != -1) {
+        buttonSetDisabledFrm(bartererTableScrollDownButton,
+            InterfaceFrameId::InventoryButtonDownDisabled,
+            InterfaceFrameId::InventoryButtonDownDisabled,
+            InterfaceFrameId::InventoryButtonDownDisabled);
+    }
+}
+
+void InventoryDialogBase::resetScrollButtons()
+{
+    inventoryScrollUpButton = -1;
+    inventoryScrollDownButton = -1;
+}
+
+void TwoPaneInventoryDialog::resetScrollButtons()
+{
+    InventoryDialogBase::resetScrollButtons();
+    targetScrollUpButton = -1;
+    targetScrollDownButton = -1;
+}
+
+// 0x46EC90
+void InventoryDialogBase::setupInventory()
+{
+    droppedExplosive = false;
+    droppedExplosiveOwner = nullptr;
+    visibleSlots = 6;
+    gLeftInventoryPath.reset(_inven_dude);
+    resetScrollButtons();
+    updateLayout();
+    createWindow();
+    createItemButtons();
+
+    std::pair<int, int> doneButtonXY = doneButtonPosition();
     if (doneButtonXY.first != -1) {
         buttonCreateActionWithFrm(gInventoryWindow,
             doneButtonXY.first, doneButtonXY.second,
@@ -1981,216 +2765,48 @@ static bool _setup_inventory(int inventoryWindowType)
             InterfaceFrameId::LittleRedButtonDown);
     }
 
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
-        // Left inventory up button.
-        gInventoryScrollUpButton = buttonCreateActionWithFrm(gInventoryWindow,
-            109, 56,
-            KEY_ARROW_UP, -1,
-            InterfaceFrameId::DialogUpButtonUp,
-            InterfaceFrameId::DialogUpButtonDown);
-        if (gInventoryScrollUpButton != -1) {
-            buttonSetDisabledFrm(gInventoryScrollUpButton,
-                "di_upds.png", "di_upds.png", "di_upds.png");
-        }
-
-        // Right inventory up button.
-        gSecondaryInventoryScrollUpButton = buttonCreateActionWithFrm(gInventoryWindow,
-            342, 56,
-            KEY_CTRL_ARROW_UP, -1,
-            InterfaceFrameId::DialogUpButtonUp,
-            InterfaceFrameId::DialogUpButtonDown);
-        if (gSecondaryInventoryScrollUpButton != -1) {
-            buttonSetDisabledFrm(gSecondaryInventoryScrollUpButton,
-                "di_upds.png", "di_upds.png", "di_upds.png");
-        }
-    } else {
-        int scrollUpX = isNormalWindow                          ? inventoryLayout.scrollButtonX
-            : inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT ? inventoryLootLayout.leftScrollButtonX
-                                                                : 128;
-        // Left inventory up button.
-        gInventoryScrollUpButton = buttonCreateActionWithFrm(gInventoryWindow,
-            scrollUpX, 39,
-            KEY_ARROW_UP, -1,
-            InterfaceFrameId::InventoryButtonOutUp,
-            InterfaceFrameId::InventoryButtonInUp);
-        if (gInventoryScrollUpButton != -1) {
-            buttonSetDisabledFrm(gInventoryScrollUpButton,
-                InterfaceFrameId::InventoryButtonUpDisabled,
-                InterfaceFrameId::InventoryButtonUpDisabled,
-                InterfaceFrameId::InventoryButtonUpDisabled);
-            buttonDisable(gInventoryScrollUpButton);
-        }
-
-        if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT) {
-            // Right inventory up button.
-            gSecondaryInventoryScrollUpButton = buttonCreateActionWithFrm(gInventoryWindow,
-                inventoryLootLayout.rightScrollButtonX, 39,
-                KEY_CTRL_ARROW_UP, -1,
-                InterfaceFrameId::InventoryButtonOutUp,
-                InterfaceFrameId::InventoryButtonInUp);
-            if (gSecondaryInventoryScrollUpButton != -1) {
-                buttonSetDisabledFrm(gSecondaryInventoryScrollUpButton,
-                    InterfaceFrameId::InventoryButtonUpDisabled,
-                    InterfaceFrameId::InventoryButtonUpDisabled,
-                    InterfaceFrameId::InventoryButtonUpDisabled);
-                buttonDisable(gSecondaryInventoryScrollUpButton);
-            }
-        }
-    }
-
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
-        // Left inventory down button.
-        gInventoryScrollDownButton = buttonCreateActionWithFrm(gInventoryWindow,
-            109, 82,
-            KEY_ARROW_DOWN, -1,
-            InterfaceFrameId::DialogDownButtonUp,
-            InterfaceFrameId::DialogDownButtonDown);
-        if (gInventoryScrollDownButton != -1) {
-            buttonSetDisabledFrm(gInventoryScrollDownButton,
-                "di_dnds.png", "di_dnds.png", "di_dnds.png");
-        }
-
-        // Right inventory down button
-        gSecondaryInventoryScrollDownButton = buttonCreateActionWithFrm(gInventoryWindow,
-            342, 82,
-            KEY_CTRL_ARROW_DOWN, -1,
-            InterfaceFrameId::DialogDownButtonUp,
-            InterfaceFrameId::DialogDownButtonDown);
-        if (gSecondaryInventoryScrollDownButton != -1) {
-            buttonSetDisabledFrm(gSecondaryInventoryScrollDownButton,
-                "di_dnds.png", "di_dnds.png", "di_dnds.png");
-        }
-
-        // Invisible button representing left character.
-        buttonCreateAction(gInventoryBarterBackgroundWindow,
-            INVENTORY_BARTER_LEFT_BODY_VIEW_X, INVENTORY_BARTER_LEFT_BODY_VIEW_Y, INVENTORY_BODY_VIEW_WIDTH, INVENTORY_BODY_VIEW_HEIGHT, 2500);
-
-        // Invisible button representing right character.
-        buttonCreateAction(gInventoryBarterBackgroundWindow,
-            560, 25, INVENTORY_BODY_VIEW_WIDTH, INVENTORY_BODY_VIEW_HEIGHT, 2501);
-    } else {
-        int scrollDownX = isNormalWindow                        ? inventoryLayout.scrollButtonX
-            : inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT ? inventoryLootLayout.leftScrollButtonX
-                                                                : 128;
-        // Left inventory down button.
-        gInventoryScrollDownButton = buttonCreateActionWithFrm(gInventoryWindow,
-            scrollDownX, 62,
-            KEY_ARROW_DOWN, -1,
-            InterfaceFrameId::InventoryButtonOutDown,
-            InterfaceFrameId::InventoryButtonInDown);
-        if (gInventoryScrollDownButton != -1) {
-            buttonSetDisabledFrm(gInventoryScrollDownButton,
-                InterfaceFrameId::InventoryButtonDownDisabled,
-                InterfaceFrameId::InventoryButtonDownDisabled,
-                InterfaceFrameId::InventoryButtonDownDisabled);
-            buttonDisable(gInventoryScrollDownButton);
-        }
-
-        if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT) {
-            // Invisible button representing left character.
-            buttonCreateAction(gInventoryWindow,
-                inventoryLootLayout.leftBodyViewX, INVENTORY_LOOT_LEFT_BODY_VIEW_Y,
-                INVENTORY_BODY_VIEW_WIDTH, INVENTORY_BODY_VIEW_HEIGHT, 2500);
-
-            // Right inventory down button.
-            gSecondaryInventoryScrollDownButton = buttonCreateActionWithFrm(gInventoryWindow,
-                inventoryLootLayout.rightScrollButtonX, 62,
-                KEY_CTRL_ARROW_DOWN, -1,
-                InterfaceFrameId::InventoryButtonOutDown, InterfaceFrameId::InventoryButtonInDown);
-            if (gSecondaryInventoryScrollDownButton != -1) {
-                buttonSetDisabledFrm(gSecondaryInventoryScrollDownButton,
-                    InterfaceFrameId::InventoryButtonDownDisabled, InterfaceFrameId::InventoryButtonDownDisabled, InterfaceFrameId::InventoryButtonDownDisabled);
-                buttonDisable(gSecondaryInventoryScrollDownButton);
-            }
-
-            // Invisible button representing right character.
-            buttonCreateAction(gInventoryWindow,
-                inventoryLootLayout.rightBodyViewX, INVENTORY_LOOT_RIGHT_BODY_VIEW_Y,
-                INVENTORY_BODY_VIEW_WIDTH, INVENTORY_BODY_VIEW_HEIGHT, 2501);
-        } else {
-            // Invisible button representing character (in inventory and use on dialogs).
-            buttonCreateAction(gInventoryWindow,
-                isNormalWindow ? inventoryLayout.bodyViewX : INVENTORY_PC_BODY_VIEW_X,
-                INVENTORY_PC_BODY_VIEW_Y,
-                INVENTORY_BODY_VIEW_WIDTH, INVENTORY_BODY_VIEW_HEIGHT, 2500);
-        }
-    }
-
-    if (inventoryWindowType != INVENTORY_WINDOW_TYPE_TRADE) {
-        if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT) {
-            if (!_gIsSteal) {
-                // Take all button.
-                buttonCreateActionWithFrm(gInventoryWindow,
-                    inventoryLootLayout.takeAllButtonX, 204, 2502, -1,
-                    InterfaceFrameId::InventoryLootAllUp, InterfaceFrameId::InventoryLootAllDown);
-            }
-        }
-    } else {
-        // Left offered inventory up button.
-        playerTableScrollUpButton = buttonCreateActionWithFrm(gInventoryWindow,
-            128, 113, KEY_PAGE_UP, -1,
-            InterfaceFrameId::InventoryButtonOutUp, InterfaceFrameId::InventoryButtonInUp);
-        if (playerTableScrollUpButton != -1) {
-            buttonSetDisabledFrm(playerTableScrollUpButton,
-                InterfaceFrameId::InventoryButtonUpDisabled,
-                InterfaceFrameId::InventoryButtonUpDisabled,
-                InterfaceFrameId::InventoryButtonUpDisabled);
-        }
-
-        // Left offered inventory down button.
-        playerTableScrollDownButton = buttonCreateActionWithFrm(gInventoryWindow,
-            128, 136, KEY_PAGE_DOWN, -1,
-            InterfaceFrameId::InventoryButtonOutDown, InterfaceFrameId::InventoryButtonInDown);
-        if (playerTableScrollDownButton != -1) {
-            buttonSetDisabledFrm(playerTableScrollDownButton,
-                InterfaceFrameId::InventoryButtonDownDisabled,
-                InterfaceFrameId::InventoryButtonDownDisabled,
-                InterfaceFrameId::InventoryButtonDownDisabled);
-        }
-
-        // Right offered inventory up button.
-        bartererTableScrollUpButton = buttonCreateActionWithFrm(gInventoryWindow,
-            333, 113, KEY_CTRL_PAGE_UP, -1,
-            InterfaceFrameId::InventoryButtonOutUp, InterfaceFrameId::InventoryButtonInUp);
-        if (bartererTableScrollUpButton != -1) {
-            buttonSetDisabledFrm(bartererTableScrollUpButton,
-                InterfaceFrameId::InventoryButtonUpDisabled,
-                InterfaceFrameId::InventoryButtonUpDisabled,
-                InterfaceFrameId::InventoryButtonUpDisabled);
-        }
-
-        // Right offered inventory down button.
-        bartererTableScrollDownButton = buttonCreateActionWithFrm(gInventoryWindow,
-            333, 136, KEY_CTRL_PAGE_DOWN, -1,
-            InterfaceFrameId::InventoryButtonOutDown, InterfaceFrameId::InventoryButtonInDown);
-        if (bartererTableScrollDownButton != -1) {
-            buttonSetDisabledFrm(bartererTableScrollDownButton,
-                InterfaceFrameId::InventoryButtonDownDisabled,
-                InterfaceFrameId::InventoryButtonDownDisabled,
-                InterfaceFrameId::InventoryButtonDownDisabled);
-        }
-    }
-
+    createScrollAndBodyButtons();
+    createAdditionalButtons();
     gInventoryRightHandItem = nullptr;
     gInventoryArmor = nullptr;
     gInventoryLeftHandItem = nullptr;
-    partyTargetEquipped = nullptr;
-    partyBaseTarget = nullptr;
+    inventoryNotifySetup();
+    stripEquippedItems();
 
-    for (int index = 0; index < _pud->length; index++) {
-        InventoryItem* inventoryItem = &(_pud->items[index]);
-        Object* item = inventoryItem->item;
+    _adjust_fid();
+
+    isoWasEnabled = isoDisable();
+
+    _gmouse_disable(0);
+    touch_set_touchscreen_mode(true);
+    touch_set_pan_mode(true);
+}
+
+static CritterEquipped inventoryFindEquippedItems(const Inventory& inventory)
+{
+    CritterEquipped equipped;
+    for (int index = 0; index < inventory.length; index++) {
+        Object* item = inventory.items[index].item;
         if ((item->flags & OBJECT_IN_LEFT_HAND) != OBJECT_NONE) {
             if ((item->flags & OBJECT_IN_RIGHT_HAND) != OBJECT_NONE) {
-                gInventoryRightHandItem = item;
+                equipped.rightHand = item;
             }
-            gInventoryLeftHandItem = item;
+            equipped.leftHand = item;
         } else if ((item->flags & OBJECT_IN_RIGHT_HAND) != OBJECT_NONE) {
-            gInventoryRightHandItem = item;
+            equipped.rightHand = item;
         } else if ((item->flags & OBJECT_WORN) != OBJECT_NONE) {
-            gInventoryArmor = item;
+            equipped.armor = item;
         }
     }
+    return equipped;
+}
+
+void InventoryDialogBase::stripEquippedItems()
+{
+    CritterEquipped equipped = inventoryFindEquippedItems(*gLeftInventoryPath.inventory());
+    gInventoryLeftHandItem = equipped.leftHand;
+    gInventoryRightHandItem = equipped.rightHand;
+    gInventoryArmor = equipped.armor;
 
     if (gInventoryLeftHandItem != nullptr) {
         itemRemoveWithReason(_inven_dude, gInventoryLeftHandItem, 1, RemoveInventoryObjectHookReason::LeftHandEquipped);
@@ -2203,23 +2819,10 @@ static bool _setup_inventory(int inventoryWindowType)
     if (gInventoryArmor != nullptr) {
         itemRemoveWithReason(_inven_dude, gInventoryArmor, 1, RemoveInventoryObjectHookReason::ArmorEquipped);
     }
-
-    _adjust_fid();
-
-    bool isoWasEnabled = isoDisable();
-
-    _gmouse_disable(0);
-    touch_set_touchscreen_mode(true);
-    touch_set_pan_mode(true);
-
-    return isoWasEnabled;
 }
 
-// 0x46FBD8
-static void _exit_inventory(bool shouldEnableIso)
+void InventoryDialogBase::restoreEquippedItems()
 {
-    _inven_dude = _stack[0];
-
     if (gInventoryLeftHandItem != nullptr) {
         gInventoryLeftHandItem->flags |= OBJECT_IN_LEFT_HAND;
         if (gInventoryLeftHandItem == gInventoryRightHandItem) {
@@ -2242,27 +2845,32 @@ static void _exit_inventory(bool shouldEnableIso)
     gInventoryRightHandItem = nullptr;
     gInventoryArmor = nullptr;
     gInventoryLeftHandItem = nullptr;
+}
+
+// 0x46FBD8
+void InventoryDialogBase::exitInventory()
+{
+    _inven_dude = gLeftInventoryPath.root();
+    restoreEquippedItems();
 
     for (int index = 0; index < INVENTORY_FRM_COUNT; index++) {
         _inventoryFrmImages[index].unlock();
     }
 
-    if (shouldEnableIso) {
+    if (isoWasEnabled) {
         isoEnable();
     }
 
     windowDestroy(gInventoryWindow);
-    inventoryFrmImage.unlock();
-    inventoryLootFrmImage.unlock();
-    partySlotFrmImage.unlock();
+    inventoryReleaseActiveDialogArt();
 
     _gmouse_enable();
     touch_set_touchscreen_mode(false);
     touch_set_pan_mode(false);
 
-    if (_dropped_explosive) {
+    if (droppedExplosive) {
         Attack attack;
-        Object* dropExplosiveOwner = _dropped_explosive_owner != nullptr ? _dropped_explosive_owner : gDude;
+        Object* dropExplosiveOwner = droppedExplosiveOwner != nullptr ? droppedExplosiveOwner : gDude;
         attackInit(&attack, dropExplosiveOwner, nullptr, HIT_MODE_PUNCH, HIT_LOCATION_TORSO);
         attack.attackerFlags = DAM_HIT;
         attack.tile = dropExplosiveOwner->tile;
@@ -2297,236 +2905,186 @@ static void _exit_inventory(bool shouldEnableIso)
             }
         }
 
-        _dropped_explosive = false;
-        _dropped_explosive_owner = nullptr;
+        droppedExplosive = false;
+        droppedExplosiveOwner = nullptr;
     }
 }
 
-// 0x46FDF4 display_inventory
-static void _display_inventory(int stackOffset, int dragSlotIndex, int inventoryWindowType)
+void InventoryDialogBase::renderSlot(const InventoryItem& inventoryItem, unsigned char* dest, int pitch, bool isDragged)
+{
+    const FrmId inventoryFrmId = itemGetInventoryFrmId(inventoryItem.item);
+    artRender(inventoryFrmId, dest, INVENTORY_SLOT_WIDTH_PAD, INVENTORY_SLOT_HEIGHT_PAD, pitch);
+    _display_inventory_info(inventoryItem.item, inventoryItem.quantity, dest, pitch, isDragged);
+}
+
+void InventoryDialogBase::renderSlotGrid(const Inventory& inventory, int stackOffset, int dragSlotIndex,
+    int visibleSlots, int columns, unsigned char* dest, int pitch)
+{
+    for (int slotIndex = 0; slotIndex + stackOffset < inventory.length && slotIndex < visibleSlots; slotIndex++) {
+        int row = slotIndex / columns;
+        int column = slotIndex % columns;
+        const InventoryItem& inventoryItem = inventory.items[inventory.length - (slotIndex + stackOffset + 1)];
+        renderSlot(inventoryItem,
+            dest + pitch * row * INVENTORY_SLOT_HEIGHT + column * INVENTORY_SLOT_WIDTH,
+            pitch,
+            slotIndex == dragSlotIndex);
+    }
+}
+
+void TwoPaneInventoryDialog::renderPanes()
+{
+    renderTargetInventory(gTargetInventoryPath.offset(), -1, gTargetInventoryPath.inventory());
+    renderInventory(gLeftInventoryPath.offset(), -1);
+}
+
+void TwoPaneInventoryDialog::renderInventory(int stackOffset, int dragSlotIndex)
+{
+    renderPane(stackOffset, dragSlotIndex, gLeftInventoryPath.inventory(), false);
+}
+
+void TwoPaneInventoryDialog::renderTargetInventory(int stackOffset, int dragSlotIndex, Inventory* inventory)
+{
+    renderPane(stackOffset, dragSlotIndex, inventory, true);
+}
+
+void PlayerCharacterInventoryDialog::renderInventory(int stackOffset, int dragSlotIndex)
 {
     unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
-    int pitch;
-
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL) {
-        pitch = inventoryLayout.windowWidth;
-
-        unsigned char* backgroundData = inventoryFrmImage.getData();
-        int backgroundWidth = inventoryFrmImage.getWidth();
-        if (backgroundData != nullptr) {
-            // Clear scroll view background.
-            blitBufferToBuffer(backgroundData + backgroundWidth * inventoryLayout.scrollerY + inventoryLayout.scrollerX,
-                inventoryLayout.scrollerWidth,
-                inventoryLayout.scrollerHeight,
-                backgroundWidth,
-                windowBuffer + pitch * inventoryLayout.scrollerY + inventoryLayout.scrollerX,
-                pitch);
-
-            // Clear armor button background.
-            blitBufferToBuffer(backgroundData + backgroundWidth * INVENTORY_ARMOR_SLOT_Y + inventoryLayout.armorSlotX,
-                INVENTORY_LARGE_SLOT_WIDTH,
-                INVENTORY_LARGE_SLOT_HEIGHT,
-                backgroundWidth,
-                windowBuffer + pitch * INVENTORY_ARMOR_SLOT_Y + inventoryLayout.armorSlotX,
-                pitch);
-
-            if (gInventoryLeftHandItem != nullptr && gInventoryLeftHandItem == gInventoryRightHandItem) {
-                blitBufferToBuffer(backgroundData + backgroundWidth * INVENTORY_LEFT_HAND_SLOT_Y + inventoryLayout.leftHandSlotX,
-                    INVENTORY_LARGE_SLOT_WIDTH * 2,
-                    INVENTORY_LARGE_SLOT_HEIGHT,
-                    backgroundWidth,
-                    windowBuffer + pitch * INVENTORY_LEFT_HAND_SLOT_Y + inventoryLayout.leftHandSlotX,
-                    pitch);
-            } else {
-                // Clear both items in one go.
-                blitBufferToBuffer(backgroundData + backgroundWidth * INVENTORY_LEFT_HAND_SLOT_Y + inventoryLayout.leftHandSlotX,
-                    INVENTORY_LARGE_SLOT_WIDTH * 2,
-                    INVENTORY_LARGE_SLOT_HEIGHT,
-                    backgroundWidth,
-                    windowBuffer + pitch * INVENTORY_LEFT_HAND_SLOT_Y + inventoryLayout.leftHandSlotX,
-                    pitch);
-            }
-        }
-    } else if (inventoryWindowType == INVENTORY_WINDOW_TYPE_USE_ITEM_ON) {
-        pitch = INVENTORY_USE_ON_WINDOW_WIDTH;
-
-        FrmImage backgroundFrmImage;
-        if (backgroundFrmImage.lock(InterfaceFrameId::UseItemOnWindow)) {
-            // Clear scroll view background.
-            blitBufferToBuffer(backgroundFrmImage.getData() + pitch * INVENTORY_SCROLLER_Y + INVENTORY_SCROLLER_X,
-                INVENTORY_SLOT_WIDTH,
-                gInventorySlotsCount * INVENTORY_SLOT_HEIGHT,
-                pitch,
-                windowBuffer + pitch * INVENTORY_SCROLLER_Y + INVENTORY_SCROLLER_X,
-                pitch);
-        }
-    } else if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT) {
-        pitch = inventoryLootLayout.windowWidth;
-
-        unsigned char* backgroundData = inventoryLootFrmImage.getData();
-        int backgroundWidth = inventoryLootFrmImage.getWidth();
-        if (backgroundData != nullptr) {
-            // Clear scroll view background.
-            blitBufferToBuffer(backgroundData + backgroundWidth * inventoryLootLayout.leftScrollerY + inventoryLootLayout.leftScrollerX,
-                inventoryLootLayout.scrollerWidth,
-                inventoryLootLayout.scrollerHeight,
-                backgroundWidth,
-                windowBuffer + pitch * inventoryLootLayout.leftScrollerY + inventoryLootLayout.leftScrollerX,
-                pitch);
-        }
-    } else if (inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
-        pitch = INVENTORY_TRADE_WINDOW_WIDTH;
-
-        windowBuffer = windowGetBuffer(gInventoryWindow);
-
-        blitBufferToBuffer(windowGetBuffer(gInventoryBarterBackgroundWindow) + INVENTORY_TRADE_LEFT_SCROLLER_Y * INVENTORY_TRADE_BACKGROUND_WINDOW_WIDTH + INVENTORY_TRADE_LEFT_SCROLLER_X + INVENTORY_TRADE_WINDOW_OFFSET, INVENTORY_SLOT_WIDTH, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount, INVENTORY_TRADE_BACKGROUND_WINDOW_WIDTH, windowBuffer + pitch * INVENTORY_TRADE_LEFT_SCROLLER_Y + INVENTORY_TRADE_LEFT_SCROLLER_X, pitch);
-    } else {
-        assert(false && "Should be unreachable");
+    int pitch = dialogLayout.windowWidth;
+    unsigned char* backgroundData = background.getData();
+    int backgroundWidth = background.getWidth();
+    if (backgroundData != nullptr) {
+        blitBufferToBuffer(backgroundData + backgroundWidth * dialogLayout.scrollerY + dialogLayout.scrollerX,
+            dialogLayout.scrollerWidth,
+            dialogLayout.scrollerHeight,
+            backgroundWidth,
+            windowBuffer + pitch * dialogLayout.scrollerY + dialogLayout.scrollerX,
+            pitch);
+        blitBufferToBuffer(backgroundData + backgroundWidth * INVENTORY_ARMOR_SLOT_Y + dialogLayout.armorSlotX,
+            INVENTORY_LARGE_SLOT_WIDTH,
+            INVENTORY_LARGE_SLOT_HEIGHT,
+            backgroundWidth,
+            windowBuffer + pitch * INVENTORY_ARMOR_SLOT_Y + dialogLayout.armorSlotX,
+            pitch);
+        blitBufferToBuffer(backgroundData + backgroundWidth * INVENTORY_LEFT_HAND_SLOT_Y + dialogLayout.leftHandSlotX,
+            INVENTORY_LARGE_SLOT_WIDTH * 2,
+            INVENTORY_LARGE_SLOT_HEIGHT,
+            backgroundWidth,
+            windowBuffer + pitch * INVENTORY_LEFT_HAND_SLOT_Y + dialogLayout.leftHandSlotX,
+            pitch);
     }
 
-    int visibleSlots = inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL ? inventoryLayout.visibleSlots : gInventorySlotsCount;
-    int step = inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL ? inventoryLayout.columns : 1;
-    inventoryUpdateScrollButtons(gInventoryScrollUpButton, gInventoryScrollDownButton, stackOffset, _pud->length, visibleSlots, step);
+    inventoryUpdateScrollButtons(inventoryScrollUpButton, inventoryScrollDownButton, stackOffset, gLeftInventoryPath.inventory()->length, dialogLayout.visibleSlots, dialogLayout.columns);
+    int itemPaddingY = INVENTORY_SLOT_PADDING + (dialogLayout.columns > 1 ? INVENTORY_SLOT_PADDING : 0);
+    unsigned char* dest = windowBuffer + pitch * (dialogLayout.scrollerY + itemPaddingY) + dialogLayout.scrollerX + INVENTORY_SLOT_PADDING;
+    renderSlotGrid(*gLeftInventoryPath.inventory(), stackOffset, dragSlotIndex, dialogLayout.visibleSlots, dialogLayout.columns, dest, pitch);
 
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL) {
-        for (int slotIndex = 0; slotIndex + stackOffset < _pud->length && slotIndex < inventoryLayout.visibleSlots; slotIndex += 1) {
-            int itemIndex = slotIndex + stackOffset + 1;
-            int row = slotIndex / inventoryLayout.columns;
-            int column = slotIndex % inventoryLayout.columns;
-            int itemPaddingY = INVENTORY_SLOT_PADDING + (inventoryLayout.columns > 1 ? INVENTORY_SLOT_PADDING : 0);
-            int offset = pitch * (inventoryLayout.scrollerY + row * INVENTORY_SLOT_HEIGHT + itemPaddingY)
-                + inventoryLayout.scrollerX + column * INVENTORY_SLOT_WIDTH + INVENTORY_SLOT_PADDING;
-
-            InventoryItem* inventoryItem = &(_pud->items[_pud->length - itemIndex]);
-
-            const FrmId inventoryFrmId = itemGetInventoryFrmId(inventoryItem->item);
-            artRender(inventoryFrmId, windowBuffer + offset, INVENTORY_SLOT_WIDTH_PAD, INVENTORY_SLOT_HEIGHT_PAD, pitch);
-            _display_inventory_info(inventoryItem->item, inventoryItem->quantity, windowBuffer + offset, pitch, slotIndex == dragSlotIndex);
-        }
-    } else {
-        int y = 0;
-        for (int slotIndex = 0; slotIndex + stackOffset < _pud->length && slotIndex < gInventorySlotsCount; slotIndex += 1) {
-            int itemIndex = slotIndex + stackOffset + 1;
-
-            int offset;
-            if (inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
-                offset = pitch * (y + INVENTORY_TRADE_LEFT_SCROLLER_Y_PAD) + INVENTORY_TRADE_LEFT_SCROLLER_X_PAD;
-            } else {
-                if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT) {
-                    offset = pitch * (inventoryLootGetSlotY(slotIndex) + INVENTORY_SLOT_PADDING) + inventoryLootGetSlotX(false, slotIndex) + INVENTORY_SLOT_PADDING;
-                } else {
-                    offset = pitch * (y + INVENTORY_SCROLLER_Y_PAD) + INVENTORY_SCROLLER_X_PAD;
-                }
-            }
-
-            InventoryItem* inventoryItem = &(_pud->items[_pud->length - itemIndex]);
-
-            const FrmId inventoryFrmId = itemGetInventoryFrmId(inventoryItem->item);
-            artRender(inventoryFrmId, windowBuffer + offset, INVENTORY_SLOT_WIDTH_PAD, INVENTORY_SLOT_HEIGHT_PAD, pitch);
-            _display_inventory_info(inventoryItem->item, inventoryItem->quantity, windowBuffer + offset, pitch, slotIndex == dragSlotIndex);
-
-            if (inventoryWindowType != INVENTORY_WINDOW_TYPE_LOOT) {
-                y += INVENTORY_SLOT_HEIGHT;
-            }
-        }
+    if (gInventoryRightHandItem != nullptr) {
+        int width = gInventoryRightHandItem == gInventoryLeftHandItem ? INVENTORY_LARGE_SLOT_WIDTH * 2 : INVENTORY_LARGE_SLOT_WIDTH;
+        const FrmId inventoryFrmId = itemGetInventoryFrmId(gInventoryRightHandItem);
+        artRender(inventoryFrmId, windowBuffer + pitch * INVENTORY_RIGHT_HAND_SLOT_Y + dialogLayout.rightHandSlotX, width, INVENTORY_LARGE_SLOT_HEIGHT, pitch);
     }
 
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL) {
-        if (gInventoryRightHandItem != nullptr) {
-            int width = gInventoryRightHandItem == gInventoryLeftHandItem ? INVENTORY_LARGE_SLOT_WIDTH * 2 : INVENTORY_LARGE_SLOT_WIDTH;
-            const FrmId inventoryFrmId = itemGetInventoryFrmId(gInventoryRightHandItem);
-            artRender(inventoryFrmId, windowBuffer + pitch * INVENTORY_RIGHT_HAND_SLOT_Y + inventoryLayout.rightHandSlotX, width, INVENTORY_LARGE_SLOT_HEIGHT, pitch);
-        }
-
-        if (gInventoryLeftHandItem != nullptr && gInventoryLeftHandItem != gInventoryRightHandItem) {
-            const FrmId inventoryFrmId = itemGetInventoryFrmId(gInventoryLeftHandItem);
-            artRender(inventoryFrmId, windowBuffer + pitch * INVENTORY_LEFT_HAND_SLOT_Y + inventoryLayout.leftHandSlotX, INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_LARGE_SLOT_HEIGHT, pitch);
-        }
-
-        if (gInventoryArmor != nullptr) {
-            const FrmId inventoryFrmId = itemGetInventoryFrmId(gInventoryArmor);
-            artRender(inventoryFrmId, windowBuffer + pitch * INVENTORY_ARMOR_SLOT_Y + inventoryLayout.armorSlotX, INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_LARGE_SLOT_HEIGHT, pitch);
-        }
+    if (gInventoryLeftHandItem != nullptr && gInventoryLeftHandItem != gInventoryRightHandItem) {
+        const FrmId inventoryFrmId = itemGetInventoryFrmId(gInventoryLeftHandItem);
+        artRender(inventoryFrmId, windowBuffer + pitch * INVENTORY_LEFT_HAND_SLOT_Y + dialogLayout.leftHandSlotX, INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_LARGE_SLOT_HEIGHT, pitch);
     }
 
-    // CE: Show items weight.
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT) {
-        inventoryLootRenderPaneWeight(windowBuffer, pitch, false, _stack[0], 0);
+    if (gInventoryArmor != nullptr) {
+        const FrmId inventoryFrmId = itemGetInventoryFrmId(gInventoryArmor);
+        artRender(inventoryFrmId, windowBuffer + pitch * INVENTORY_ARMOR_SLOT_Y + dialogLayout.armorSlotX, INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_LARGE_SLOT_HEIGHT, pitch);
     }
 
     windowRefresh(gInventoryWindow);
 }
 
-// Render inventory item.
-//
-// [stackOffset] is an index of the first visible item in the scrolling view.
-// [dragSlotIndex] is an index of item being dragged (it decreases displayed number of items in inner functions).
-//
-// 0x47036C
-static void _display_target_inventory(int stackOffset, int dragSlotIndex, Inventory* inventory, int inventoryWindowType)
+void NPCLootDialog::renderPane(int stackOffset, int dragSlotIndex, Inventory* inventory, bool targetPane)
 {
     unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
+    int pitch = dialogLayout.windowWidth;
+    int scrollerX = targetPane ? dialogLayout.rightScrollerX : dialogLayout.leftScrollerX;
+    int scrollerY = targetPane ? dialogLayout.rightScrollerY : dialogLayout.leftScrollerY;
 
-    int pitch;
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT) {
-        pitch = inventoryLootLayout.windowWidth;
-
-        unsigned char* backgroundData = inventoryLootFrmImage.getData();
-        int backgroundWidth = inventoryLootFrmImage.getWidth();
-        if (backgroundData != nullptr) {
-            blitBufferToBuffer(backgroundData + backgroundWidth * inventoryLootLayout.rightScrollerY + inventoryLootLayout.rightScrollerX,
-                inventoryLootLayout.scrollerWidth,
-                inventoryLootLayout.scrollerHeight,
-                backgroundWidth,
-                windowBuffer + pitch * inventoryLootLayout.rightScrollerY + inventoryLootLayout.rightScrollerX,
-                pitch);
-        }
-    } else if (inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
-        pitch = INVENTORY_TRADE_WINDOW_WIDTH;
-
-        unsigned char* src = windowGetBuffer(gInventoryBarterBackgroundWindow);
-        blitBufferToBuffer(src + INVENTORY_TRADE_BACKGROUND_WINDOW_WIDTH * INVENTORY_TRADE_RIGHT_SCROLLER_Y + INVENTORY_TRADE_RIGHT_SCROLLER_X + INVENTORY_TRADE_WINDOW_OFFSET, INVENTORY_SLOT_WIDTH, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount, INVENTORY_TRADE_BACKGROUND_WINDOW_WIDTH, windowBuffer + INVENTORY_TRADE_WINDOW_WIDTH * INVENTORY_TRADE_RIGHT_SCROLLER_Y + INVENTORY_TRADE_RIGHT_SCROLLER_X, INVENTORY_TRADE_WINDOW_WIDTH);
-    } else {
-        assert(false && "Should be unreachable");
+    unsigned char* backgroundData = background.getData();
+    int backgroundWidth = background.getWidth();
+    if (backgroundData != nullptr) {
+        blitBufferToBuffer(backgroundData + backgroundWidth * scrollerY + scrollerX,
+            dialogLayout.scrollerWidth,
+            dialogLayout.scrollerHeight,
+            backgroundWidth,
+            windowBuffer + pitch * scrollerY + scrollerX,
+            pitch);
     }
 
-    int y = 0;
-    for (int slotIndex = 0; slotIndex < gInventorySlotsCount; slotIndex++) {
-        int itemIndex = stackOffset + slotIndex;
-        if (itemIndex >= inventory->length) {
-            break;
-        }
-
-        int offset;
-        if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT) {
-            offset = pitch * (inventoryLootGetSlotY(slotIndex) + INVENTORY_SLOT_PADDING) + inventoryLootGetSlotX(true, slotIndex) + INVENTORY_SLOT_PADDING;
-        } else if (inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
-            offset = pitch * (y + INVENTORY_TRADE_RIGHT_SCROLLER_Y_PAD) + INVENTORY_TRADE_RIGHT_SCROLLER_X_PAD;
-        } else {
-            assert(false && "Should be unreachable");
-        }
-
-        InventoryItem* inventoryItem = &(inventory->items[inventory->length - (itemIndex + 1)]);
-        const FrmId inventoryFrmId = itemGetInventoryFrmId(inventoryItem->item);
-        artRender(inventoryFrmId, windowBuffer + offset, INVENTORY_SLOT_WIDTH_PAD, INVENTORY_SLOT_HEIGHT_PAD, pitch);
-        _display_inventory_info(inventoryItem->item, inventoryItem->quantity, windowBuffer + offset, pitch, slotIndex == dragSlotIndex);
-
-        if (inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
-            y += INVENTORY_SLOT_HEIGHT;
-        }
+    if (!targetPane) {
+        inventoryUpdateScrollButtons(inventoryScrollUpButton, inventoryScrollDownButton, stackOffset, inventory->length, visibleSlots);
     }
 
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT || inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
-        inventoryUpdateScrollButtons(gSecondaryInventoryScrollUpButton, gSecondaryInventoryScrollDownButton, stackOffset, inventory->length, gInventorySlotsCount);
-    }
+    unsigned char* dest = windowBuffer + pitch * (dialogLayout.leftScrollerY + INVENTORY_SLOT_PADDING) + scrollerX + INVENTORY_SLOT_PADDING;
+    renderSlotGrid(*inventory, stackOffset, dragSlotIndex, visibleSlots, dialogLayout.columns, dest, pitch);
 
-    // CE: Show items weight.
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT) {
-        inventoryLootRenderPaneWeight(windowBuffer, pitch, true, _target_stack[_target_curr_stack], partyRightEquippedWeight);
+    if (targetPane) {
+        inventoryUpdateScrollButtons(targetScrollUpButton, targetScrollDownButton, stackOffset, inventory->length, visibleSlots);
+        renderPaneWeight(windowBuffer, pitch, true, gTargetInventoryPath.current(), targetEquippedWeight);
         if (hasPartySlots()) {
             renderPartySlots();
         }
+    } else {
+        renderPaneWeight(windowBuffer, pitch, false, gLeftInventoryPath.root(), 0);
+        windowRefresh(gInventoryWindow);
     }
+}
+
+void BarterDialog::renderPane(int stackOffset, int dragSlotIndex, Inventory* inventory, bool targetPane)
+{
+    unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
+    int scrollerX = targetPane ? INVENTORY_TRADE_RIGHT_SCROLLER_X : INVENTORY_TRADE_LEFT_SCROLLER_X;
+    int scrollerY = targetPane ? INVENTORY_TRADE_RIGHT_SCROLLER_Y : INVENTORY_TRADE_LEFT_SCROLLER_Y;
+    int scrollerXPad = targetPane ? INVENTORY_TRADE_RIGHT_SCROLLER_X_PAD : INVENTORY_TRADE_LEFT_SCROLLER_X_PAD;
+    int scrollerYPad = targetPane ? INVENTORY_TRADE_RIGHT_SCROLLER_Y_PAD : INVENTORY_TRADE_LEFT_SCROLLER_Y_PAD;
+
+    unsigned char* src = windowGetBuffer(win);
+    blitBufferToBuffer(src + INVENTORY_TRADE_BACKGROUND_WINDOW_WIDTH * scrollerY + scrollerX + INVENTORY_TRADE_WINDOW_OFFSET,
+        INVENTORY_SLOT_WIDTH, INVENTORY_SLOT_HEIGHT * visibleSlots, INVENTORY_TRADE_BACKGROUND_WINDOW_WIDTH,
+        windowBuffer + INVENTORY_TRADE_WINDOW_WIDTH * scrollerY + scrollerX, INVENTORY_TRADE_WINDOW_WIDTH);
+
+    if (!targetPane) {
+        inventoryUpdateScrollButtons(inventoryScrollUpButton, inventoryScrollDownButton, stackOffset, inventory->length, visibleSlots, 1);
+    }
+
+    unsigned char* dest = windowBuffer + INVENTORY_TRADE_WINDOW_WIDTH * scrollerYPad + scrollerXPad;
+    renderSlotGrid(*inventory, stackOffset, dragSlotIndex, visibleSlots, 1, dest, INVENTORY_TRADE_WINDOW_WIDTH);
+
+    if (targetPane) {
+        inventoryUpdateScrollButtons(targetScrollUpButton, targetScrollDownButton, stackOffset, inventory->length, visibleSlots);
+    } else {
+        windowRefresh(gInventoryWindow);
+    }
+}
+
+void UseItemOnNPCDialog::renderInventory(int stackOffset, int dragSlotIndex)
+{
+    unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
+    int pitch = INVENTORY_USE_ON_WINDOW_WIDTH;
+
+    {
+        FrmImage backgroundFrmImage;
+        if (backgroundFrmImage.lock(InterfaceFrameId::UseItemOnWindow)) {
+            // Clear scroll view background.
+            blitBufferToBuffer(backgroundFrmImage.getData() + pitch * INVENTORY_SCROLLER_Y + INVENTORY_SCROLLER_X,
+                INVENTORY_SLOT_WIDTH,
+                visibleSlots * INVENTORY_SLOT_HEIGHT,
+                pitch,
+                windowBuffer + pitch * INVENTORY_SCROLLER_Y + INVENTORY_SCROLLER_X,
+                pitch);
+        }
+    }
+
+    inventoryUpdateScrollButtons(inventoryScrollUpButton, inventoryScrollDownButton, stackOffset, gLeftInventoryPath.inventory()->length, visibleSlots, 1);
+    unsigned char* dest = windowBuffer + pitch * INVENTORY_SCROLLER_Y_PAD + INVENTORY_SCROLLER_X_PAD;
+    renderSlotGrid(*gLeftInventoryPath.inventory(), stackOffset, dragSlotIndex, visibleSlots, 1, dest, pitch);
+
+    windowRefresh(gInventoryWindow);
 }
 
 // Renders inventory item quantity.
@@ -2564,11 +3122,142 @@ static void _display_inventory_info(Object* item, int quantity, unsigned char* d
     fontSetCurrent(oldFont);
 }
 
-// 0x470650 display_body displays both left and right character portraits
-static void _display_body(const FrmId& frmId, int inventoryWindowType)
+int InventoryDialogBase::portraitWindow() const
+{
+    return gInventoryWindow;
+}
+
+int BarterDialog::portraitWindow() const
+{
+    return win;
+}
+
+std::pair<int, int> PlayerCharacterInventoryDialog::portraitPosition(int index) const
+{
+    return { index == 0 ? dialogLayout.bodyViewX : 297, 37 };
+}
+
+std::pair<int, int> UseItemOnNPCDialog::portraitPosition(int index) const
+{
+    return { index == 0 ? 176 : 297, 37 };
+}
+
+std::pair<int, int> NPCLootDialog::portraitPosition(int index) const
+{
+    return index == 0
+        ? std::make_pair(dialogLayout.leftBodyViewX, INVENTORY_LOOT_LEFT_BODY_VIEW_Y)
+        : std::make_pair(dialogLayout.rightBodyViewX, INVENTORY_LOOT_RIGHT_BODY_VIEW_Y);
+}
+
+std::pair<int, int> BarterDialog::portraitPosition(int index) const
+{
+    return index == 0
+        ? std::make_pair(INVENTORY_BARTER_LEFT_BODY_VIEW_X, INVENTORY_BARTER_LEFT_BODY_VIEW_Y)
+        : std::make_pair(560, 25);
+}
+
+InterfaceFrameId PlayerCharacterInventoryDialog::portraitBackgroundFrame(int) const
+{
+    return InterfaceFrameId::InventoryBox;
+}
+
+InterfaceFrameId UseItemOnNPCDialog::portraitBackgroundFrame(int index) const
+{
+    return index == 0 ? InterfaceFrameId::UseItemOnWindow : InterfaceFrameId::InventoryBox;
+}
+
+InterfaceFrameId NPCLootDialog::portraitBackgroundFrame(int) const
+{
+    return InterfaceFrameId::LootContainerWindow;
+}
+
+InterfaceFrameId BarterDialog::portraitBackgroundFrame(int) const
+{
+    return gGameDialogSpeakerIsPartyMember ? InterfaceFrameId::TradeWindow : InterfaceFrameId::BarterWindow;
+}
+
+void InventoryDialogBase::restorePortraitBackground(Buffer2D dest, const Rect& rect, int index)
+{
+    FrmImage backgroundImage;
+    int sourceXOffset = 0;
+    ConstBuffer2D background = backgroundBuffer(portraitBackgroundFrame(index), backgroundImage, sourceXOffset);
+    if (background) {
+        blitBuffer2D(background,
+            rect.left + sourceXOffset,
+            rect.top,
+            INVENTORY_BODY_VIEW_WIDTH,
+            INVENTORY_BODY_VIEW_HEIGHT,
+            dest,
+            rect.left,
+            rect.top);
+    }
+}
+
+void BarterDialog::restorePortraitBackground(Buffer2D dest, const Rect& rect, int)
+{
+    FrmImage backgroundImage;
+    const InterfaceFrmId backgroundFid = portraitBackgroundFrame(0);
+    if (backgroundImage.lock(backgroundFid)) {
+        blitBufferToBuffer(backgroundImage.getData() + rect.top * 640 + rect.left,
+            INVENTORY_BODY_VIEW_WIDTH,
+            INVENTORY_BODY_VIEW_HEIGHT,
+            640,
+            dest.data + dest.width * rect.top + rect.left,
+            dest.width);
+    }
+}
+
+void InventoryDialogBase::renderPortraitOverlay(unsigned char*, int, const Rect&, int)
+{
+}
+
+void TwoPaneInventoryDialog::renderPortraitOverlay(unsigned char* windowBuffer, int pitch, const Rect& rect, int index)
+{
+    displayLootPanePartyName(windowBuffer, pitch, rect, index);
+}
+
+FrmId TwoPaneInventoryDialog::portraitTargetFrmId(const FrmId& frmId) const
+{
+    return frmId;
+}
+
+FrmId NPCLootDialog::portraitTargetFrmId(const FrmId&) const
+{
+    return getTargetDisplayFrmId();
+}
+
+Rotation TwoPaneInventoryDialog::portraitTargetRotation() const
+{
+    return gTargetInventoryPath.current()->rotation;
+}
+
+Rotation PartyMemberLootDialog::portraitTargetRotation() const
+{
+    return hasPartySlots() ? ROTATION_SW : TwoPaneInventoryDialog::portraitTargetRotation();
+}
+
+int TwoPaneInventoryDialog::portraitTargetFrame(const FrmId&, Art* art) const
+{
+    return artGetFrameCount(art) - 1;
+}
+
+int NPCLootDialog::portraitTargetFrame(const FrmId& frmId, Art* art) const
+{
+    Object* target = gTargetInventoryPath.current();
+    bool useFirstFrame = frmId.objectType() == OBJ_TYPE_CRITTER
+        && frmId.animationType() == ANIM_STAND
+        && target != nullptr
+        && ProtoId(target).objectType() == OBJ_TYPE_CRITTER
+        && (target->data.critter.combat.results & (DAM_DEAD | DAM_KNOCKED_OUT | DAM_KNOCKED_DOWN)) == 0;
+
+    // Living critters use the standing frame; corpses and containers use the last frame.
+    return useFirstFrame ? 0 : TwoPaneInventoryDialog::portraitTargetFrame(frmId, art);
+}
+
+bool InventoryDialogBase::beginPortraitRendering()
 {
     if (getTicksSince(gInventoryWindowDudeRotationTimestamp) < INVENTORY_NORMAL_WINDOW_PC_ROTATION_DELAY) {
-        return;
+        return false;
     }
 
     gInventoryWindowDudeRotation = gInventoryWindowDudeRotation + 1;
@@ -2576,175 +3265,100 @@ static void _display_body(const FrmId& frmId, int inventoryWindowType)
     if (gInventoryWindowDudeRotation == ROTATION_COUNT) {
         gInventoryWindowDudeRotation = ROTATION_FIRST;
     }
+    return true;
+}
 
-    Rotation rotations[2];
-    if (!frmId.valid()) {
-        rotations[0] = gInventoryWindowDudeRotation;
-        rotations[1] = ROTATION_SE;
-    } else {
-        rotations[0] = ROTATION_SW;
-        rotations[1] = inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT && hasPartySlots()
-            ? ROTATION_SW
-            : _target_stack[_target_curr_stack]->rotation;
-    }
-
-    const FrmId frmIds[2] = {
-        gInventoryWindowDudeFrmId,
-        frmId,
-    };
-
-    for (int index = 0; index < 2; index += 1) {
-        FrmId fid = frmIds[index];
-        if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT && index == 1) {
-            fid = getTargetDisplayFrmId();
-        }
-        if (!fid.valid()) {
-            continue;
-        }
-
-        CacheEntry* handle;
-        Art* art = artLock(fid, &handle);
-        if (art == nullptr) {
-            continue;
-        }
-
-        int frame = 0;
-        if (index == 1) {
-            Object* target = _target_stack[_target_curr_stack];
-            bool useFirstFrame = fid.objectType() == OBJ_TYPE_CRITTER
-                && fid.animationType() == ANIM_STAND
-                && target != nullptr
-                && ProtoId(target).objectType() == OBJ_TYPE_CRITTER
-                && (target->data.critter.combat.results & (DAM_DEAD | DAM_KNOCKED_OUT | DAM_KNOCKED_DOWN)) == 0
-                && inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT;
-
-            // Living critters being looted use the same standing frame as the player;
-            // other targets need the last frame for poses like corpses or open containers.
-            if (!useFirstFrame) {
-                frame = artGetFrameCount(art) - 1;
-            }
-        }
-
-        Rotation rotation = rotations[index];
-
-        unsigned char* frameData = artGetFrameData(art, frame, rotation);
-
-        int framePitch = artGetWidth(art, frame, rotation);
-        int frameWidth = std::min(framePitch, INVENTORY_BODY_VIEW_WIDTH);
-        int frameHeight = std::min(artGetHeight(art, frame, rotation), INVENTORY_BODY_VIEW_HEIGHT);
-
-        int win;
-        Rect rect;
-        if (inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
-            unsigned char* windowBuffer = windowGetBuffer(gInventoryBarterBackgroundWindow);
-            int windowPitch = windowGetWidth(gInventoryBarterBackgroundWindow);
-
-            if (index == 1) {
-                rect.left = 560;
-                rect.top = 25;
-            } else {
-                rect.left = INVENTORY_BARTER_LEFT_BODY_VIEW_X;
-                rect.top = INVENTORY_BARTER_LEFT_BODY_VIEW_Y;
-            }
-
-            rect.right = rect.left + INVENTORY_BODY_VIEW_WIDTH - 1;
-            rect.bottom = rect.top + INVENTORY_BODY_VIEW_HEIGHT - 1;
-
-            FrmImage backgroundFrmImage;
-            const InterfaceFrmId backgroundFid = gGameDialogSpeakerIsPartyMember ? InterfaceFrameId::TradeWindow : InterfaceFrameId::BarterWindow;
-            if (backgroundFrmImage.lock(backgroundFid)) {
-                blitBufferToBuffer(backgroundFrmImage.getData() + rect.top * 640 + rect.left,
-                    INVENTORY_BODY_VIEW_WIDTH,
-                    INVENTORY_BODY_VIEW_HEIGHT,
-                    640,
-                    windowBuffer + windowPitch * rect.top + rect.left,
-                    windowPitch);
-            }
-
-            blitBufferToBufferTrans(frameData, frameWidth, frameHeight, framePitch,
-                windowBuffer + windowPitch * (rect.top + (INVENTORY_BODY_VIEW_HEIGHT - frameHeight) / 2) + (INVENTORY_BODY_VIEW_WIDTH - frameWidth) / 2 + rect.left,
-                windowPitch);
-
-            displayLootPanePartyName(windowBuffer, windowPitch, rect, index);
-
-            win = gInventoryBarterBackgroundWindow;
-        } else {
-            unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
-            int windowPitch = windowGetWidth(gInventoryWindow);
-
-            FrmImage backgroundFrmImage;
-            InterfaceFrameId Fid = InterfaceFrameId::LootContainerWindow;
-            int sourceXOffset = 0;
-
-            if (index == 1) {
-                if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT) {
-                    rect.left = inventoryLootLayout.rightBodyViewX;
-                    rect.top = INVENTORY_LOOT_RIGHT_BODY_VIEW_Y;
-                } else {
-                    rect.left = 297; // inventory data window? ?not used?
-                    rect.top = 37;
-                    Fid = InterfaceFrameId::InventoryBox;
-                    sourceXOffset = 229;
-                }
-            } else {
-                if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT) {
-                    rect.left = inventoryLootLayout.leftBodyViewX;
-                    rect.top = INVENTORY_LOOT_LEFT_BODY_VIEW_Y;
-                } else if (inventoryWindowType == INVENTORY_WINDOW_TYPE_USE_ITEM_ON) {
-                    rect.left = 176; // Use item cha window
-                    rect.top = 37;
-                    Fid = InterfaceFrameId::UseItemOnWindow;
-                    sourceXOffset = 292;
-                } else {
-                    rect.left = inventoryLayout.bodyViewX; // inventory cha window
-                    rect.top = 37;
-                }
-            }
-
-            rect.right = rect.left + INVENTORY_BODY_VIEW_WIDTH - 1;
-            rect.bottom = rect.top + INVENTORY_BODY_VIEW_HEIGHT - 1;
-
-            Buffer2D dst { windowBuffer, windowPitch, windowGetHeight(gInventoryWindow) };
-            ConstBuffer2D background = inventoryGetBackgroundBuffer(inventoryWindowType, Fid, backgroundFrmImage, sourceXOffset);
-            if (background) {
-                blitBuffer2D(background,
-                    rect.left + sourceXOffset,
-                    rect.top,
-                    INVENTORY_BODY_VIEW_WIDTH,
-                    INVENTORY_BODY_VIEW_HEIGHT,
-                    dst,
-                    rect.left,
-                    rect.top);
-            }
-
-            blitBufferToBufferTrans(frameData, frameWidth, frameHeight, framePitch,
-                windowBuffer + windowPitch * (rect.top + (INVENTORY_BODY_VIEW_HEIGHT - frameHeight) / 2) + (INVENTORY_BODY_VIEW_WIDTH - frameWidth) / 2 + rect.left,
-                windowPitch);
-
-            if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT) {
-                displayLootPanePartyName(windowBuffer, windowPitch, rect, index);
-            }
-
-            win = gInventoryWindow;
-        }
-        windowRefreshRect(win, &rect);
-
-        artUnlock(handle);
-    }
-
+void InventoryDialogBase::finishPortraitRendering()
+{
     gInventoryWindowDudeRotationTimestamp = getTicks();
 }
 
+void InventoryDialogBase::renderLeftPortrait(Rotation rotation)
+{
+    if (!gInventoryWindowDudeFrmId.valid()) {
+        return;
+    }
+
+    CacheEntry* handle;
+    Art* art = artLock(gInventoryWindowDudeFrmId, &handle);
+    if (art != nullptr) {
+        renderPortraitArt(art, 0, rotation, 0);
+        artUnlock(handle);
+    }
+}
+
+void InventoryDialogBase::renderPortraitArt(Art* art, int frame, Rotation rotation, int index)
+{
+    unsigned char* frameData = artGetFrameData(art, frame, rotation);
+
+    int framePitch = artGetWidth(art, frame, rotation);
+    int frameWidth = std::min(framePitch, INVENTORY_BODY_VIEW_WIDTH);
+    int frameHeight = std::min(artGetHeight(art, frame, rotation), INVENTORY_BODY_VIEW_HEIGHT);
+
+    int win = portraitWindow();
+    unsigned char* windowBuffer = windowGetBuffer(win);
+    int windowPitch = windowGetWidth(win);
+    auto [x, y] = portraitPosition(index);
+    Rect rect { x, y, x + INVENTORY_BODY_VIEW_WIDTH - 1, y + INVENTORY_BODY_VIEW_HEIGHT - 1 };
+    Buffer2D dest { windowBuffer, windowPitch, windowGetHeight(win) };
+    restorePortraitBackground(dest, rect, index);
+    blitBufferToBufferTrans(frameData, frameWidth, frameHeight, framePitch,
+        windowBuffer + windowPitch * (rect.top + (INVENTORY_BODY_VIEW_HEIGHT - frameHeight) / 2) + (INVENTORY_BODY_VIEW_WIDTH - frameWidth) / 2 + rect.left,
+        windowPitch);
+    renderPortraitOverlay(windowBuffer, windowPitch, rect, index);
+    windowRefreshRect(win, &rect);
+}
+
+// 0x470650 display_body displays both left and right character portraits
+void InventoryDialogBase::renderPortraits()
+{
+    if (!beginPortraitRendering()) {
+        return;
+    }
+
+    renderLeftPortrait(gInventoryWindowDudeRotation);
+    finishPortraitRendering();
+}
+
+void TwoPaneInventoryDialog::renderPortraits()
+{
+    renderPortraits(FrmId::Empty());
+}
+
+void TwoPaneInventoryDialog::renderPortraits(const FrmId& frmId)
+{
+    if (!beginPortraitRendering()) {
+        return;
+    }
+
+    Rotation leftRotation = frmId.valid() ? ROTATION_SW : gInventoryWindowDudeRotation;
+    Rotation targetRotation = frmId.valid() ? portraitTargetRotation() : ROTATION_SE;
+    renderLeftPortrait(leftRotation);
+
+    FrmId targetFrmId = portraitTargetFrmId(frmId);
+    if (targetFrmId.valid()) {
+        CacheEntry* handle;
+        Art* art = artLock(targetFrmId, &handle);
+        if (art != nullptr) {
+            int frame = portraitTargetFrame(targetFrmId, art);
+            renderPortraitArt(art, frame, targetRotation, 1);
+            artUnlock(handle);
+        }
+    }
+
+    finishPortraitRendering();
+}
+
 // 0x470A2C
-static int inventoryCommonInit()
+static int inventoryCommonInit(bool& uiWasDisabled)
 {
     if (inventoryMessageListInit() == -1) {
         return -1;
     }
 
-    _inven_ui_was_disabled = gameUiIsDisabled();
+    uiWasDisabled = gameUiIsDisabled();
 
-    if (_inven_ui_was_disabled) {
+    if (uiWasDisabled) {
         gameUiEnable();
     }
 
@@ -2773,7 +3387,7 @@ static int inventoryCommonInit()
             artUnlock(gInventoryCursorData[index].frmHandle);
         }
 
-        if (_inven_ui_was_disabled) {
+        if (uiWasDisabled) {
             gameUiDisable(0);
         }
 
@@ -2783,7 +3397,9 @@ static int inventoryCommonInit()
     }
 
     _inven_is_initialized = true;
-    _im_value = -1;
+    if (gActiveInventoryDialog != nullptr) {
+        gActiveInventoryDialog->setHoveredSlotKey(-1);
+    }
 
     return 0;
 }
@@ -2791,13 +3407,13 @@ static int inventoryCommonInit()
 // NOTE: Inlined.
 //
 // 0x470B8C
-static void inventoryCommonFree()
+static void inventoryCommonFree(bool uiWasDisabled)
 {
     for (int index = 0; index < INVENTORY_WINDOW_CURSOR_COUNT; index++) {
         artUnlock(gInventoryCursorData[index].frmHandle);
     }
 
-    if (_inven_ui_was_disabled) {
+    if (uiWasDisabled) {
         gameUiDisable(0);
     }
 
@@ -2812,11 +3428,12 @@ static void inventorySetCursor(int cursor)
 {
     gInventoryCursor = cursor;
 
-    if (cursor != INVENTORY_WINDOW_CURSOR_ARROW || _im_value == -1) {
+    int hoveredSlotKey = gActiveInventoryDialog != nullptr ? gActiveInventoryDialog->hoveredSlotKey() : -1;
+    if (cursor != INVENTORY_WINDOW_CURSOR_ARROW || hoveredSlotKey == -1) {
         InventoryCursorData* cursorData = &(gInventoryCursorData[cursor]);
         mouseSetFrame(cursorData->frmData, cursorData->width, cursorData->height, cursorData->width, cursorData->offsetX, cursorData->offsetY, 0);
     } else {
-        inventoryItemSlotOnMouseEnter(-1, _im_value);
+        inventoryItemSlotOnMouseEnter(-1, hoveredSlotKey);
     }
 }
 
@@ -2828,9 +3445,11 @@ static void inventoryItemSlotOnMouseEnter(int btn, int keyCode)
         int y;
         mouseGetPositionInWindow(gInventoryWindow, &x, &y);
 
-        Object* item = nullptr;
-        if (_inven_from_button(keyCode, &item, nullptr, nullptr) != 0) {
-            gameMouseRenderPrimaryAction(x, y, GAME_MOUSE_ACTION_MENU_ITEM_LOOK, gInventoryWindowMaxX, gInventoryWindowMaxY);
+        InventorySlotSelection selection = activeInventoryDialog().resolveItemSlot(keyCode);
+        Object* item = selection.item;
+        if (selection.quantity != 0) {
+            auto [windowMaxX, windowMaxY] = activeInventoryDialog().windowMax();
+            gameMouseRenderPrimaryAction(x, y, GAME_MOUSE_ACTION_MENU_ITEM_LOOK, windowMaxX, windowMaxY);
 
             int cursorHotspotX = 0;
             int cursorHotspotY = 0;
@@ -2840,7 +3459,7 @@ static void inventoryItemSlotOnMouseEnter(int btn, int keyCode)
             mouseSetFrame(cursorData->frmData, cursorData->width, cursorData->height, cursorData->width, cursorHotspotX, cursorHotspotY, 0);
 
             if (item != _last_target) {
-                objectLookAtFunc(_stack[0], item, gInventoryPrintItemDescriptionHandler);
+                objectLookAtFunc(gLeftInventoryPath.root(), item, gInventoryPrintItemDescriptionHandler);
             }
         } else {
             InventoryCursorData* cursorData = &(gInventoryCursorData[INVENTORY_WINDOW_CURSOR_ARROW]);
@@ -2850,7 +3469,7 @@ static void inventoryItemSlotOnMouseEnter(int btn, int keyCode)
         _last_target = item;
     }
 
-    _im_value = keyCode;
+    activeInventoryDialog().setHoveredSlotKey(keyCode);
 }
 
 // 0x470D1C
@@ -2861,11 +3480,11 @@ static void inventoryItemSlotOnMouseExit(int btn, int keyCode)
         mouseSetFrame(cursorData->frmData, cursorData->width, cursorData->height, cursorData->width, cursorData->offsetX, cursorData->offsetY, 0);
     }
 
-    _im_value = -1;
+    activeInventoryDialog().setHoveredSlotKey(-1);
 }
 
 // 0x470D5C
-static void _inven_update_lighting(Object* activeItem)
+void PlayerCharacterInventoryDialog::updateLighting(Object* activeItem)
 {
     if (gDude == _inven_dude) {
         int lightDistance;
@@ -2882,11 +3501,12 @@ static void _inven_update_lighting(Object* activeItem)
 }
 
 // 0x470DB8
-static void _inven_pickup(int buttonCode, int indexOffset)
+void PlayerCharacterInventoryDialog::pickup(int buttonCode, int indexOffset)
 {
-    Object* item;
-    Object** itemSlot = nullptr;
-    int count = _inven_from_button(buttonCode, &item, &itemSlot, nullptr);
+    InventorySlotSelection selection = resolveItemSlot(buttonCode);
+    Object* item = selection.item;
+    Object** itemSlot = selection.itemSlot;
+    int count = selection.quantity;
     if (count == 0) {
         return;
     }
@@ -2897,34 +3517,34 @@ static void _inven_pickup(int buttonCode, int indexOffset)
 
     switch (buttonCode) {
     case INVENTORY_HAND_RIGHT_KEY:
-        rect.left = inventoryLayout.rightHandSlotX;
+        rect.left = dialogLayout.rightHandSlotX;
         rect.top = INVENTORY_RIGHT_HAND_SLOT_Y;
         if (_inven_dude == gDude && interfaceGetCurrentHand() != HAND_LEFT) {
             itemInHand = item;
         }
         break;
     case INVENTORY_HAND_LEFT_KEY:
-        rect.left = inventoryLayout.leftHandSlotX;
+        rect.left = dialogLayout.leftHandSlotX;
         rect.top = INVENTORY_LEFT_HAND_SLOT_Y;
         if (_inven_dude == gDude && interfaceGetCurrentHand() == HAND_LEFT) {
             itemInHand = item;
         }
         break;
     case INVENTORY_ARMOR_KEY:
-        rect.left = inventoryLayout.armorSlotX;
+        rect.left = dialogLayout.armorSlotX;
         rect.top = INVENTORY_ARMOR_SLOT_Y;
         break;
     default:
         // Normal inventory slot buttons use 1000-based key codes; convert
         // the button code to a zero-based slot index for grid positioning.
         itemIndex = buttonCode - 1000;
-        rect.left = inventoryLayout.scrollerX + itemIndex % inventoryLayout.columns * INVENTORY_SLOT_WIDTH;
-        rect.top = INVENTORY_SLOT_HEIGHT * (itemIndex / inventoryLayout.columns) + inventoryLayout.scrollerY;
+        rect.left = dialogLayout.scrollerX + itemIndex % dialogLayout.columns * INVENTORY_SLOT_WIDTH;
+        rect.top = INVENTORY_SLOT_HEIGHT * (itemIndex / dialogLayout.columns) + dialogLayout.scrollerY;
         break;
     }
 
     bool pickUpFromSlot = itemIndex == -1; // true if item was picked up from armor or weapon slots
-    if (pickUpFromSlot || _pud->items[_pud->length - (itemIndex + indexOffset + 1)].quantity <= 1) {
+    if (pickUpFromSlot || gLeftInventoryPath.inventory()->items[gLeftInventoryPath.inventory()->length - (itemIndex + indexOffset + 1)].quantity <= 1) {
         // erase background unless item is part of a 2+ quantity stack
         unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
         int width, height;
@@ -2940,43 +3560,42 @@ static void _inven_pickup(int buttonCode, int indexOffset)
             // seems to wipe both hand slots at once, but I don't know how to trigger this in game
             height = INVENTORY_LARGE_SLOT_HEIGHT;
             width = 180;
-            rect.left = inventoryLayout.leftHandSlotX;
+            rect.left = dialogLayout.leftHandSlotX;
             rect.top = INVENTORY_LEFT_HAND_SLOT_Y;
         }
         rect.right = rect.left + width - 1;
         rect.bottom = rect.top + height - 1;
-        unsigned char* backgroundData = inventoryFrmImage.getData();
-        int backgroundWidth = inventoryFrmImage.getWidth();
+        unsigned char* backgroundData = background.getData();
+        int backgroundWidth = background.getWidth();
         if (backgroundData != nullptr) {
             blitBufferToBuffer(backgroundData + backgroundWidth * rect.top + rect.left,
                 width,
                 height,
                 backgroundWidth,
-                windowBuffer + inventoryLayout.windowWidth * rect.top + rect.left,
-                inventoryLayout.windowWidth);
+                windowBuffer + dialogLayout.windowWidth * rect.top + rect.left,
+                dialogLayout.windowWidth);
         }
 
         windowRefreshRect(gInventoryWindow, &rect);
     } else {
-        _display_inventory(indexOffset, itemIndex, INVENTORY_WINDOW_TYPE_NORMAL);
+        renderInventory(indexOffset, itemIndex);
     }
 
     if (itemInHand != nullptr) {
-        _inven_update_lighting(nullptr);
+        updateLighting(nullptr);
     }
 
     // allow ctrl-click to quick unequip or equip item
-    bool immediate = _ctrl_pressed();
-    _drag_item_loop(item, immediate);
+    bool immediate = dragItem(item);
 
     // drag into inventory list, or ctrl-click from slot
-    if (pickUpFromSlot && (immediate || mouseHitTestInWindow(gInventoryWindow, inventoryLayout.scrollerX, inventoryLayout.scrollerY, inventoryLayout.scrollerX + inventoryLayout.scrollerWidth, inventoryLayout.scrollerY + inventoryLayout.scrollerHeight))) {
+    if (pickUpFromSlot && (immediate || mouseHitTestInWindow(gInventoryWindow, dialogLayout.scrollerX, dialogLayout.scrollerY, dialogLayout.scrollerX + dialogLayout.scrollerWidth, dialogLayout.scrollerY + dialogLayout.scrollerHeight))) {
         int x;
         int y;
         mouseGetPositionInWindow(gInventoryWindow, &x, &y);
 
-        int row = (y - inventoryLayout.scrollerY) / INVENTORY_SLOT_HEIGHT;
-        int column = (x - inventoryLayout.scrollerX) / INVENTORY_SLOT_WIDTH;
+        int row = (y - dialogLayout.scrollerY) / INVENTORY_SLOT_HEIGHT;
+        int column = (x - dialogLayout.scrollerX) / INVENTORY_SLOT_WIDTH;
         if (row < 0) {
             row = 0;
         } else if (row >= INVENTORY_ROWS) {
@@ -2984,13 +3603,13 @@ static void _inven_pickup(int buttonCode, int indexOffset)
         }
         if (column < 0) {
             column = 0;
-        } else if (column >= inventoryLayout.columns) {
-            column = inventoryLayout.columns - 1;
+        } else if (column >= dialogLayout.columns) {
+            column = dialogLayout.columns - 1;
         }
 
-        int targetIndex = row * inventoryLayout.columns + column + indexOffset;
-        if (!immediate && targetIndex < _pud->length) {
-            Object* targetItem = _pud->items[_pud->length - (targetIndex + 1)].item;
+        int targetIndex = row * dialogLayout.columns + column + indexOffset;
+        if (!immediate && targetIndex < gLeftInventoryPath.inventory()->length) {
+            Object* targetItem = gLeftInventoryPath.inventory()->items[gLeftInventoryPath.inventory()->length - (targetIndex + 1)].item;
             if (targetItem != item) {
                 // Dropping item on top of another item.
                 if (itemGetType(targetItem) == ITEM_TYPE_CONTAINER) {
@@ -3015,7 +3634,7 @@ static void _inven_pickup(int buttonCode, int indexOffset)
             if (itemAdd(_inven_dude, item, 1)) {
                 *itemSlot = item;
             } else if (itemSlot == &gInventoryArmor) {
-                adjustCritterStatsOnArmorChange(_stack[0], item, nullptr);
+                adjustCritterStatsOnArmorChange(gLeftInventoryPath.root(), item, nullptr);
             } else if (gInventoryRightHandItem == gInventoryLeftHandItem) {
                 gInventoryLeftHandItem = nullptr;
                 gInventoryRightHandItem = nullptr;
@@ -3032,32 +3651,32 @@ static void _inven_pickup(int buttonCode, int indexOffset)
         // default to first empty hand, or left hand if both are full
         bool left = gInventoryLeftHandItem == nullptr || gInventoryRightHandItem != nullptr;
         if (left) {
-            _switch_hand(item, &gInventoryLeftHandItem, itemSlot, itemIndex);
+            switchHand(item, &gInventoryLeftHandItem, itemSlot, itemIndex);
         } else {
-            _switch_hand(item, &gInventoryRightHandItem, itemSlot, itemIndex);
+            switchHand(item, &gInventoryRightHandItem, itemSlot, itemIndex);
         }
 
         // drop in left hand slot
-    } else if (mouseHitTestInWindow(gInventoryWindow, inventoryLayout.leftHandSlotX, INVENTORY_LEFT_HAND_SLOT_Y, inventoryLayout.leftHandSlotX + INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_LEFT_HAND_SLOT_MAX_Y)) {
+    } else if (mouseHitTestInWindow(gInventoryWindow, dialogLayout.leftHandSlotX, INVENTORY_LEFT_HAND_SLOT_Y, dialogLayout.leftHandSlotX + INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_LEFT_HAND_SLOT_MAX_Y)) {
         if (gInventoryLeftHandItem != nullptr && itemGetType(gInventoryLeftHandItem) == ITEM_TYPE_CONTAINER && gInventoryLeftHandItem != item) {
             _drop_into_container(gInventoryLeftHandItem, item, itemIndex, itemSlot, count);
         } else if (gInventoryLeftHandItem == nullptr) {
-            _switch_hand(item, &gInventoryLeftHandItem, itemSlot, itemIndex);
+            switchHand(item, &gInventoryLeftHandItem, itemSlot, itemIndex);
         } else if (_drop_ammo_into_weapon(_inven_dude, gInventoryLeftHandItem, item, itemSlot, count, buttonCode) == INVENTORY_AMMO_MOVE_RESULT_FAILED) {
-            _switch_hand(item, &gInventoryLeftHandItem, itemSlot, itemIndex);
+            switchHand(item, &gInventoryLeftHandItem, itemSlot, itemIndex);
         }
 
         // drop in right hand slot
-    } else if (mouseHitTestInWindow(gInventoryWindow, inventoryLayout.rightHandSlotX, INVENTORY_RIGHT_HAND_SLOT_Y, inventoryLayout.rightHandSlotX + INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_RIGHT_HAND_SLOT_MAX_Y)) {
+    } else if (mouseHitTestInWindow(gInventoryWindow, dialogLayout.rightHandSlotX, INVENTORY_RIGHT_HAND_SLOT_Y, dialogLayout.rightHandSlotX + INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_RIGHT_HAND_SLOT_MAX_Y)) {
         if (gInventoryRightHandItem != nullptr && itemGetType(gInventoryRightHandItem) == ITEM_TYPE_CONTAINER && gInventoryRightHandItem != item) {
             _drop_into_container(gInventoryRightHandItem, item, itemIndex, itemSlot, count);
         } else if (gInventoryRightHandItem == nullptr) {
-            _switch_hand(item, &gInventoryRightHandItem, itemSlot, itemIndex);
+            switchHand(item, &gInventoryRightHandItem, itemSlot, itemIndex);
         } else if (_drop_ammo_into_weapon(_inven_dude, gInventoryRightHandItem, item, itemSlot, count, buttonCode) == INVENTORY_AMMO_MOVE_RESULT_FAILED) {
-            _switch_hand(item, &gInventoryRightHandItem, itemSlot, itemIndex);
+            switchHand(item, &gInventoryRightHandItem, itemSlot, itemIndex);
         }
 
-    } else if ((immediate && itemGetType(item) == ITEM_TYPE_ARMOR) || mouseHitTestInWindow(gInventoryWindow, inventoryLayout.armorSlotX, INVENTORY_ARMOR_SLOT_Y, inventoryLayout.armorSlotX + INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_ARMOR_SLOT_MAX_Y)) {
+    } else if ((immediate && itemGetType(item) == ITEM_TYPE_ARMOR) || mouseHitTestInWindow(gInventoryWindow, dialogLayout.armorSlotX, INVENTORY_ARMOR_SLOT_Y, dialogLayout.armorSlotX + INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_ARMOR_SLOT_MAX_Y)) {
         if (itemGetType(item) == ITEM_TYPE_ARMOR) {
             Object* currentArmor = gInventoryArmor;
             if (!scriptHooks_InventoryMove(HOOK_INVENTORYMOVE_ARMOR_SLOT, item, currentArmor)) {
@@ -3088,12 +3707,12 @@ static void _inven_pickup(int buttonCode, int indexOffset)
                     itemAdd(_inven_dude, item, 1);
                 }
             } else {
-                adjustCritterStatsOnArmorChange(_stack[0], currentArmor, item);
+                adjustCritterStatsOnArmorChange(gLeftInventoryPath.root(), currentArmor, item);
                 gInventoryArmor = item;
             }
         }
-    } else if (mouseHitTestInWindow(gInventoryWindow, inventoryLayout.bodyViewX, INVENTORY_PC_BODY_VIEW_Y, inventoryLayout.bodyViewX + INVENTORY_BODY_VIEW_WIDTH, INVENTORY_PC_BODY_VIEW_MAX_Y)) {
-        if (_curr_stack == 0) {
+    } else if (mouseHitTestInWindow(gInventoryWindow, dialogLayout.bodyViewX, INVENTORY_PC_BODY_VIEW_Y, dialogLayout.bodyViewX + INVENTORY_BODY_VIEW_WIDTH, INVENTORY_PC_BODY_VIEW_MAX_Y)) {
+        if (gLeftInventoryPath.depth() == 0) {
             // Call the hook when dropping item on the PC portrait when not in a container.  Return value is irrelevant.
             if (!scriptHooks_InventoryMove(HOOK_INVENTORYMOVE_CHARACTER_PORTRAIT, item, nullptr)) {
                 goto inventory_move_done;
@@ -3101,14 +3720,14 @@ static void _inven_pickup(int buttonCode, int indexOffset)
         } else {
             // If we are looking inside nested inventory (such as backpack item), we see this item in the PC Body View instead of the player.
             // So we drop item into it.
-            _drop_into_container(_stack[_curr_stack - 1], item, itemIndex, itemSlot, count);
+            _drop_into_container(gLeftInventoryPath.parent(), item, itemIndex, itemSlot, count);
         }
     }
 
 inventory_move_done:
     _adjust_fid();
-    inventoryRenderSummary();
-    _display_inventory(indexOffset, -1, INVENTORY_WINDOW_TYPE_NORMAL);
+    renderSummary();
+    renderInventory(indexOffset, -1);
     inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
     if (_inven_dude == gDude) {
         Object* item;
@@ -3119,13 +3738,13 @@ inventory_move_done:
         }
 
         if (item != nullptr) {
-            _inven_update_lighting(item);
+            updateLighting(item);
         }
     }
 }
 
 // 0x4714E0
-static void _switch_hand(Object* sourceItem, Object** targetSlot, Object** sourceSlot, int itemIndex)
+void PlayerCharacterInventoryDialog::switchHand(Object* sourceItem, Object** targetSlot, Object** sourceSlot, int itemIndex)
 {
     if (*targetSlot != nullptr) {
         if (itemGetType(*targetSlot) == ITEM_TYPE_WEAPON && itemGetType(sourceItem) == ITEM_TYPE_AMMO) {
@@ -3143,7 +3762,7 @@ static void _switch_hand(Object* sourceItem, Object** targetSlot, Object** sourc
     if (*targetSlot != nullptr) {
         if (sourceSlot != nullptr && (sourceSlot != &gInventoryArmor || itemGetType(*targetSlot) == ITEM_TYPE_ARMOR)) {
             if (sourceSlot == &gInventoryArmor) {
-                adjustCritterStatsOnArmorChange(_stack[0], gInventoryArmor, *targetSlot);
+                adjustCritterStatsOnArmorChange(gLeftInventoryPath.root(), gInventoryArmor, *targetSlot);
             }
             *sourceSlot = *targetSlot;
         } else {
@@ -3162,7 +3781,7 @@ static void _switch_hand(Object* sourceItem, Object** targetSlot, Object** sourc
 
             if (sourceSlot != nullptr) {
                 if (sourceSlot == &gInventoryArmor) {
-                    adjustCritterStatsOnArmorChange(_stack[0], gInventoryArmor, nullptr);
+                    adjustCritterStatsOnArmorChange(gLeftInventoryPath.root(), gInventoryArmor, nullptr);
                 }
                 *sourceSlot = nullptr;
             }
@@ -3170,7 +3789,7 @@ static void _switch_hand(Object* sourceItem, Object** targetSlot, Object** sourc
     } else {
         if (sourceSlot != nullptr) {
             if (sourceSlot == &gInventoryArmor) {
-                adjustCritterStatsOnArmorChange(_stack[0], gInventoryArmor, nullptr);
+                adjustCritterStatsOnArmorChange(gLeftInventoryPath.root(), gInventoryArmor, nullptr);
             }
             *sourceSlot = nullptr;
         }
@@ -3242,100 +3861,111 @@ static void _adjust_fid()
 // 0x4717E4 use_inventory_on
 void inventoryOpenUseItemOn(Object* targetObj)
 {
-    if (inventoryCommonInit() == -1) {
-        return;
+    UseItemOnNPCDialog dialog(targetObj);
+    dialog.run();
+}
+
+void UseItemOnNPCDialog::run()
+{
+    ScopedActiveDialog<UseItemOnNPCDialog> activeDialog(gActiveUseItemOnDialog, *this);
+    InventoryDialogBase::run();
+}
+
+bool UseItemOnNPCDialog::open()
+{
+    if (inventoryCommonInit(uiWasDisabled) == -1) {
+        return false;
     }
 
-    bool isoWasEnabled = _setup_inventory(INVENTORY_WINDOW_TYPE_USE_ITEM_ON);
-    _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_USE_ITEM_ON);
+    setupInventory();
+    renderInventory(gLeftInventoryPath.offset(), -1);
     inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
-    ScopedGameMode gm(GameMode::kUseOn);
-    for (;;) {
-        if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
-            break;
-        }
+    return true;
+}
 
-        _display_body(FrmId::Empty(), INVENTORY_WINDOW_TYPE_USE_ITEM_ON);
+bool UseItemOnNPCDialog::handleFrame()
+{
+    if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+        return false;
+    }
 
-        int keyCode = inputGetInput();
-        MouseButtonEvent mouseEvent = mouseGetEvent();
-        InventoryScrollerDisplayContext inventoryScrollerContext { INVENTORY_WINDOW_TYPE_USE_ITEM_ON, nullptr };
-        InventoryScroller useItemOnScroller {
-            { INVENTORY_SCROLLER_X, INVENTORY_SCROLLER_Y, INVENTORY_SCROLLER_MAX_X, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_SCROLLER_Y },
-            &(_stack_offset[_curr_stack]),
-            1,
-            gInventorySlotsCount,
-            _pud->length,
-            KEY_ARROW_UP,
-            KEY_ARROW_DOWN,
-            KEY_PAGE_UP,
-            KEY_PAGE_DOWN,
-            KEY_HOME,
-            KEY_END,
-            inventoryScrollerRedrawInventory,
-            &inventoryScrollerContext,
-            false,
-        };
-        switch (keyCode) {
-        case 2500:
-            _container_exit(keyCode, INVENTORY_WINDOW_TYPE_USE_ITEM_ON);
-            break;
-        default:
-            inventoryScrollerHandleInput(useItemOnScroller, keyCode, mouseEvent);
+    renderPortraits();
 
-            if ((mouseEvent & MouseButtonEvent::RightButtonDown) != MouseButtonEvent::None) {
-                if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_HAND) {
-                    inventorySetCursor(INVENTORY_WINDOW_CURSOR_ARROW);
+    int keyCode = inputGetInput();
+    MouseButtonEvent mouseEvent = mouseGetEvent();
+    InventoryScroller<InventoryDialogBase> useItemOnScroller {
+        { INVENTORY_SCROLLER_X, INVENTORY_SCROLLER_Y, INVENTORY_SCROLLER_MAX_X, INVENTORY_SLOT_HEIGHT * visibleSlots + INVENTORY_SCROLLER_Y },
+        &(gLeftInventoryPath.offset()),
+        1,
+        visibleSlots,
+        gLeftInventoryPath.inventory()->length,
+        KEY_ARROW_UP,
+        KEY_ARROW_DOWN,
+        KEY_PAGE_UP,
+        KEY_PAGE_DOWN,
+        KEY_HOME,
+        KEY_END,
+        inventoryScrollerRedrawInventory,
+        this,
+        false,
+    };
+    switch (keyCode) {
+    case 2500:
+        exitContainer(keyCode);
+        break;
+    default:
+        useItemOnScroller.handleInput(keyCode, mouseEvent);
+
+        if ((mouseEvent & MouseButtonEvent::RightButtonDown) != MouseButtonEvent::None) {
+            if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_HAND) {
+                inventorySetCursor(INVENTORY_WINDOW_CURSOR_ARROW);
+            } else {
+                inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
+            }
+        } else if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
+            if (keyCode >= 1000 && keyCode < 1000 + visibleSlots) {
+                if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                    openContextMenu(keyCode, INVENTORY_WINDOW_TYPE_USE_ITEM_ON);
                 } else {
-                    inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
-                }
-            } else if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
-                if (keyCode >= 1000 && keyCode < 1000 + gInventorySlotsCount) {
-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
-                        inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_USE_ITEM_ON);
-                    } else {
-                        int inventoryItemIndex = _pud->length - (_stack_offset[_curr_stack] + keyCode - 1000 + 1);
-                        // SFALL: Fix crash when clicking on empty space in the inventory list
-                        // opened by "Use Inventory Item On" (backpack) action icon
-                        if (inventoryItemIndex < _pud->length && inventoryItemIndex >= 0) {
-                            InventoryItem* inventoryItem = &(_pud->items[inventoryItemIndex]);
-                            if (isInCombat()) {
-                                if (gDude->data.critter.combat.ap >= 2) {
-                                    if (_action_use_an_item_on_object(gDude, targetObj, inventoryItem->item) != -1) {
-                                        int actionPoints = gDude->data.critter.combat.ap;
-                                        if (actionPoints < 2) {
-                                            gDude->data.critter.combat.ap = 0;
-                                        } else {
-                                            gDude->data.critter.combat.ap = actionPoints - 2;
-                                        }
-                                        interfaceRenderActionPoints(gDude->data.critter.combat.ap, _combat_free_move);
+                    InventoryItem* inventoryItem = gLeftInventoryPath.slot(keyCode - 1000);
+                    // SFALL: Fix crash when clicking on empty space in the inventory list
+                    // opened by "Use Inventory Item On" (backpack) action icon
+                    if (inventoryItem != nullptr) {
+                        if (isInCombat()) {
+                            if (gDude->data.critter.combat.ap >= 2) {
+                                if (_action_use_an_item_on_object(gDude, targetObject, inventoryItem->item) != -1) {
+                                    int actionPoints = gDude->data.critter.combat.ap;
+                                    if (actionPoints < 2) {
+                                        gDude->data.critter.combat.ap = 0;
+                                    } else {
+                                        gDude->data.critter.combat.ap = actionPoints - 2;
                                     }
+                                    interfaceRenderActionPoints(gDude->data.critter.combat.ap, _combat_free_move);
                                 }
-                            } else {
-                                _action_use_an_item_on_object(gDude, targetObj, inventoryItem->item);
                             }
-                            // fix for click through bug
-                            gBlockMouseUpEvent = true;
-                            keyCode = KEY_ESCAPE;
                         } else {
-                            keyCode = -1;
+                            _action_use_an_item_on_object(gDude, targetObject, inventoryItem->item);
                         }
+                        // fix for click through bug
+                        gBlockMouseUpEvent = true;
+                        keyCode = KEY_ESCAPE;
+                    } else {
+                        keyCode = -1;
                     }
                 }
             }
         }
-
-        if (keyCode == KEY_ESCAPE) {
-            break;
-        }
-
-        scheduler.finishUpdate();
     }
 
-    _exit_inventory(isoWasEnabled);
+    return keyCode != KEY_ESCAPE;
+}
+
+void UseItemOnNPCDialog::close()
+{
+    exitInventory();
 
     // NOTE: Uninline.
-    inventoryCommonFree();
+    inventoryCommonFree(uiWasDisabled);
 }
 
 // 0x471B70
@@ -3423,21 +4053,7 @@ static int critterEquippedWeight(const CritterEquipped& equipped)
 
 CritterEquipped critterStripEquipped(Object* critter)
 {
-    CritterEquipped equipped;
-    Inventory* inv = &critter->data.inventory;
-    for (int i = 0; i < inv->length; i++) {
-        Object* item = inv->items[i].item;
-        if ((item->flags & OBJECT_IN_LEFT_HAND) != OBJECT_NONE) {
-            if ((item->flags & OBJECT_IN_RIGHT_HAND) != OBJECT_NONE) {
-                equipped.rightHand = item;
-            }
-            equipped.leftHand = item;
-        } else if ((item->flags & OBJECT_IN_RIGHT_HAND) != OBJECT_NONE) {
-            equipped.rightHand = item;
-        } else if ((item->flags & OBJECT_WORN) != OBJECT_NONE) {
-            equipped.armor = item;
-        }
-    }
+    CritterEquipped equipped = inventoryFindEquippedItems(critter->data.inventory);
     equipped.weight = critterEquippedWeight(equipped);
     if (equipped.leftHand != nullptr) {
         itemRemoveWithReason(critter, equipped.leftHand, 1, RemoveInventoryObjectHookReason::LeftHandEquipped);
@@ -3486,20 +4102,17 @@ static void inventoryRestoreEquippedFromGlobals(Object* critter)
     gInventoryArmor = nullptr;
 }
 
-static void inventorySetLeftPaneCritter(Object* critter, Object* target, int inventoryWindowType)
+void TwoPaneInventoryDialog::setLeftPaneCritter(Object* critter, Object* target, InventoryWindowType inventoryWindowType)
 {
     assert(critter != nullptr);
     assert(target != nullptr);
 
     // _inven_dude can point at a nested container while browsing bags, but
     // equipped items always need to be restored onto the owning critter.
-    inventoryRestoreEquippedFromGlobals(_stack[0]);
+    inventoryRestoreEquippedFromGlobals(gLeftInventoryPath.root());
     inventoryStripEquippedToGlobals(critter);
     _inven_dude = critter;
-    _curr_stack = 0;
-    _pud = &(critter->data.inventory);
-    _stack[0] = critter;
-    _stack_offset[0] = 0;
+    gLeftInventoryPath.reset(critter);
 
     WeaponAnimation animationCode = WeaponAnimation::None;
     Object* itemInHand = interfaceGetCurrentHand() == HAND_RIGHT ? gInventoryRightHandItem : gInventoryLeftHandItem;
@@ -3514,8 +4127,10 @@ static void inventorySetLeftPaneCritter(Object* critter, Object* target, int inv
 
     gInventoryWindowDudeFrmId = FrmId(critter, ANIM_STAND, animationCode, ROTATION_NE);
     gInventoryWindowDudeRotationTimestamp = 0;
-    _display_inventory(0, -1, inventoryWindowType);
-    _display_body(FrmId(target), inventoryWindowType);
+    renderInventory(0, -1);
+    if (TwoPaneInventoryDialog* dialog = inventoryTwoPaneDialogForWindowType(inventoryWindowType)) {
+        dialog->renderPortraits(FrmId(target));
+    }
 }
 
 // 0x471CA0
@@ -3560,7 +4175,7 @@ int objectGetCarriedQuantityByProtoId(Object* object, const ProtoId& protoId)
 // and weapon's damage/range.
 //
 // 0x471D5C display_stats
-static void inventoryRenderSummary()
+void PlayerCharacterInventoryDialog::renderSummary()
 {
     Stat summaryStats[7];
     memcpy(summaryStats, gSummaryStats, sizeof(summaryStats));
@@ -3574,12 +4189,12 @@ static void inventoryRenderSummary()
     fontSetCurrent(101);
 
     unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
-    int pitch = inventoryLayout.windowWidth;
-    int summaryX = inventoryLayout.summaryX;
+    int pitch = dialogLayout.windowWidth;
+    int summaryX = dialogLayout.summaryX;
     int summaryMaxX = summaryX + (INVENTORY_SUMMARY_MAX_X - INVENTORY_SUMMARY_X);
 
-    unsigned char* backgroundData = inventoryFrmImage.getData();
-    int backgroundWidth = inventoryFrmImage.getWidth();
+    unsigned char* backgroundData = background.getData();
+    int backgroundWidth = background.getWidth();
     if (backgroundData != nullptr) {
         blitBufferToBuffer(backgroundData + backgroundWidth * INVENTORY_SUMMARY_Y + summaryX,
             INVENTORY_SUMMARY_WIDTH,
@@ -3590,7 +4205,7 @@ static void inventoryRenderSummary()
     }
 
     // Render character name.
-    const char* critterName = critterGetName(_stack[0]);
+    const char* critterName = critterGetName(gLeftInventoryPath.root());
     fontDrawText(windowBuffer + pitch * INVENTORY_SUMMARY_Y + summaryX, critterName, 80, pitch, COLOR_GREEN);
 
     bufferDrawLine(windowBuffer,
@@ -3610,7 +4225,7 @@ static void inventoryRenderSummary()
             fontDrawText(windowBuffer + offset, messageListItem.text, 80, pitch, COLOR_GREEN);
         }
 
-        int value = critterGetStat(_stack[0], stat);
+        int value = critterGetStat(gLeftInventoryPath.root(), stat);
         snprintf(formattedText, sizeof(formattedText), "%d", value);
         fontDrawText(windowBuffer + offset + 24, formattedText, 80, pitch, COLOR_GREEN);
 
@@ -3626,11 +4241,11 @@ static void inventoryRenderSummary()
         }
 
         if (summaryStats2[index] == STAT_INVALID) {
-            int value = critterGetStat(_stack[0], summaryStats[index]);
+            int value = critterGetStat(gLeftInventoryPath.root(), summaryStats[index]);
             snprintf(formattedText, sizeof(formattedText), "   %d", value);
         } else {
-            int value1 = critterGetStat(_stack[0], summaryStats[index]);
-            int value2 = critterGetStat(_stack[0], summaryStats2[index]);
+            int value1 = critterGetStat(gLeftInventoryPath.root(), summaryStats[index]);
+            int value2 = critterGetStat(gLeftInventoryPath.root(), summaryStats2[index]);
             const char* format = index != 0 ? "%d/%d%%" : "%d/%d";
             snprintf(formattedText, sizeof(formattedText), format, value1, value2);
         }
@@ -3684,7 +4299,7 @@ static void inventoryRenderSummary()
                 // SFALL: Display the actual damage values of unarmed attacks.
                 // CE: Implementation is different.
                 HitMode hitMode = unarmedHitModes[index];
-                if (_stack[0] == gDude) {
+                if (gLeftInventoryPath.root() == gDude) {
                     InterfaceItemAction actions[2];
                     interfaceGetItemActions(&(actions[0]), &(actions[1]));
 
@@ -3702,7 +4317,7 @@ static void inventoryRenderSummary()
                 int minDamage;
                 int maxDamage;
                 int bonusDamage = unarmedGetDamage(hitMode, &minDamage, &maxDamage);
-                int meleeDamage = critterGetStat(_stack[0], STAT_MELEE_DAMAGE);
+                int meleeDamage = critterGetStat(gLeftInventoryPath.root(), STAT_MELEE_DAMAGE);
                 // TODO: Localize unarmed attack names.
                 snprintf(formattedText, sizeof(formattedText), "%s %d-%d",
                     messageListItem.text,
@@ -3737,7 +4352,7 @@ static void inventoryRenderSummary()
 
         // SFALL: Fix displaying secondary mode weapon range.
         HitMode hitMode = hitModes[index];
-        if (_stack[0] == gDude) {
+        if (gLeftInventoryPath.root() == gDude) {
             InterfaceItemAction actions[2];
             interfaceGetItemActions(&(actions[0]), &(actions[1]));
 
@@ -3749,7 +4364,7 @@ static void inventoryRenderSummary()
             }
         }
 
-        int range = weaponGetRange(_stack[0], hitMode);
+        int range = weaponGetRange(gLeftInventoryPath.root(), hitMode);
 
         int damageMin;
         int damageMax;
@@ -3763,7 +4378,7 @@ static void inventoryRenderSummary()
 
         int meleeDamage;
         if (attackType == ATTACK_TYPE_MELEE || attackType == ATTACK_TYPE_UNARMED) {
-            meleeDamage = critterGetStat(_stack[0], STAT_MELEE_DAMAGE);
+            meleeDamage = critterGetStat(gLeftInventoryPath.root(), STAT_MELEE_DAMAGE);
 
             // SFALL: Display melee damage without "Bonus HtH Damage" bonus.
             if (damageModGetBonusHthDamageFix() && !damageModGetDisplayBonusDamage()) {
@@ -3781,7 +4396,7 @@ static void inventoryRenderSummary()
                     // CE: Just in case check for attack type, however it looks
                     // like we cannot be here with anything besides melee or
                     // unarmed.
-                    if (_stack[0] == gDude && (attackType == ATTACK_TYPE_MELEE || attackType == ATTACK_TYPE_UNARMED)) {
+                    if (gLeftInventoryPath.root() == gDude && (attackType == ATTACK_TYPE_MELEE || attackType == ATTACK_TYPE_UNARMED)) {
                         // See explanation in `weaponGetDamage`.
                         damageMin += 2 * perkGetRank(gDude, PERK_BONUS_HTH_DAMAGE);
                     }
@@ -3796,7 +4411,7 @@ static void inventoryRenderSummary()
                         // CE: There is a bug in Sfall diplaying wrong damage
                         // bonus for melee weapons with range > 1 (spears,
                         // sledgehammers) and throwables (secondary mode).
-                        if (_stack[0] == gDude && attackType == ATTACK_TYPE_RANGED) {
+                        if (gLeftInventoryPath.root() == gDude && attackType == ATTACK_TYPE_RANGED) {
                             int damageBonus = 2 * perkGetRank(gDude, PERK_BONUS_RANGED_DAMAGE);
                             damageMin += damageBonus;
                             damageMax += damageBonus;
@@ -3846,19 +4461,19 @@ static void inventoryRenderSummary()
     // Total wt:
     messageListItem.num = 20;
     if (messageListGetItem(&gInventoryMessageList, &messageListItem)) {
-        if (ProtoId(_stack[0]).objectType() == OBJ_TYPE_CRITTER) {
-            int carryWeight = critterGetStat(_stack[0], STAT_CARRY_WEIGHT);
-            int inventoryWeight = objectGetInventoryWeight(_stack[0]);
+        if (ProtoId(gLeftInventoryPath.root()).objectType() == OBJ_TYPE_CRITTER) {
+            int carryWeight = critterGetStat(gLeftInventoryPath.root(), STAT_CARRY_WEIGHT);
+            int inventoryWeight = objectGetInventoryWeight(gLeftInventoryPath.root());
             snprintf(formattedText, sizeof(formattedText), "%s %d/%d", messageListItem.text, inventoryWeight, carryWeight);
 
             Color color = COLOR_GREEN;
-            if (critterIsEncumbered(_stack[0])) {
+            if (critterIsEncumbered(gLeftInventoryPath.root())) {
                 color = COLOR_RED;
             }
 
             fontDrawText(windowBuffer + offset + 15, formattedText, 120, pitch, color);
         } else {
-            int inventoryWeight = objectGetInventoryWeight(_stack[0]);
+            int inventoryWeight = objectGetInventoryWeight(gLeftInventoryPath.root());
             snprintf(formattedText, sizeof(formattedText), "%s %d", messageListItem.text, inventoryWeight);
 
             fontDrawText(windowBuffer + offset + 30, formattedText, 80, pitch, COLOR_GREEN);
@@ -4203,106 +4818,71 @@ int inventoryUnequipFunc(Object* critter, Hand hand, bool animate)
     return 0;
 }
 
-// 0x472B54
-static int _inven_from_button(int keyCode, Object** outItem, Object*** outItemSlot, Object** outOwner)
+static InventorySlotSelection inventorySlotFromItem(InventoryItem* inventoryItem, Object* owner)
 {
-    Object** itemSlot;
-    Object* owner;
-    Object* item;
-    int quantity = 0;
+    if (inventoryItem == nullptr) {
+        return {};
+    }
 
+    int quantity = inventoryItem->quantity;
+    if (quantity == 0 && inventoryItem->item != nullptr) {
+        quantity = 1;
+    }
+    return { inventoryItem->item, nullptr, owner, quantity };
+}
+
+// 0x472B54
+InventorySlotSelection InventoryDialogBase::resolveItemSlot(int keyCode)
+{
+    Object** itemSlot = nullptr;
     switch (keyCode) {
-    case PARTY_WEAPON_SLOT_KEY:
-        itemSlot = getPartySlotItemPtr(InvenSlot::RightHand);
-        owner = partyBaseTarget;
-        item = itemSlot != nullptr ? *itemSlot : nullptr;
-        break;
-    case PARTY_ARMOR_SLOT_KEY:
-        itemSlot = getPartySlotItemPtr(InvenSlot::Armor);
-        owner = partyBaseTarget;
-        item = itemSlot != nullptr ? *itemSlot : nullptr;
-        break;
     case INVENTORY_HAND_RIGHT_KEY:
         itemSlot = &gInventoryRightHandItem;
-        owner = _stack[0];
-        item = gInventoryRightHandItem;
         break;
     case INVENTORY_HAND_LEFT_KEY:
         itemSlot = &gInventoryLeftHandItem;
-        owner = _stack[0];
-        item = gInventoryLeftHandItem;
         break;
     case INVENTORY_ARMOR_KEY:
         itemSlot = &gInventoryArmor;
-        owner = _stack[0];
-        item = gInventoryArmor;
         break;
     default:
-        itemSlot = nullptr;
-        owner = nullptr;
-        item = nullptr;
-
-        InventoryItem* inventoryItem = nullptr;
         if (keyCode < 2000) {
-            int index = _stack_offset[_curr_stack] + keyCode - 1000;
-            if (index >= _pud->length) {
-                break;
-            }
-
-            inventoryItem = &(_pud->items[_pud->length - (index + 1)]);
-            item = inventoryItem->item;
-            owner = _stack[_curr_stack];
-        } else if (keyCode < 2300) {
-            int index = _target_stack_offset[_target_curr_stack] + keyCode - 2000;
-            if (index >= _target_pud->length) {
-                break;
-            }
-
-            inventoryItem = &(_target_pud->items[_target_pud->length - (index + 1)]);
-            item = inventoryItem->item;
-            owner = _target_stack[_target_curr_stack];
-        } else if (keyCode < 2400) {
-            int index = gPlayerTableOffset + keyCode - 2300;
-            if (index >= gPlayerTableInventory->length) {
-                break;
-            }
-
-            inventoryItem = &(gPlayerTableInventory->items[gPlayerTableInventory->length - (index + 1)]);
-            item = inventoryItem->item;
-            owner = gPlayerTableObj;
-        } else {
-            int index = gBartererTableOffset + keyCode - 2400;
-            if (index >= gBartererTableInventory->length) {
-                break;
-            }
-
-            inventoryItem = &(gBartererTableInventory->items[gBartererTableInventory->length - (index + 1)]);
-            item = inventoryItem->item;
-            owner = gBartererTableObj;
+            return inventorySlotFromItem(gLeftInventoryPath.slot(keyCode - 1000), gLeftInventoryPath.current());
         }
-
-        if (inventoryItem != nullptr) {
-            quantity = inventoryItem->quantity;
-        }
+        return {};
     }
 
-    if (outItemSlot != nullptr) {
-        *outItemSlot = itemSlot;
-    }
+    Object* item = *itemSlot;
+    return { item, itemSlot, gLeftInventoryPath.root(), item != nullptr ? 1 : 0 };
+}
 
-    if (outItem != nullptr) {
-        *outItem = item;
+InventorySlotSelection TwoPaneInventoryDialog::resolveItemSlot(int keyCode)
+{
+    if (keyCode >= 2000 && keyCode < 2300) {
+        return inventorySlotFromItem(gTargetInventoryPath.slot(keyCode - 2000), gTargetInventoryPath.current());
     }
+    return InventoryDialogBase::resolveItemSlot(keyCode);
+}
 
-    if (outOwner != nullptr) {
-        *outOwner = owner;
+InventorySlotSelection PartyMemberLootDialog::resolveItemSlot(int keyCode)
+{
+    if (keyCode == PARTY_WEAPON_SLOT_KEY || keyCode == PARTY_ARMOR_SLOT_KEY) {
+        InvenSlot slot = keyCode == PARTY_WEAPON_SLOT_KEY ? InvenSlot::RightHand : InvenSlot::Armor;
+        Object** itemSlot = getPartySlotItemPtr(slot);
+        Object* item = itemSlot != nullptr ? *itemSlot : nullptr;
+        return { item, itemSlot, baseTarget(), item != nullptr ? 1 : 0 };
     }
+    return NPCLootDialog::resolveItemSlot(keyCode);
+}
 
-    if (quantity == 0 && item != nullptr) {
-        quantity = 1;
+InventorySlotSelection BarterDialog::resolveItemSlot(int keyCode)
+{
+    if (keyCode >= 2300 && keyCode < 2600) {
+        bool player = keyCode < 2400;
+        int slotIndex = keyCode - (player ? 2300 : 2400);
+        return inventorySlotFromItem(tableItem(player, slotIndex), tableOwner(player));
     }
-
-    return quantity;
+    return TwoPaneInventoryDialog::resolveItemSlot(keyCode);
 }
 
 static void inventoryDrawCenteredText(unsigned char* buffer, int pitch, int width, int x, int y, const char* text, ColorWithFlags color)
@@ -4323,12 +4903,12 @@ static void displayLootPanePartyName(unsigned char* windowBuffer, int windowPitc
 {
     Object* critter = nullptr;
     if (index == 0) {
-        if (_stack[0] != gDude) {
-            critter = _stack[0];
+        if (gLeftInventoryPath.root() != gDude) {
+            critter = gLeftInventoryPath.root();
         }
     } else if (index == 1) {
         if (hasPartySlots()) {
-            critter = partyBaseTarget;
+            critter = activeLootDialog().baseTarget();
         }
     }
 
@@ -4353,7 +4933,12 @@ static void displayLootPanePartyName(unsigned char* windowBuffer, int windowPitc
 //
 // inven_display_msg
 // 0x472D24
-static void inventoryRenderItemDescription(const char* string)
+void PlayerCharacterInventoryDialog::renderItemDescriptionCallback(const char* string)
+{
+    activeCharacterInventoryDialog().renderItemDescription(string);
+}
+
+void PlayerCharacterInventoryDialog::renderItemDescription(const char* string)
 {
     int oldFont = fontGetCurrent();
     fontSetCurrent(101);
@@ -4364,15 +4949,15 @@ static void inventoryRenderItemDescription(const char* string)
     }
 
     unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
-    int pitch = inventoryLayout.windowWidth;
-    windowBuffer += pitch * INVENTORY_SUMMARY_Y + inventoryLayout.summaryX;
+    int pitch = dialogLayout.windowWidth;
+    windowBuffer += pitch * INVENTORY_SUMMARY_Y + dialogLayout.summaryX;
 
     std::string mutableString(string);
 
     char* c = mutableString.data();
     while (c != nullptr && *c != '\0') {
-        _inven_display_msg_line += 1;
-        if (_inven_display_msg_line > 17) {
+        descriptionLine += 1;
+        if (descriptionLine > 17) {
             debugPrint("\nError: inven_display_msg: out of bounds!");
             goto end;
         }
@@ -4389,7 +4974,7 @@ static void inventoryRenderItemDescription(const char* string)
                 // This was the last line containing very long word. Text
                 // drawing routine will silently truncate it after reaching
                 // desired length.
-                fontDrawText(windowBuffer + pitch * _inven_display_msg_line * fontGetLineHeight(), c, 152, pitch, COLOR_GREEN);
+                fontDrawText(windowBuffer + pitch * descriptionLine * fontGetLineHeight(), c, 152, pitch, COLOR_GREEN);
                 goto end;
             }
 
@@ -4430,7 +5015,7 @@ static void inventoryRenderItemDescription(const char* string)
             goto end;
         }
 
-        fontDrawText(windowBuffer + pitch * _inven_display_msg_line * fontGetLineHeight(), c, 152, pitch, COLOR_GREEN);
+        fontDrawText(windowBuffer + pitch * descriptionLine * fontGetLineHeight(), c, 152, pitch, COLOR_GREEN);
 
         if (space != nullptr) {
             c = space + 1;
@@ -4449,19 +5034,19 @@ end:
 // Examines inventory item.
 //
 // 0x472EB8
-static void inventoryExamineItem(Object* critter, Object* item)
+void PlayerCharacterInventoryDialog::examineItem(Object* critter, Object* item)
 {
     int oldFont = fontGetCurrent();
     fontSetCurrent(101);
 
     unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
-    int pitch = inventoryLayout.windowWidth;
-    int summaryX = inventoryLayout.summaryX;
+    int pitch = dialogLayout.windowWidth;
+    int summaryX = dialogLayout.summaryX;
     int summaryMaxX = summaryX + (INVENTORY_SUMMARY_MAX_X - INVENTORY_SUMMARY_X);
 
     // Clear item description area.
-    unsigned char* backgroundData = inventoryFrmImage.getData();
-    int backgroundWidth = inventoryFrmImage.getWidth();
+    unsigned char* backgroundData = background.getData();
+    int backgroundWidth = background.getWidth();
     if (backgroundData != nullptr) {
         blitBufferToBuffer(backgroundData + backgroundWidth * INVENTORY_SUMMARY_Y + summaryX,
             INVENTORY_SUMMARY_WIDTH,
@@ -4472,14 +5057,14 @@ static void inventoryExamineItem(Object* critter, Object* item)
     }
 
     // Reset item description lines counter.
-    _inven_display_msg_line = 0;
+    descriptionLine = 0;
 
     // Render item's name.
     char* itemName = objectGetName(item);
-    inventoryRenderItemDescription(itemName);
+    renderItemDescription(itemName);
 
     // Increment line counter to accomodate separator below.
-    _inven_display_msg_line += 1;
+    descriptionLine += 1;
 
     int lineHeight = fontGetLineHeight();
 
@@ -4488,13 +5073,13 @@ static void inventoryExamineItem(Object* critter, Object* item)
     bufferDrawLine(windowBuffer,
         pitch,
         summaryX,
-        (_inven_display_msg_line - 1) * lineHeight + lineHeight / 2 + 49,
+        (descriptionLine - 1) * lineHeight + lineHeight / 2 + 49,
         summaryMaxX,
-        (_inven_display_msg_line - 1) * lineHeight + lineHeight / 2 + 49,
+        (descriptionLine - 1) * lineHeight + lineHeight / 2 + 49,
         COLOR_GREEN);
 
     // Examine item.
-    objectExamineFunc(critter, item, inventoryRenderItemDescription);
+    objectExamineFunc(critter, item, renderItemDescriptionCallback);
 
     // Add weight if neccessary.
     int weight = itemGetWeight(item);
@@ -4512,20 +5097,234 @@ static void inventoryExamineItem(Object* critter, Object* item)
 
         char formattedText[40];
         snprintf(formattedText, sizeof(formattedText), messageListItem.text, weight);
-        inventoryRenderItemDescription(formattedText);
+        renderItemDescription(formattedText);
     }
 
     fontSetCurrent(oldFont);
 }
 
-// 0x47304C
-static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
+void InventoryDialogBase::contextMenuTick()
 {
-    Object* item;
-    Object** itemSlot;
-    Object* owner;
+}
 
-    int quantity = _inven_from_button(keyCode, &item, &itemSlot, &owner);
+void InventoryDialogBase::contextMenuLook(Object* item)
+{
+    objectLookAtFunc(gLeftInventoryPath.root(), item, gInventoryPrintItemDescriptionHandler);
+}
+
+void InventoryDialogBase::contextMenuExamine(Object* item)
+{
+    objectExamineFunc(gLeftInventoryPath.root(), item, gInventoryPrintItemDescriptionHandler);
+}
+
+void InventoryDialogBase::redrawAfterContextMenu()
+{
+    renderInventory(gLeftInventoryPath.offset(), -1);
+}
+
+void TwoPaneInventoryDialog::redrawAfterContextMenu()
+{
+    renderTargetInventory(gTargetInventoryPath.offset(), -1, gTargetInventoryPath.inventory());
+    InventoryDialogBase::redrawAfterContextMenu();
+}
+
+void InventoryDialogBase::contextMenuRedraw(int, int)
+{
+    renderInventory(gLeftInventoryPath.offset(), -1);
+    contextMenuRedrawExtra();
+    _adjust_fid();
+}
+
+void InventoryDialogBase::contextMenuRedrawExtra()
+{
+}
+
+void TwoPaneInventoryDialog::contextMenuRedraw(int inventoryWindowType, int actionMenuItem)
+{
+    renderTargetInventory(gTargetInventoryPath.offset(), -1, gTargetInventoryPath.inventory());
+    InventoryDialogBase::contextMenuRedraw(inventoryWindowType, actionMenuItem);
+}
+
+void BarterDialog::contextMenuRedrawExtra()
+{
+    redrawTables();
+}
+
+void PlayerCharacterInventoryDialog::contextMenuTick()
+{
+    renderPortraits();
+}
+
+void PlayerCharacterInventoryDialog::contextMenuLook(Object* item)
+{
+    examineItem(gLeftInventoryPath.root(), item);
+}
+
+void PlayerCharacterInventoryDialog::contextMenuExamine(Object* item)
+{
+    examineItem(gLeftInventoryPath.root(), item);
+}
+
+void PlayerCharacterInventoryDialog::contextMenuRedraw(int inventoryWindowType, int actionMenuItem)
+{
+    if (actionMenuItem != GAME_MOUSE_ACTION_MENU_ITEM_LOOK) {
+        renderSummary();
+    }
+
+    InventoryDialogBase::contextMenuRedraw(inventoryWindowType, actionMenuItem);
+}
+
+bool TwoPaneInventoryDialog::canUnloadContextMenuWeapon(Object*) const
+{
+    return true;
+}
+
+bool NPCLootDialog::canUnloadContextMenuWeapon(Object* item) const
+{
+    return !_gIsSteal || objectGetOwner(item) == gDude;
+}
+
+InventoryContextMenuActions PartyMemberLootDialog::lootContextMenuActions(int keyCode,
+    Object* item, Object** itemSlot, Object* owner, ItemType itemType, bool isPartyMemberLootInventory)
+{
+    if (keyCode == PARTY_WEAPON_SLOT_KEY || keyCode == PARTY_ARMOR_SLOT_KEY) {
+        // Equipped party items cannot be dropped directly from their slots.
+        if (keyCode == PARTY_WEAPON_SLOT_KEY && itemType == ITEM_TYPE_WEAPON && weaponCanBeUnloaded(item)) {
+            return { _act_weap2, 3 };
+        }
+        return { _act_nothing, 2 };
+    }
+
+    return NPCLootDialog::lootContextMenuActions(keyCode, item, itemSlot, owner, itemType, isPartyMemberLootInventory);
+}
+
+static InventoryContextMenuActions inventoryStandardContextMenuActions(
+    Object* item, Object** itemSlot, ItemType itemType, bool allowUse)
+{
+    if (itemType == ITEM_TYPE_WEAPON && weaponCanBeUnloaded(item)) {
+        return { _act_weap, 4 };
+    }
+
+    if (itemType == ITEM_TYPE_CONTAINER && itemSlot != nullptr) {
+        return { _act_no_use, 3 };
+    }
+
+    if (allowUse && (_obj_action_can_use(item) || _proto_action_can_use_on(item))) {
+        return { _act_use, 4 };
+    }
+    return { _act_no_use, 3 };
+}
+
+InventoryContextMenuSelection PlayerCharacterInventoryDialog::contextMenuSelection(int,
+    Object* item, Object** itemSlot, Object*, ItemType itemType)
+{
+    return { inventoryStandardContextMenuActions(item, itemSlot, itemType, true) };
+}
+
+static InventoryContextMenuActions inventoryRestrictedContextMenuActions(Object* item, ItemType itemType,
+    bool unloadableWeapon, bool canUnloadWeapon)
+{
+    if (unloadableWeapon) {
+        if (!canUnloadWeapon) {
+            return { _act_nothing, 2 };
+        }
+        if (objectGetOwner(item) != gDude) {
+            return { _act_weap2, 3 };
+        }
+        return { _act_weap, 4 };
+    }
+
+    // Containers on barter tables cannot be opened.
+    Object* owner = objectGetOwner(item);
+    if (owner != gDude) {
+        if (itemType == ITEM_TYPE_CONTAINER && (owner == gLeftInventoryPath.current() || owner == gTargetInventoryPath.current())) {
+            return { _act_just_use, 3 };
+        }
+        return { _act_nothing, 2 };
+    }
+    if (itemType == ITEM_TYPE_CONTAINER) {
+        return { _act_use, 4 };
+    }
+    return { _act_no_use, 3 };
+}
+
+InventoryContextMenuSelection TwoPaneInventoryDialog::contextMenuSelection(int,
+    Object* item, Object**, Object*, ItemType itemType)
+{
+    bool unloadableWeapon = itemType == ITEM_TYPE_WEAPON && weaponCanBeUnloaded(item);
+    bool canUnloadWeapon = !unloadableWeapon || canUnloadContextMenuWeapon(item);
+    return { inventoryRestrictedContextMenuActions(item, itemType, unloadableWeapon, canUnloadWeapon) };
+}
+
+InventoryContextMenuSelection NPCLootDialog::contextMenuSelection(int keyCode,
+    Object* item, Object** itemSlot, Object* owner, ItemType itemType)
+{
+    bool isPartyMemberLootInventory = owner != gDude && objectIsPartyMember(owner) && critterIsActive(owner);
+    return {
+        lootContextMenuActions(keyCode, item, itemSlot, owner, itemType, isPartyMemberLootInventory),
+        isPartyMemberLootInventory ? owner : nullptr,
+    };
+}
+
+InventoryContextMenuActions NPCLootDialog::lootContextMenuActions(int keyCode,
+    Object* item, Object** itemSlot, Object* owner, ItemType itemType, bool isPartyMemberLootInventory)
+{
+    if (isPartyMemberLootInventory) {
+        return inventoryStandardContextMenuActions(item, itemSlot, itemType, itemType == ITEM_TYPE_DRUG);
+    }
+
+    return TwoPaneInventoryDialog::contextMenuSelection(keyCode, item, itemSlot, owner, itemType).actions;
+}
+
+InventoryContextMenuSelection UseItemOnNPCDialog::contextMenuSelection(int,
+    Object* item, Object**, Object*, ItemType itemType)
+{
+    bool unloadableWeapon = itemType == ITEM_TYPE_WEAPON && weaponCanBeUnloaded(item);
+    return { inventoryRestrictedContextMenuActions(item, itemType, unloadableWeapon, true) };
+}
+
+void InventoryDialogBase::removeContextMenuDrug(Object* item, Object** itemSlot, Object* owner, RemoveInventoryObjectHookReason reason)
+{
+    if (itemSlot != nullptr) {
+        *itemSlot = nullptr;
+    } else if (itemRemoveWithReason(owner, item, 1, reason) != 0) {
+        debugPrint("\nUnable to remove a used drug from its inventory.");
+        return;
+    }
+
+    _obj_connect(item, gDude->tile, gDude->elevation, nullptr);
+    objectDestroy(item);
+}
+
+void InventoryDialogBase::useContextMenuDrug(Object* item, Object** itemSlot, Object* owner, Object* drugRecipient)
+{
+    Object* critter = drugRecipient != nullptr ? drugRecipient : gLeftInventoryPath.root();
+    if (drugItemTakeDrug(critter, item) == USE_ITEM_RESULT_REMOVE) {
+        removeContextMenuDrug(item, itemSlot, owner, RemoveInventoryObjectHookReason::ConsumeDrug);
+    }
+}
+
+void NPCLootDialog::useContextMenuDrug(Object* item, Object** itemSlot, Object* owner, Object* drugRecipient)
+{
+    if (drugRecipient == nullptr) {
+        InventoryDialogBase::useContextMenuDrug(item, itemSlot, owner, drugRecipient);
+        return;
+    }
+
+    if (objectUseItemOnInternal(gDude, drugRecipient, item) == USE_ITEM_RESULT_REMOVE) {
+        removeContextMenuDrug(item, itemSlot, owner, RemoveInventoryObjectHookReason::UseDrugOn);
+    }
+    scriptsExecMapUpdateProc();
+}
+
+// 0x47304C
+void InventoryDialogBase::openContextMenu(int keyCode, int inventoryWindowType)
+{
+    InventorySlotSelection slot = resolveItemSlot(keyCode);
+    Object* item = slot.item;
+    Object** itemSlot = slot.itemSlot;
+    Object* owner = slot.owner;
+    int quantity = slot.quantity;
     if (quantity == 0) {
         return;
     }
@@ -4536,17 +5335,11 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
     do {
         inputGetInput();
 
-        if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL) {
-            _display_body(FrmId::Empty(), INVENTORY_WINDOW_TYPE_NORMAL);
-        }
+        contextMenuTick();
 
         mouseEvent = mouseGetEvent();
         if ((mouseEvent & MouseButtonEvent::LeftButtonUp) != MouseButtonEvent::None) {
-            if (inventoryWindowType != INVENTORY_WINDOW_TYPE_NORMAL) {
-                objectLookAtFunc(_stack[0], item, gInventoryPrintItemDescriptionHandler);
-            } else {
-                inventoryExamineItem(_stack[0], item);
-            }
+            contextMenuLook(item);
             windowRefresh(gInventoryWindow);
             return;
         }
@@ -4562,93 +5355,42 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
     int y;
     mouseGetPosition(&x, &y);
 
-    bool isPartyMemberLootInventory = inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT
-        && owner != gDude
-        && objectIsPartyMember(owner)
-        && critterIsActive(owner);
+    InventoryContextMenuSelection selection = contextMenuSelection(keyCode, item, itemSlot, owner, itemType);
 
-    int actionMenuItemsLength;
-    const GameMouseActionMenuItem* actionMenuItems;
-    if (keyCode == PARTY_WEAPON_SLOT_KEY || keyCode == PARTY_ARMOR_SLOT_KEY) {
-        // Party member equipped items cannot be dropped from the slots.
-        if (keyCode == PARTY_WEAPON_SLOT_KEY && itemType == ITEM_TYPE_WEAPON && weaponCanBeUnloaded(item)) {
-            actionMenuItemsLength = 3;
-            actionMenuItems = _act_weap2;
-        } else {
-            actionMenuItemsLength = 2;
-            actionMenuItems = _act_nothing;
-        }
-    } else if (itemType == ITEM_TYPE_WEAPON && weaponCanBeUnloaded(item)) {
-        if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT
-            && _gIsSteal
-            && objectGetOwner(item) != gDude
-            && !isPartyMemberLootInventory) {
-            // Don't allow unloading weapons while stealing from a live critter.
-            actionMenuItemsLength = 2;
-            actionMenuItems = _act_nothing;
-        } else if (inventoryWindowType != INVENTORY_WINDOW_TYPE_NORMAL
-            && objectGetOwner(item) != gDude
-            && !isPartyMemberLootInventory) {
-            actionMenuItemsLength = 3;
-            actionMenuItems = _act_weap2;
-        } else {
-            actionMenuItemsLength = 4;
-            actionMenuItems = _act_weap;
-        }
-    } else {
-        if (inventoryWindowType != INVENTORY_WINDOW_TYPE_NORMAL && !isPartyMemberLootInventory) {
-            // SFALL: Fix crash when trying to open bag/backpack on the table
-            // in the bartering interface.
-            Object* owner = objectGetOwner(item);
-            if (owner != gDude) {
-                if (itemType == ITEM_TYPE_CONTAINER && (owner == _stack[_curr_stack] || owner == _target_stack[_target_curr_stack])) {
-                    actionMenuItemsLength = 3;
-                    actionMenuItems = _act_just_use;
-                } else {
-                    actionMenuItemsLength = 2;
-                    actionMenuItems = _act_nothing;
-                }
-            } else {
-                if (itemType == ITEM_TYPE_CONTAINER) {
-                    actionMenuItemsLength = 4;
-                    actionMenuItems = _act_use;
-                } else {
-                    actionMenuItemsLength = 3;
-                    actionMenuItems = _act_no_use;
-                }
-            }
-        } else {
-            if (itemType == ITEM_TYPE_CONTAINER && itemSlot != nullptr) {
-                actionMenuItemsLength = 3;
-                actionMenuItems = _act_no_use;
-            } else {
-                bool checkItemUsability = !isPartyMemberLootInventory || itemType == ITEM_TYPE_DRUG;
-                if (checkItemUsability && (_obj_action_can_use(item) || _proto_action_can_use_on(item))) {
-                    actionMenuItemsLength = 4;
-                    actionMenuItems = _act_use;
-                } else {
-                    actionMenuItemsLength = 3;
-                    actionMenuItems = _act_no_use;
-                }
-            }
-        }
+    // Keep any locked background art alive through the action and redraw.
+    FrmImage backgroundFrmImage;
+    int menuItemIndex = presentContextMenu(inventoryWindowType, selection.actions, windowBuffer, x, y, backgroundFrmImage);
+    if (menuItemIndex == -1) {
+        return;
     }
 
+    redrawAfterContextMenu();
+
+    int actionMenuItem = selection.actions.items[menuItemIndex];
+    performContextMenuAction(keyCode, actionMenuItem, item, itemSlot, owner, quantity, itemType, selection.drugRecipient);
+
+    inventorySetCursor(INVENTORY_WINDOW_CURSOR_ARROW);
+
+    contextMenuRedraw(inventoryWindowType, actionMenuItem);
+}
+
+int InventoryDialogBase::presentContextMenu(int inventoryWindowType, const InventoryContextMenuActions& actions,
+    unsigned char* windowBuffer, int x, int y, FrmImage& backgroundFrmImage)
+{
     const InventoryWindowDescription* windowDescription = &(gInventoryWindowDescriptions[inventoryWindowType]);
-    int windowWidth = inventoryGetWindowWidth(inventoryWindowType);
-    int windowHeight = inventoryGetWindowHeight(inventoryWindowType);
+    auto [windowWidth, windowHeight] = windowSize();
 
     Rect windowRect;
     windowGetRect(gInventoryWindow, &windowRect);
     int inventoryWindowX = windowRect.left;
     int inventoryWindowY = windowRect.top;
 
-    if (gameMouseRenderActionMenuItems(x, y, actionMenuItems, actionMenuItemsLength,
+    if (gameMouseRenderActionMenuItems(x, y, actions.items, actions.length,
             windowWidth + inventoryWindowX,
             windowHeight + inventoryWindowY)
         == -1) {
         inventorySetCursor(INVENTORY_WINDOW_CURSOR_ARROW);
-        return;
+        return -1;
     }
 
     InventoryCursorData* cursorData = &(gInventoryCursorData[INVENTORY_WINDOW_CURSOR_MENU]);
@@ -4680,16 +5422,14 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
     while ((mouseGetEvent() & MouseButtonEvent::LeftButtonUp) == MouseButtonEvent::None) {
         inputGetInput();
 
-        if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL) {
-            _display_body(FrmId::Empty(), INVENTORY_WINDOW_TYPE_NORMAL);
-        }
+        contextMenuTick();
 
         int x;
         int y;
         mouseGetPosition(&x, &y);
         if (y - previousMouseY > 10 || previousMouseY - y > 10) {
             if (y >= previousMouseY || menuItemIndex <= 0) {
-                if (previousMouseY < y && menuItemIndex < actionMenuItemsLength - 1) {
+                if (previousMouseY < y && menuItemIndex < actions.length - 1) {
                     menuItemIndex++;
                 }
             } else {
@@ -4706,9 +5446,8 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
     buttonDestroy(btn);
 
     Buffer2D dst { windowBuffer, windowWidth, windowHeight };
-    FrmImage backgroundFrmImage;
     int sourceXOffset;
-    ConstBuffer2D background = inventoryGetBackgroundBuffer(inventoryWindowType, windowDescription->frmId, backgroundFrmImage, sourceXOffset);
+    ConstBuffer2D background = backgroundBuffer(windowDescription->frmId, backgroundFrmImage, sourceXOffset);
     if (background) {
         blitBuffer2D(background,
             rect.left + sourceXOffset,
@@ -4721,233 +5460,246 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
     }
 
     _mouse_set_position(x, y);
+    return menuItemIndex;
+}
 
-    _display_inventory(_stack_offset[_curr_stack], -1, inventoryWindowType);
-
-    int actionMenuItem = actionMenuItems[menuItemIndex];
+void InventoryDialogBase::performContextMenuAction(int keyCode, int actionMenuItem,
+    Object* item, Object** itemSlot, Object* owner, int quantity, ItemType itemType, Object* drugRecipient)
+{
     switch (actionMenuItem) {
-    case GAME_MOUSE_ACTION_MENU_ITEM_DROP: {
-        bool inventoryMoveAlreadyChecked = false;
-        if (itemSlot != nullptr) {
-            if (!scriptHooks_InventoryMove(HOOK_INVENTORYMOVE_GROUND, item, nullptr)) {
-                break;
-            }
-
-            inventoryMoveAlreadyChecked = true;
-            if (itemSlot == &gInventoryArmor) {
-                adjustCritterStatsOnArmorChange(_stack[0], item, nullptr);
-            }
-            itemAdd(owner, item, 1);
-            quantity = 1;
-            *itemSlot = nullptr;
-        }
-
-        if (ProtoId(item) == ItemProtoTypeId::Money) {
-            if (quantity > 1) {
-                quantity = inventoryQuantitySelect(INVENTORY_WINDOW_TYPE_MOVE_ITEMS, item, quantity);
-            } else {
-                quantity = 1;
-            }
-
-            if (quantity > 0) {
-                if (quantity == 1) {
-                    if (inventoryMoveAlreadyChecked || scriptHooks_InventoryMove(HOOK_INVENTORYMOVE_GROUND, item, nullptr)) {
-                        itemSetMoney(item, 1);
-                        objectDrop(owner, item);
-                    }
-                } else {
-                    if (itemRemoveWithReason(owner, item, quantity - 1, RemoveInventoryObjectHookReason::InventoryDropCaps) == 0) {
-                        Object* item2;
-                        if (_inven_from_button(keyCode, &item2, &itemSlot, &owner) != 0) {
-                            if (scriptHooks_InventoryMove(HOOK_INVENTORYMOVE_GROUND, item2, nullptr)) {
-                                itemSetMoney(item2, quantity);
-                                objectDrop(owner, item2);
-                            } else {
-                                itemAdd(owner, item, quantity - 1);
-                            }
-                        } else {
-                            itemAdd(owner, item, quantity - 1);
-                        }
-                    }
-                }
-            }
-        } else if (explosiveIsActiveExplosive(item)) {
-            if (inventoryMoveAlreadyChecked || scriptHooks_InventoryMove(HOOK_INVENTORYMOVE_GROUND, item, nullptr)) {
-                _dropped_explosive = 1;
-                _dropped_explosive_owner = owner;
-                objectDrop(owner, item);
-            }
-        } else {
-            if (quantity > 1) {
-                quantity = inventoryQuantitySelect(INVENTORY_WINDOW_TYPE_MOVE_ITEMS, item, quantity);
-
-                for (int index = 0; index < quantity; index++) {
-                    if (_inven_from_button(keyCode, &item, &itemSlot, &owner) != 0) {
-                        if (scriptHooks_InventoryMove(HOOK_INVENTORYMOVE_GROUND, item, nullptr)) {
-                            objectDrop(owner, item);
-                        }
-                    }
-                }
-            } else {
-                if (inventoryMoveAlreadyChecked || scriptHooks_InventoryMove(HOOK_INVENTORYMOVE_GROUND, item, nullptr)) {
-                    objectDrop(owner, item);
-                }
-            }
-        }
+    case GAME_MOUSE_ACTION_MENU_ITEM_DROP:
+        dropContextMenuItem(keyCode, item, itemSlot, owner, quantity);
         break;
-    }
     case GAME_MOUSE_ACTION_MENU_ITEM_LOOK:
-        if (inventoryWindowType != INVENTORY_WINDOW_TYPE_NORMAL) {
-            objectExamineFunc(_stack[0], item, gInventoryPrintItemDescriptionHandler);
-        } else {
-            inventoryExamineItem(_stack[0], item);
-        }
+        contextMenuExamine(item);
         break;
     case GAME_MOUSE_ACTION_MENU_ITEM_USE:
-        switch (itemType) {
-        case ITEM_TYPE_CONTAINER:
-            _container_enter(keyCode, inventoryWindowType);
-            break;
-        case ITEM_TYPE_DRUG: {
-            Object* critter = isPartyMemberLootInventory ? owner : _stack[0];
-            if (drugItemTakeDrug(critter, item) == USE_ITEM_RESULT_REMOVE) {
-                if (itemSlot != nullptr) {
-                    *itemSlot = nullptr;
-                } else {
-                    itemRemoveWithReason(owner, item, 1, RemoveInventoryObjectHookReason::ConsumeDrug);
-                }
-
-                _obj_connect(item, gDude->tile, gDude->elevation, nullptr);
-                objectDestroy(item);
-            }
-            interfaceRenderHitPoints(true);
-            break;
-        }
-        case ITEM_TYPE_WEAPON:
-        case ITEM_TYPE_MISC: {
-            if (itemSlot == nullptr) {
-                itemRemoveWithReason(owner, item, 1, RemoveInventoryObjectHookReason::UseObj);
-            }
-
-            UseItemResultCode useResult;
-            if (_obj_action_can_use(item)) {
-                useResult = objectUseItemInternal(_stack[0], item);
-            } else {
-                useResult = objectUseItemOnInternal(_stack[0], _stack[0], item);
-            }
-
-            if (useResult == USE_ITEM_RESULT_REMOVE) {
-                if (itemSlot != nullptr) {
-                    *itemSlot = nullptr;
-                }
-
-                _obj_connect(item, gDude->tile, gDude->elevation, nullptr);
-                objectDestroy(item);
-            } else {
-                if (itemSlot == nullptr) {
-                    itemAdd(owner, item, 1);
-                }
-            }
-            break;
-        }
-        default:
-            break;
-        }
+        useContextMenuItem(keyCode, item, itemSlot, owner, itemType, drugRecipient);
         break;
     case GAME_MOUSE_ACTION_MENU_ITEM_UNLOAD:
-        if (itemSlot == nullptr) {
-            itemRemoveWithReason(owner, item, 1, RemoveInventoryObjectHookReason::UnloadWeapon);
-        }
-
-        inventoryUnloadWeaponToOwner(owner, item);
-
-        if (itemSlot == nullptr) {
-            itemAdd(owner, item, 1);
-        }
-        if (hasPartySlots()) {
-            recalculatePartyEquippedWeight();
-        }
+        unloadContextMenuItem(item, itemSlot, owner);
         break;
     default:
         break;
     }
+}
 
-    inventorySetCursor(INVENTORY_WINDOW_CURSOR_ARROW);
+void InventoryDialogBase::dropContextMenuItem(int keyCode, Object* item, Object** itemSlot, Object* owner, int quantity)
+{
+    bool inventoryMoveAlreadyChecked = false;
+    if (itemSlot != nullptr) {
+        if (!scriptHooks_InventoryMove(HOOK_INVENTORYMOVE_GROUND, item, nullptr)) {
+            return;
+        }
 
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL && actionMenuItem != GAME_MOUSE_ACTION_MENU_ITEM_LOOK) {
-        inventoryRenderSummary();
+        inventoryMoveAlreadyChecked = true;
+        if (itemSlot == &gInventoryArmor) {
+            adjustCritterStatsOnArmorChange(gLeftInventoryPath.root(), item, nullptr);
+        }
+        itemAdd(owner, item, 1);
+        quantity = 1;
+        *itemSlot = nullptr;
     }
 
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT
-        || inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
-        _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, inventoryWindowType);
+    if (ProtoId(item) == ItemProtoTypeId::Money) {
+        if (quantity > 1) {
+            quantity = inventoryQuantitySelect(INVENTORY_WINDOW_TYPE_MOVE_ITEMS, item, quantity);
+        } else {
+            quantity = 1;
+        }
+
+        if (quantity > 0) {
+            if (quantity == 1) {
+                if (inventoryMoveAlreadyChecked || scriptHooks_InventoryMove(HOOK_INVENTORYMOVE_GROUND, item, nullptr)) {
+                    itemSetMoney(item, 1);
+                    objectDrop(owner, item);
+                }
+            } else {
+                if (itemRemoveWithReason(owner, item, quantity - 1, RemoveInventoryObjectHookReason::InventoryDropCaps) == 0) {
+                    InventorySlotSelection slot = resolveItemSlot(keyCode);
+                    Object* item2 = slot.item;
+                    itemSlot = slot.itemSlot;
+                    owner = slot.owner;
+                    if (slot.quantity != 0) {
+                        if (scriptHooks_InventoryMove(HOOK_INVENTORYMOVE_GROUND, item2, nullptr)) {
+                            itemSetMoney(item2, quantity);
+                            objectDrop(owner, item2);
+                        } else {
+                            itemAdd(owner, item, quantity - 1);
+                        }
+                    } else {
+                        itemAdd(owner, item, quantity - 1);
+                    }
+                }
+            }
+        }
+    } else if (explosiveIsActiveExplosive(item)) {
+        if (inventoryMoveAlreadyChecked || scriptHooks_InventoryMove(HOOK_INVENTORYMOVE_GROUND, item, nullptr)) {
+            droppedExplosive = true;
+            droppedExplosiveOwner = owner;
+            objectDrop(owner, item);
+        }
+    } else {
+        if (quantity > 1) {
+            quantity = inventoryQuantitySelect(INVENTORY_WINDOW_TYPE_MOVE_ITEMS, item, quantity);
+
+            for (int index = 0; index < quantity; index++) {
+                InventorySlotSelection slot = resolveItemSlot(keyCode);
+                item = slot.item;
+                itemSlot = slot.itemSlot;
+                owner = slot.owner;
+                if (slot.quantity != 0) {
+                    if (scriptHooks_InventoryMove(HOOK_INVENTORYMOVE_GROUND, item, nullptr)) {
+                        objectDrop(owner, item);
+                    }
+                }
+            }
+        } else {
+            if (inventoryMoveAlreadyChecked || scriptHooks_InventoryMove(HOOK_INVENTORYMOVE_GROUND, item, nullptr)) {
+                objectDrop(owner, item);
+            }
+        }
+    }
+}
+
+void InventoryDialogBase::useContextMenuItem(int keyCode, Object* item, Object** itemSlot,
+    Object* owner, ItemType itemType, Object* drugRecipient)
+{
+    switch (itemType) {
+    case ITEM_TYPE_CONTAINER:
+        enterContainer(keyCode);
+        break;
+    case ITEM_TYPE_DRUG: {
+        useContextMenuDrug(item, itemSlot, owner, drugRecipient);
+        interfaceRenderHitPoints(true);
+        break;
+    }
+    case ITEM_TYPE_WEAPON:
+    case ITEM_TYPE_MISC: {
+        if (itemSlot == nullptr) {
+            itemRemoveWithReason(owner, item, 1, RemoveInventoryObjectHookReason::UseObj);
+        }
+
+        UseItemResultCode useResult;
+        if (_obj_action_can_use(item)) {
+            useResult = objectUseItemInternal(gLeftInventoryPath.root(), item);
+        } else {
+            useResult = objectUseItemOnInternal(gLeftInventoryPath.root(), gLeftInventoryPath.root(), item);
+        }
+
+        if (useResult == USE_ITEM_RESULT_REMOVE) {
+            if (itemSlot != nullptr) {
+                *itemSlot = nullptr;
+            }
+
+            _obj_connect(item, gDude->tile, gDude->elevation, nullptr);
+            objectDestroy(item);
+        } else {
+            if (itemSlot == nullptr) {
+                itemAdd(owner, item, 1);
+            }
+        }
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+static void inventoryNotifyContextMenuWeaponUnloaded()
+{
+    if (gActiveLootDialog != nullptr) {
+        gActiveLootDialog->onContextMenuWeaponUnloaded();
+    }
+}
+
+void InventoryDialogBase::unloadContextMenuItem(Object* item, Object** itemSlot, Object* owner)
+{
+    if (itemSlot == nullptr) {
+        itemRemoveWithReason(owner, item, 1, RemoveInventoryObjectHookReason::UnloadWeapon);
     }
 
-    _display_inventory(_stack_offset[_curr_stack], -1, inventoryWindowType);
+    inventoryUnloadWeaponToOwner(owner, item);
 
-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
-        barterDisplayTables(gInventoryBarterBackgroundWindow, gPlayerTableObj, gBartererTableObj, -1);
+    if (itemSlot == nullptr) {
+        itemAdd(owner, item, 1);
     }
-
-    _adjust_fid();
+    inventoryNotifyContextMenuWeaponUnloaded();
 }
 
 // 0x473904
 int inventoryOpenLooting(Object* looter, Object* target)
 {
-    MessageListItem messageListItem;
+    // Party membership can change while a stealing dialog is open.
+    if (_gIsSteal) {
+        PartyMemberLootDialog dialog(looter, target);
+        dialog.run();
+    } else {
+        NPCLootDialog dialog(looter, target);
+        dialog.run();
+    }
+    return 0;
+}
 
+void NPCLootDialog::run()
+{
+    ScopedActiveDialog<NPCLootDialog> activeDialog(gActiveLootDialog, *this);
+    InventoryDialogBase::run();
+}
+
+bool NPCLootDialog::open()
+{
     if (looter != _inven_dude) {
-        return 0;
+        return false;
     }
 
-    const FrmId targetFrmId = target;
-    if (targetFrmId.objectType() == OBJ_TYPE_CRITTER && critterFlagCheck(target, CRITTER_NO_STEAL)) {
+    const FrmId targetFrmId = targetObject;
+    if (targetFrmId.objectType() == OBJ_TYPE_CRITTER && critterFlagCheck(targetObject, CRITTER_NO_STEAL)) {
         inventoryDisplayMessage(50); // You can't find anything to take from that.
-        return 0;
+        return false;
     }
 
-    if (targetFrmId.objectType() == OBJ_TYPE_ITEM && itemGetType(target) == ITEM_TYPE_CONTAINER) {
-        if (target->frame == 0) {
+    if (targetFrmId.objectType() == OBJ_TYPE_ITEM && itemGetType(targetObject) == ITEM_TYPE_CONTAINER) {
+        if (targetObject->frame == 0) {
             CacheEntry* handle;
             Art* frm = artLock(targetFrmId, &handle);
             if (frm != nullptr) {
                 int frameCount = artGetFrameCount(frm);
                 artUnlock(handle);
                 if (frameCount > 1) {
-                    return 0;
+                    return false;
                 }
             }
         }
     }
 
     int sid = -1;
-    if (!_gIsSteal && objectGetSid(target, &sid) != -1) {
+    if (!_gIsSteal && objectGetSid(targetObject, &sid) != -1) {
         scriptSetObjects(sid, looter, nullptr);
         scriptExecProc(sid, SCRIPT_PROC_PICKUP);
 
         Script* script;
         if (scriptGetScript(sid, &script) != -1) {
             if (script->scriptOverrides) {
-                return 0;
+                return false;
             }
         }
     }
 
-    if (inventoryCommonInit() == -1) {
-        return 0;
+    if (inventoryCommonInit(uiWasDisabled) == -1) {
+        return false;
     }
 
-    Object* hiddenBox = nullptr;
     if (objectCreateWithFrmIdProtoId(&hiddenBox, FrmId::Empty(), ItemProtoTypeId::JesseContainer) == -1) {
-        return 0;
+        debugPrint("\nUnable to create the loot hidden-item container.");
+        inventoryCommonFree(uiWasDisabled);
+        return false;
     }
-    CritterEquipped stealTargetEquipped {};
 
-    bool isoWasEnabled = _setup_inventory(INVENTORY_WINDOW_TYPE_LOOT);
-    partyTargetEquipped = _gIsSteal ? &stealTargetEquipped : nullptr;
-    partyBaseTarget = nullptr;
-    setLootTarget(target, hiddenBox);
+    setupInventory();
+    targetEquipped = _gIsSteal ? &stealTargetEquipped : nullptr;
+    lootBaseTarget = nullptr;
+    setLootTarget(targetObject);
     createPartySlotButtons();
 
     auto makeButton = [&](int x, int y, int keyCode) {
@@ -4966,12 +5718,9 @@ int inventoryOpenLooting(Object* looter, Object* target)
         }
     };
 
-    Object** critters = nullptr;
-    int critterCount = 0;
-    int critterIndex = 0;
     if (!_gIsSteal) {
-        if (FrmId(target).objectType() == OBJ_TYPE_CRITTER) {
-            critterCount = objectListCreate(target->tile, target->elevation, OBJ_TYPE_CRITTER, &critters);
+        if (FrmId(targetObject).objectType() == OBJ_TYPE_CRITTER) {
+            critterCount = objectListCreate(targetObject->tile, targetObject->elevation, OBJ_TYPE_CRITTER, &critters);
             int endIndex = critterCount - 1;
             for (int index = 0; index < critterCount; index++) {
                 Object* critter = critters[index];
@@ -4992,11 +5741,11 @@ int inventoryOpenLooting(Object* looter, Object* target)
             }
 
             if (critterCount > 1) {
-                makeButton(inventoryLootLayout.prevCritterButtonX, INVENTORY_LOOT_CRITTER_TOGGLE_Y, KEY_PAGE_UP);
-                makeButton(inventoryLootLayout.nextCritterButtonX, INVENTORY_LOOT_CRITTER_TOGGLE_Y, KEY_PAGE_DOWN);
+                makeButton(dialogLayout.prevCritterButtonX, INVENTORY_LOOT_CRITTER_TOGGLE_Y, KEY_PAGE_UP);
+                makeButton(dialogLayout.nextCritterButtonX, INVENTORY_LOOT_CRITTER_TOGGLE_Y, KEY_PAGE_DOWN);
 
                 for (int index = 0; index < critterCount; index++) {
-                    if (target == critters[index]) {
+                    if (targetObject == critters[index]) {
                         critterIndex = index;
                     }
                 }
@@ -5007,262 +5756,257 @@ int inventoryOpenLooting(Object* looter, Object* target)
     // Party member navigation: in normal looting left-side arrows and Left/Right
     // switch whose inventory is shown on the left pane. In party quick-loot,
     // Left/Right instead cycles the active right-side party target.
-    Object* const playerObj = _inven_dude;
-    FrmId savedDudeFrmId = gInventoryWindowDudeFrmId;
-    bool switchActivePartyTarget = settings.qol.party_loot_and_barter
-        && _gIsSteal
-        && objectIsPartyMember(target);
-    std::vector<Object*> partyTargets;
-    if (switchActivePartyTarget) {
-        for (Object* pm : get_all_party_members_objects(false)) {
-            if (pm != _inven_dude) {
-                partyTargets.push_back(pm);
-            }
-        }
-    } else if (settings.qol.party_loot_and_barter && (!_gIsSteal || objectIsPartyMember(target))) {
-        partyTargets.push_back(_inven_dude);
-        for (Object* pm : get_all_party_members_objects(false)) {
-            if (pm != gDude && pm != target) {
-                partyTargets.push_back(pm);
-            }
-        }
-    }
-
-    int partyTargetIndex = 0;
-    for (int index = 0; index < partyTargets.size(); index++) {
-        if ((switchActivePartyTarget ? target : _inven_dude) == partyTargets[index]) {
-            partyTargetIndex = index;
-            break;
-        }
-    }
-
-    if (switchActivePartyTarget && partyTargets.size() > 1) {
-        makeButton(inventoryLootLayout.prevCritterButtonX, INVENTORY_LOOT_CRITTER_TOGGLE_Y, KEY_ARROW_LEFT);
-        makeButton(inventoryLootLayout.nextCritterButtonX, INVENTORY_LOOT_CRITTER_TOGGLE_Y, KEY_ARROW_RIGHT);
-    } else if (partyTargets.size() > 1) {
-        const int btnCenterX = inventoryLootLayout.leftBodyViewX + INVENTORY_BODY_VIEW_WIDTH / 2;
+    playerObj = _inven_dude;
+    savedDudeFrmId = gInventoryWindowDudeFrmId;
+    bool switchActivePartyTarget = preparePartyNavigation();
+    if (switchActivePartyTarget && partyNavigator.canCycle()) {
+        makeButton(dialogLayout.prevCritterButtonX, INVENTORY_LOOT_CRITTER_TOGGLE_Y, KEY_ARROW_LEFT);
+        makeButton(dialogLayout.nextCritterButtonX, INVENTORY_LOOT_CRITTER_TOGGLE_Y, KEY_ARROW_RIGHT);
+    } else if (partyNavigator.canCycle()) {
+        const int btnCenterX = dialogLayout.leftBodyViewX + INVENTORY_BODY_VIEW_WIDTH / 2;
 
         makeButton(btnCenterX - 20, INVENTORY_LOOT_CRITTER_TOGGLE_Y, KEY_ARROW_LEFT);
         makeButton(btnCenterX, INVENTORY_LOOT_CRITTER_TOGGLE_Y, KEY_ARROW_RIGHT);
     }
 
-    _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, INVENTORY_WINDOW_TYPE_LOOT);
-    _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_LOOT);
+    renderPanes();
     gInventoryWindowDudeRotationTimestamp = 0;
-    _display_body(FrmId(target), INVENTORY_WINDOW_TYPE_LOOT);
+    renderPortraits(FrmId(targetObject));
     inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
 
-    // Trigger game mode change _after_ window and loot_obj are set up
-    ScopedGameMode gm(GameMode::kLoot);
+    // The base enters loot mode after the window and target are ready.
+    return true;
+}
 
-    bool isCaughtStealing = false;
-    int stealingXp = 0;
-    int stealingXpBonus = 10;
-    for (;;) {
-        if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
-            break;
-        }
-
-        if (isCaughtStealing) {
-            break;
-        }
-
-        int keyCode = inputGetInput();
-        MouseButtonEvent mouseEvent = mouseGetEvent();
-        InventoryScrollerDisplayContext inventoryScrollerContext { INVENTORY_WINDOW_TYPE_LOOT, nullptr };
-        InventoryScrollerDisplayContext targetScrollerContext { INVENTORY_WINDOW_TYPE_LOOT, _target_pud };
-        InventoryScroller lootInventoryScroller {
-            { inventoryLootLayout.leftScrollerX, inventoryLootLayout.leftScrollerY, inventoryLootLayout.leftScrollerX + inventoryLootLayout.scrollerWidth, inventoryLootLayout.leftScrollerY + inventoryLootLayout.scrollerHeight },
-            &(_stack_offset[_curr_stack]),
-            inventoryLootLayout.columns,
-            gInventorySlotsCount,
-            _pud->length,
-            KEY_ARROW_UP,
-            KEY_ARROW_DOWN,
-            -1,
-            -1,
-            -1,
-            -1,
-            inventoryScrollerRedrawInventory,
-            &inventoryScrollerContext,
-            false,
-        };
-        InventoryScroller lootTargetScroller {
-            { inventoryLootLayout.rightScrollerX, inventoryLootLayout.rightScrollerY, inventoryLootLayout.rightScrollerX + inventoryLootLayout.scrollerWidth, inventoryLootLayout.rightScrollerY + inventoryLootLayout.scrollerHeight },
-            &(_target_stack_offset[_target_curr_stack]),
-            inventoryLootLayout.columns,
-            gInventorySlotsCount,
-            _target_pud->length,
-            KEY_CTRL_ARROW_UP,
-            KEY_CTRL_ARROW_DOWN,
-            -1,
-            -1,
-            -1,
-            -1,
-            inventoryScrollerRedrawTargetInventory,
-            &targetScrollerContext,
-            true,
-        };
-
-        if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X || keyCode == KEY_F10) {
-            showQuitConfirmationDialog();
-        }
-
-        if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
-            break;
-        }
-
-        if (keyCode == 2502 || keyCode == KEY_LOWERCASE_A) {
-            if (!_gIsSteal) {
-                if (keyCode == KEY_LOWERCASE_A) {
-                    soundPlayFile("ib1p1xx1");
-                }
-                int maxCarryWeight = critterGetStat(_inven_dude, STAT_CARRY_WEIGHT);
-                int currentWeight = objectGetInventoryWeight(_inven_dude);
-                int newInventoryWeight = objectGetInventoryWeight(target);
-                if (newInventoryWeight <= maxCarryWeight - currentWeight) {
-                    itemMoveAll(target, _inven_dude);
-                    _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, INVENTORY_WINDOW_TYPE_LOOT);
-                    _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_LOOT);
-                } else {
-                    // Sorry, you cannot carry that much.
-                    messageListItem.num = 31;
-                    if (messageListGetItem(&gInventoryMessageList, &messageListItem)) {
-                        showDialogBox(messageListItem.text, nullptr, 0, 169, 117, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
-                    }
-                }
-            }
-
-            // change selected party member
-        } else if (keyCode == KEY_ARROW_LEFT) {
-            if (partyTargets.size() > 1) {
-                partyTargetIndex = inventoryWrapIndex(partyTargetIndex, partyTargets.size(), -1);
-                if (switchActivePartyTarget) {
-                    target = partyTargets[partyTargetIndex];
-                    setLootTarget(target, hiddenBox);
-                    refreshAfterTargetChange();
-                } else {
-                    inventorySetLeftPaneCritter(partyTargets[partyTargetIndex], target, INVENTORY_WINDOW_TYPE_LOOT);
-                }
-            }
-        } else if (keyCode == KEY_ARROW_RIGHT) {
-            if (partyTargets.size() > 1) {
-                partyTargetIndex = inventoryWrapIndex(partyTargetIndex, partyTargets.size(), 1);
-                if (switchActivePartyTarget) {
-                    target = partyTargets[partyTargetIndex];
-                    setLootTarget(target, hiddenBox);
-                    refreshAfterTargetChange();
-                } else {
-                    inventorySetLeftPaneCritter(partyTargets[partyTargetIndex], target, INVENTORY_WINDOW_TYPE_LOOT);
-                }
-            }
-        } else if (keyCode == KEY_PAGE_UP) {
-            if (critterCount != 0) {
-                critterIndex = inventoryWrapIndex(critterIndex, critterCount, -1);
-                target = critters[critterIndex];
-                setLootTarget(target, hiddenBox);
-                refreshAfterTargetChange();
-            }
-        } else if (keyCode == KEY_PAGE_DOWN) {
-            if (critterCount != 0) {
-                critterIndex = inventoryWrapIndex(critterIndex, critterCount, 1);
-                target = critters[critterIndex];
-                setLootTarget(target, hiddenBox);
-                refreshAfterTargetChange();
-            }
-        } else if (keyCode >= 2500 && keyCode <= 2501) {
-            _container_exit(keyCode, INVENTORY_WINDOW_TYPE_LOOT);
-        } else {
-            inventoryScrollerHandleInput(lootInventoryScroller, keyCode, mouseEvent);
-            inventoryScrollerHandleInput(lootTargetScroller, keyCode, mouseEvent);
-
-            if ((mouseEvent & MouseButtonEvent::RightButtonDown) != MouseButtonEvent::None) {
-                if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_HAND) {
-                    inventorySetCursor(INVENTORY_WINDOW_CURSOR_ARROW);
-                } else {
-                    inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
-                }
-            } else if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
-                if (keyCode >= 1000 && keyCode < 1000 + gInventorySlotsCount) {
-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
-                        inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT);
-                    } else {
-                        int slotIndex = keyCode - 1000;
-                        if (slotIndex + _stack_offset[_curr_stack] < _pud->length) {
-                            _gStealCount += 1;
-                            _gStealSize += itemGetSize(_stack[_curr_stack]);
-
-                            InventoryItem* inventoryItem = &(_pud->items[_pud->length - (slotIndex + _stack_offset[_curr_stack] + 1)]);
-                            int stealXpOverride = -1;
-                            InventoryMoveResult rc = _move_inventory(inventoryItem->item, slotIndex, _target_stack[_target_curr_stack], true, &stealXpOverride);
-                            if (rc == INVENTORY_MOVE_RESULT_CAUGHT_STEALING) {
-                                isCaughtStealing = true;
-                            } else if (rc == INVENTORY_MOVE_RESULT_SUCCESS) {
-                                stealingXp += stealXpOverride >= 0 ? stealXpOverride : stealingXpBonus;
-                                stealingXpBonus += 10;
-                            }
-
-                            _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, INVENTORY_WINDOW_TYPE_LOOT);
-                            _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_LOOT);
-                            _display_body(getTargetDisplayFrmId(), INVENTORY_WINDOW_TYPE_LOOT);
-                        }
-
-                        keyCode = -1;
-                    }
-                } else if (keyCode >= 2000 && keyCode < 2000 + gInventorySlotsCount) {
-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
-                        inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT);
-                    } else {
-                        int slotIndex = keyCode - 2000;
-                        if (slotIndex + _target_stack_offset[_target_curr_stack] < _target_pud->length) {
-                            _gStealCount += 1;
-                            _gStealSize += itemGetSize(_stack[_curr_stack]);
-
-                            InventoryItem* inventoryItem = &(_target_pud->items[_target_pud->length - (slotIndex + _target_stack_offset[_target_curr_stack] + 1)]);
-                            int stealXpOverride = -1;
-                            InventoryMoveResult rc = _move_inventory(inventoryItem->item, slotIndex, _target_stack[_target_curr_stack], false, &stealXpOverride);
-                            if (rc == INVENTORY_MOVE_RESULT_CAUGHT_STEALING) {
-                                isCaughtStealing = true;
-                            } else if (rc == INVENTORY_MOVE_RESULT_SUCCESS) {
-                                stealingXp += stealXpOverride >= 0 ? stealXpOverride : stealingXpBonus;
-                                stealingXpBonus += 10;
-                            }
-
-                            _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, INVENTORY_WINDOW_TYPE_LOOT);
-                            _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_LOOT);
-                            _display_body(getTargetDisplayFrmId(), INVENTORY_WINDOW_TYPE_LOOT);
-                        }
-                    }
-                } else if ((keyCode == PARTY_WEAPON_SLOT_KEY || keyCode == PARTY_ARMOR_SLOT_KEY)
-                    && hasPartySlots()) {
-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
-                        inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT);
-                    } else {
-                        handlePartySlotPickup(keyCode == PARTY_WEAPON_SLOT_KEY ? InvenSlot::RightHand : InvenSlot::Armor);
-                    }
-                }
-            }
-        }
-
-        if (keyCode == KEY_ESCAPE) {
-            break;
-        }
-
-        scheduler.finishUpdate();
+void NPCLootDialog::cyclePartyTarget(int direction)
+{
+    if (!partyNavigator.canCycle()) {
+        return;
     }
 
+    setPartyNavigationTarget(partyNavigator.cycle(direction));
+}
+
+bool NPCLootDialog::preparePartyNavigation()
+{
+    if (settings.qol.party_loot_and_barter && (!_gIsSteal || objectIsPartyMember(targetObject))) {
+        partyNavigator.add(_inven_dude);
+        for (Object* pm : get_all_party_members_objects(false)) {
+            if (pm != gDude && pm != targetObject) {
+                partyNavigator.add(pm);
+            }
+        }
+    }
+
+    partyNavigator.select(_inven_dude);
+    return false;
+}
+
+bool PartyMemberLootDialog::preparePartyNavigation()
+{
+    switchActivePartyTarget = settings.qol.party_loot_and_barter
+        && _gIsSteal
+        && objectIsPartyMember(targetObject);
+    if (!switchActivePartyTarget) {
+        return NPCLootDialog::preparePartyNavigation();
+    }
+
+    for (Object* pm : get_all_party_members_objects(false)) {
+        if (pm != _inven_dude) {
+            partyNavigator.add(pm);
+        }
+    }
+    partyNavigator.select(targetObject);
+    return true;
+}
+
+void NPCLootDialog::setPartyNavigationTarget(Object* partyTarget)
+{
+    setLeftPaneCritter(partyTarget, targetObject, INVENTORY_WINDOW_TYPE_LOOT);
+}
+
+void PartyMemberLootDialog::setPartyNavigationTarget(Object* partyTarget)
+{
+    if (switchActivePartyTarget) {
+        targetObject = partyTarget;
+        setLootTarget(targetObject);
+        refreshAfterTargetChange();
+    } else {
+        NPCLootDialog::setPartyNavigationTarget(partyTarget);
+    }
+}
+
+void NPCLootDialog::cycleCritter(int direction)
+{
+    if (critterCount == 0) {
+        return;
+    }
+
+    critterIndex = inventoryWrapIndex(critterIndex, critterCount, direction);
+    targetObject = critters[critterIndex];
+    setLootTarget(targetObject);
+    refreshAfterTargetChange();
+}
+
+void NPCLootDialog::transferSlot(int slotIndex, bool isPlanting)
+{
+    InventoryContainerPath& path = isPlanting ? gLeftInventoryPath : gTargetInventoryPath;
+    InventoryItem* inventoryItem = path.slot(slotIndex);
+    if (inventoryItem == nullptr) {
+        return;
+    }
+
+    _gStealCount += 1;
+    _gStealSize += itemGetSize(gLeftInventoryPath.current());
+
+    int stealXpOverride = -1;
+    InventoryMoveResult rc = moveItem(inventoryItem->item, slotIndex, gTargetInventoryPath.current(), isPlanting, &stealXpOverride);
+    if (rc == INVENTORY_MOVE_RESULT_CAUGHT_STEALING) {
+        isCaughtStealing = true;
+    } else if (rc == INVENTORY_MOVE_RESULT_SUCCESS) {
+        stealingXp += stealXpOverride >= 0 ? stealXpOverride : stealingXpBonus;
+        stealingXpBonus += 10;
+    }
+
+    renderPanes();
+    renderPortraits(getTargetDisplayFrmId());
+}
+
+bool NPCLootDialog::handleFrame()
+{
+    MessageListItem messageListItem;
+    if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+        return false;
+    }
+
+    if (isCaughtStealing) {
+        return false;
+    }
+
+    int keyCode = inputGetInput();
+    MouseButtonEvent mouseEvent = mouseGetEvent();
+    InventoryTargetScrollerDisplayContext targetScrollerContext { this, gTargetInventoryPath.inventory() };
+    InventoryScroller<InventoryDialogBase> lootInventoryScroller {
+        { dialogLayout.leftScrollerX, dialogLayout.leftScrollerY, dialogLayout.leftScrollerX + dialogLayout.scrollerWidth, dialogLayout.leftScrollerY + dialogLayout.scrollerHeight },
+        &(gLeftInventoryPath.offset()),
+        dialogLayout.columns,
+        visibleSlots,
+        gLeftInventoryPath.inventory()->length,
+        KEY_ARROW_UP,
+        KEY_ARROW_DOWN,
+        -1,
+        -1,
+        -1,
+        -1,
+        inventoryScrollerRedrawInventory,
+        this,
+        false,
+    };
+    InventoryScroller<InventoryTargetScrollerDisplayContext> lootTargetScroller {
+        { dialogLayout.rightScrollerX, dialogLayout.rightScrollerY, dialogLayout.rightScrollerX + dialogLayout.scrollerWidth, dialogLayout.rightScrollerY + dialogLayout.scrollerHeight },
+        &(gTargetInventoryPath.offset()),
+        dialogLayout.columns,
+        visibleSlots,
+        gTargetInventoryPath.inventory()->length,
+        KEY_CTRL_ARROW_UP,
+        KEY_CTRL_ARROW_DOWN,
+        -1,
+        -1,
+        -1,
+        -1,
+        inventoryScrollerRedrawTargetInventory,
+        &targetScrollerContext,
+        true,
+    };
+
+    if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X || keyCode == KEY_F10) {
+        showQuitConfirmationDialog();
+    }
+
+    if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+        return false;
+    }
+
+    if (keyCode == 2502 || keyCode == KEY_LOWERCASE_A) {
+        if (!_gIsSteal) {
+            if (keyCode == KEY_LOWERCASE_A) {
+                soundPlayFile("ib1p1xx1");
+            }
+            int maxCarryWeight = critterGetStat(_inven_dude, STAT_CARRY_WEIGHT);
+            int currentWeight = objectGetInventoryWeight(_inven_dude);
+            int newInventoryWeight = objectGetInventoryWeight(targetObject);
+            if (newInventoryWeight <= maxCarryWeight - currentWeight) {
+                itemMoveAll(targetObject, _inven_dude);
+                renderPanes();
+            } else {
+                // Sorry, you cannot carry that much.
+                messageListItem.num = 31;
+                if (messageListGetItem(&gInventoryMessageList, &messageListItem)) {
+                    showDialogBox(messageListItem.text, nullptr, 0, 169, 117, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
+                }
+            }
+        }
+
+        // change selected party member
+    } else if (keyCode == KEY_ARROW_LEFT) {
+        cyclePartyTarget(-1);
+    } else if (keyCode == KEY_ARROW_RIGHT) {
+        cyclePartyTarget(1);
+    } else if (keyCode == KEY_PAGE_UP) {
+        cycleCritter(-1);
+    } else if (keyCode == KEY_PAGE_DOWN) {
+        cycleCritter(1);
+    } else if (keyCode >= 2500 && keyCode <= 2501) {
+        exitContainer(keyCode);
+    } else {
+        lootInventoryScroller.handleInput(keyCode, mouseEvent);
+        lootTargetScroller.handleInput(keyCode, mouseEvent);
+
+        if ((mouseEvent & MouseButtonEvent::RightButtonDown) != MouseButtonEvent::None) {
+            if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_HAND) {
+                inventorySetCursor(INVENTORY_WINDOW_CURSOR_ARROW);
+            } else {
+                inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
+            }
+        } else if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
+            if (keyCode >= 1000 && keyCode < 1000 + visibleSlots) {
+                if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                    openContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT);
+                } else {
+                    transferSlot(keyCode - 1000, true);
+                    keyCode = -1;
+                }
+            } else if (keyCode >= 2000 && keyCode < 2000 + visibleSlots) {
+                if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                    openContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT);
+                } else {
+                    transferSlot(keyCode - 2000, false);
+                }
+            } else {
+                handleSpecialSlotClick(keyCode);
+            }
+        }
+    }
+
+    return keyCode != KEY_ESCAPE;
+}
+
+void NPCLootDialog::close()
+{
+    MessageListItem messageListItem;
+    int sid = -1;
     if (critterCount != 0) {
         objectListFree(critters);
     }
 
     if (_gIsSteal) {
-        critterRestoreEquipped(target, stealTargetEquipped);
+        critterRestoreEquipped(targetObject, stealTargetEquipped);
     }
 
-    itemMoveAll(hiddenBox, target);
+    itemMoveAll(hiddenBox, targetObject);
     objectDestroy(hiddenBox, nullptr);
 
-    if (_gIsSteal && !isCaughtStealing && stealingXp > 0 && !objectIsPartyMember(target)) {
+    if (_gIsSteal && !isCaughtStealing && stealingXp > 0 && !objectIsPartyMember(targetObject)) {
         stealingXp = std::min(300 - skillGetValue(looter, SKILL_STEAL), stealingXp);
         debugPrint("\n[[[%d]]]", 300 - skillGetValue(looter, SKILL_STEAL));
 
@@ -5279,18 +6023,17 @@ int inventoryOpenLooting(Object* looter, Object* target)
         }
     }
 
-    partyRightEquippedWeight = 0;
-    partyTargetEquipped = nullptr;
-    partyBaseTarget = nullptr;
+    targetEquippedWeight = 0;
+    resetTargetState();
     gInventoryWindowDudeFrmId = savedDudeFrmId;
 
-    _exit_inventory(isoWasEnabled);
+    exitInventory();
     _inven_dude = playerObj;
 
     // NOTE: Uninline.
-    inventoryCommonFree();
+    inventoryCommonFree(uiWasDisabled);
 
-    if (_gIsSteal && isCaughtStealing && _gStealCount > 0 && objectGetSid(target, &sid) != -1) {
+    if (_gIsSteal && isCaughtStealing && _gStealCount > 0 && objectGetSid(targetObject, &sid) != -1) {
         scriptSetObjects(sid, looter, nullptr);
         scriptExecProc(sid, SCRIPT_PROC_PICKUP);
 
@@ -5298,8 +6041,6 @@ int inventoryOpenLooting(Object* looter, Object* target)
         Script* script;
         scriptGetScript(sid, &script);
     }
-
-    return 0;
 }
 
 // 0x4746A0
@@ -5324,7 +6065,7 @@ int inventoryOpenStealing(Object* thief, Object* target)
 
 // 0x474708
 // note: this is looting and stealing, not the inventory screen
-static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* targetObj, bool isPlanting, int* stealXpOverridePtr)
+InventoryMoveResult NPCLootDialog::moveItem(Object* item, int slotIndex, Object* targetObj, bool isPlanting, int* stealXpOverridePtr)
 {
     assert(stealXpOverridePtr != nullptr);
     *stealXpOverridePtr = -1;
@@ -5335,23 +6076,23 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* 
 
     int quantity;
     if (isPlanting) {
-        rect.left = inventoryLootGetSlotX(false, slotIndex);
-        rect.top = inventoryLootGetSlotY(slotIndex);
+        rect.left = getSlotX(false, slotIndex);
+        rect.top = getSlotY(slotIndex);
 
-        InventoryItem* inventoryItem = &(_pud->items[_pud->length - (slotIndex + _stack_offset[_curr_stack] + 1)]);
+        InventoryItem* inventoryItem = &(gLeftInventoryPath.inventory()->items[gLeftInventoryPath.inventory()->length - (slotIndex + gLeftInventoryPath.offset() + 1)]);
         quantity = inventoryItem->quantity;
         if (quantity > 1) {
-            _display_inventory(_stack_offset[_curr_stack], slotIndex, INVENTORY_WINDOW_TYPE_LOOT);
+            renderInventory(gLeftInventoryPath.offset(), slotIndex);
             needRefresh = false;
         }
     } else {
-        rect.left = inventoryLootGetSlotX(true, slotIndex);
-        rect.top = inventoryLootGetSlotY(slotIndex);
+        rect.left = getSlotX(true, slotIndex);
+        rect.top = getSlotY(slotIndex);
 
-        InventoryItem* inventoryItem = &(_target_pud->items[_target_pud->length - (slotIndex + _target_stack_offset[_target_curr_stack] + 1)]);
+        InventoryItem* inventoryItem = &(gTargetInventoryPath.inventory()->items[gTargetInventoryPath.inventory()->length - (slotIndex + gTargetInventoryPath.offset() + 1)]);
         quantity = inventoryItem->quantity;
         if (quantity > 1) {
-            _display_target_inventory(_target_stack_offset[_target_curr_stack], slotIndex, _target_pud, INVENTORY_WINDOW_TYPE_LOOT);
+            renderTargetInventory(gTargetInventoryPath.offset(), slotIndex, gTargetInventoryPath.inventory());
             windowRefresh(gInventoryWindow);
             needRefresh = false;
         }
@@ -5360,15 +6101,15 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* 
     if (needRefresh) {
         unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
 
-        unsigned char* backgroundData = inventoryLootFrmImage.getData();
-        int backgroundWidth = inventoryLootFrmImage.getWidth();
+        unsigned char* backgroundData = background.getData();
+        int backgroundWidth = background.getWidth();
         if (backgroundData != nullptr) {
             blitBufferToBuffer(backgroundData + backgroundWidth * rect.top + rect.left,
                 INVENTORY_SLOT_WIDTH,
                 INVENTORY_SLOT_HEIGHT,
                 backgroundWidth,
-                windowBuffer + inventoryLootLayout.windowWidth * rect.top + rect.left,
-                inventoryLootLayout.windowWidth);
+                windowBuffer + dialogLayout.windowWidth * rect.top + rect.left,
+                dialogLayout.windowWidth);
         }
 
         rect.right = rect.left + INVENTORY_SLOT_WIDTH - 1;
@@ -5376,15 +6117,14 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* 
         windowRefreshRect(gInventoryWindow, &rect);
     }
 
-    bool immediate = _ctrl_pressed();
-    _drag_item_loop(item, immediate);
+    bool immediate = dragItem(item);
 
     InventoryMoveResult result = INVENTORY_MOVE_RESULT_FAILED;
 
     if (isPlanting) {
         if (!immediate && tryEquipPartyItem(item, true)) {
             result = INVENTORY_MOVE_RESULT_SUCCESS;
-        } else if (immediate || inventoryLootMouseHitTestScroller(true)) {
+        } else if (immediate || mouseHitTestScroller(true)) {
             int quantityToMove = quantity;
             if (quantity > 1 && !immediate) {
                 quantityToMove = inventoryQuantitySelect(INVENTORY_WINDOW_TYPE_MOVE_ITEMS, item, quantity);
@@ -5415,7 +6155,7 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* 
             result = INVENTORY_MOVE_RESULT_SUCCESS;
         } else if (!immediate && tryEquipPartyItem(item, false)) {
             result = INVENTORY_MOVE_RESULT_SUCCESS;
-        } else if (immediate || inventoryLootMouseHitTestScroller(false)) {
+        } else if (immediate || mouseHitTestScroller(false)) {
             int quantityToMove = quantity;
             if (quantity > 1 && !immediate) {
                 quantityToMove = inventoryQuantitySelect(INVENTORY_WINDOW_TYPE_MOVE_ITEMS, item, quantity);
@@ -5459,15 +6199,15 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* 
 // Calculates value of NPC/barterer (request) and player (offer) tables.
 //
 // 0x474B2C barter_compute_value
-static std::pair<int, int> barterComputeTablesValue(Object* dude, Object* npc, bool offerButton)
+std::pair<int, int> BarterDialog::computeTablesValue(Object* dude, Object* npc, bool offerButton)
 {
     assert(!gGameDialogSpeakerIsPartyMember);
 
-    const int rawValue = objectGetCost(gBartererTableObj);
-    const int caps = itemGetTotalCaps(gBartererTableObj);
-    const int offerValue = objectGetCost(gPlayerTableObj);
+    const int rawValue = objectGetCost(bartererTable);
+    const int caps = itemGetTotalCaps(bartererTable);
+    const int offerValue = objectGetCost(playerTable);
 
-    BarterPriceContext ctx { dude, npc, gBartererTableObj, gPlayerTableObj, 0, offerValue, rawValue, caps, offerButton, false };
+    BarterPriceContext ctx { dude, npc, bartererTable, playerTable, 0, offerValue, rawValue, caps, offerButton, false };
 
     const int valueMinusCaps = rawValue - caps;
     double perkBonus = 0.0;
@@ -5481,7 +6221,7 @@ static std::pair<int, int> barterComputeTablesValue(Object* dude, Object* npc, b
     const int npcBarter = skillGetValue(npc, SKILL_BARTER);
 
     // TODO: Check in debugger, complex math, probably uses floats, not doubles.
-    double barterModMult = (gBarterFinalModifier + 100.0 - perkBonus) * 0.01;
+    double barterModMult = (finalModifier + 100.0 - perkBonus) * 0.01;
     const double balancedCost = (160.0 + npcBarter) / (160.0 + partyBarter) * (valueMinusCaps * 2.0);
     if (barterModMult < 0) {
         // TODO: Probably 0.01 as float.
@@ -5495,23 +6235,23 @@ static std::pair<int, int> barterComputeTablesValue(Object* dude, Object* npc, b
 }
 
 // Calculates weight of NPC (request) and player (offer) tables. Used when bartering with party members.
-static std::pair<int, int> barterComputeTablesWeight(Object* dude, Object* npc)
+std::pair<int, int> BarterDialog::computeTablesWeight(Object* dude, Object* npc)
 {
     assert(gGameDialogSpeakerIsPartyMember);
-    const int rawValue = objectGetCost(gBartererTableObj);
-    const int caps = itemGetTotalCaps(gBartererTableObj);
-    const int offerValue = objectGetCost(gPlayerTableObj);
+    const int rawValue = objectGetCost(bartererTable);
+    const int caps = itemGetTotalCaps(bartererTable);
+    const int offerValue = objectGetCost(playerTable);
 
-    BarterPriceContext ctx { dude, npc, gBartererTableObj, gPlayerTableObj, 0, offerValue, rawValue, caps, false, true };
+    BarterPriceContext ctx { dude, npc, bartererTable, playerTable, 0, offerValue, rawValue, caps, false, true };
 
     // Hook is invoked but return values are not used. This matches sfall behavior.
     scriptHooks_BarterPrice(&ctx);
 
-    return { objectGetInventoryWeight(gBartererTableObj), objectGetInventoryWeight(gPlayerTableObj) };
+    return { objectGetInventoryWeight(bartererTable), objectGetInventoryWeight(playerTable) };
 }
 
 // 0x474C50 barter_attempt_transaction
-static int barterAttemptTransaction(Object* dude, Object* offerTable, Object* npc, Object* barterTable)
+int BarterDialog::attemptTransaction(Object* dude, Object* offerTable, Object* npc, Object* barterTable)
 {
     MessageListItem messageListItem;
 
@@ -5568,7 +6308,7 @@ static int barterAttemptTransaction(Object* dude, Object* offerTable, Object* np
         }
 
         if (!badOffer) {
-            auto [requestValue, offerValue] = barterComputeTablesValue(dude, npc, true);
+            auto [requestValue, offerValue] = computeTablesValue(dude, npc, true);
             if (requestValue > offerValue) {
                 badOffer = true;
             }
@@ -5589,7 +6329,7 @@ static int barterAttemptTransaction(Object* dude, Object* offerTable, Object* np
     return 0;
 }
 
-static int barterGetMovedQuantity(Object* item, int maxQuantity, bool fromPlayer, bool fromInventory, bool immediate)
+int BarterDialog::getMovedQuantity(Object* item, int maxQuantity, bool fromPlayer, bool fromInventory, bool immediate)
 {
     if (maxQuantity <= 1) {
         return maxQuantity;
@@ -5598,7 +6338,7 @@ static int barterGetMovedQuantity(Object* item, int maxQuantity, bool fromPlayer
     int suggestedValue = 1;
     if (ProtoId(item) == ItemProtoTypeId::Money && !gGameDialogSpeakerIsPartyMember) {
         // Calculate change money automatically
-        auto [totalCostNpc, totalCostPlayer] = barterComputeTablesValue(gDude, _target_stack[0]);
+        auto [totalCostNpc, totalCostPlayer] = computeTablesValue(gDude, gTargetInventoryPath.root());
         // Actor's balance: negative - the actor must add money to balance the tables and vice versa
         int balance = fromPlayer ? totalCostPlayer - totalCostNpc : totalCostNpc - totalCostPlayer;
 
@@ -5617,14 +6357,15 @@ static int barterGetMovedQuantity(Object* item, int maxQuantity, bool fromPlayer
     return inventoryQuantitySelect(INVENTORY_WINDOW_TYPE_MOVE_ITEMS, item, maxQuantity, suggestedValue);
 }
 
-// clicked on an inventory in preparation of dragging or immediate transfer
-static void _drag_item_loop(Object* item, bool immediate)
+bool InventoryDialogBase::dragItem(Object* item)
 {
+    const Uint8* keyboardState = SDL_GetKeyboardState(nullptr);
+    bool immediate = keyboardState[SDL_SCANCODE_LCTRL] || keyboardState[SDL_SCANCODE_RCTRL];
     if (immediate) {
         soundPlayFile("iputdown");
         // prevent item look from occuring after immediate move
-        _im_value = -1;
-        return;
+        currentHoveredSlotKey = -1;
+        return true;
     }
 
     FrmImage itemInventoryFrmImage;
@@ -5647,10 +6388,12 @@ static void _drag_item_loop(Object* item, bool immediate)
         itemInventoryFrmImage.unlock();
         soundPlayFile("iputdown");
     }
+
+    return false;
 }
 
 // 0x474DAC barter_move_inventory
-static void barterMoveToTable(Object* item, int quantity, int slotIndex, int indexOffset, Object* npc, Object* sourceTable, bool fromDude)
+void BarterDialog::moveToTable(Object* item, int quantity, int slotIndex, int indexOffset, Object* npc, Object* sourceTable, bool fromDude)
 {
     Rect rect;
     if (fromDude) {
@@ -5663,13 +6406,13 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
 
     if (quantity > 1) {
         if (fromDude) {
-            _display_inventory(indexOffset, slotIndex, INVENTORY_WINDOW_TYPE_TRADE);
+            renderInventory(indexOffset, slotIndex);
         } else {
-            _display_target_inventory(indexOffset, slotIndex, _target_pud, INVENTORY_WINDOW_TYPE_TRADE);
+            renderTargetInventory(indexOffset, slotIndex, gTargetInventoryPath.inventory());
         }
     } else {
         unsigned char* dest = windowGetBuffer(gInventoryWindow);
-        unsigned char* src = windowGetBuffer(gInventoryBarterBackgroundWindow);
+        unsigned char* src = windowGetBuffer(win);
 
         int pitch = INVENTORY_TRADE_BACKGROUND_WINDOW_WIDTH;
         blitBufferToBuffer(src + pitch * rect.top + rect.left + INVENTORY_TRADE_WINDOW_OFFSET, INVENTORY_SLOT_WIDTH, INVENTORY_SLOT_HEIGHT, pitch, dest + INVENTORY_TRADE_WINDOW_WIDTH * rect.top + rect.left, INVENTORY_TRADE_WINDOW_WIDTH);
@@ -5679,12 +6422,11 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
         windowRefreshRect(gInventoryWindow, &rect);
     }
 
-    bool immediate = _ctrl_pressed();
-    _drag_item_loop(item, immediate);
+    bool immediate = dragItem(item);
 
     if (fromDude) {
-        if (immediate || mouseHitTestInWindow(gInventoryWindow, INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_X, INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_Y)) {
-            int quantityToMove = barterGetMovedQuantity(item, quantity, true, true, immediate);
+        if (immediate || mouseHitTestInWindow(gInventoryWindow, INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_X, INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * visibleSlots + INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_Y)) {
+            int quantityToMove = getMovedQuantity(item, quantity, true, true, immediate);
             if (quantityToMove != -1) {
                 if (itemMoveForce(_inven_dude, sourceTable, item, quantityToMove) == -1) {
                     inventoryDisplayMessage(26); // There is no space left for that item.
@@ -5692,8 +6434,8 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
             }
         }
     } else {
-        if (immediate || mouseHitTestInWindow(gInventoryWindow, INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_X, INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_Y)) {
-            int quantityToMove = barterGetMovedQuantity(item, quantity, false, true, immediate);
+        if (immediate || mouseHitTestInWindow(gInventoryWindow, INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_X, INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * visibleSlots + INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_Y)) {
+            int quantityToMove = getMovedQuantity(item, quantity, false, true, immediate);
             if (quantityToMove != -1) {
                 if (itemMoveForce(npc, sourceTable, item, quantityToMove) == -1) {
                     inventoryDisplayMessage(25); // You cannot pick that up. You are at your maximum weight capacity.
@@ -5706,7 +6448,7 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
 }
 
 // 0x475070 barter_move_from_table_inventory
-static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Object* npc, Object* sourceTable, bool fromDude)
+void BarterDialog::moveFromTable(Object* item, int quantity, int slotIndex, Object* npc, Object* sourceTable, bool fromDude)
 {
     Rect rect;
     if (fromDude) {
@@ -5719,13 +6461,13 @@ static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Objec
 
     if (quantity > 1) {
         if (fromDude) {
-            barterDisplayTables(gInventoryBarterBackgroundWindow, sourceTable, nullptr, slotIndex);
+            displayTables(sourceTable, nullptr, slotIndex);
         } else {
-            barterDisplayTables(gInventoryBarterBackgroundWindow, nullptr, sourceTable, slotIndex);
+            displayTables(nullptr, sourceTable, slotIndex);
         }
     } else {
         unsigned char* dest = windowGetBuffer(gInventoryWindow);
-        unsigned char* src = windowGetBuffer(gInventoryBarterBackgroundWindow);
+        unsigned char* src = windowGetBuffer(win);
 
         int pitch = INVENTORY_TRADE_BACKGROUND_WINDOW_WIDTH;
         blitBufferToBuffer(src + pitch * rect.top + rect.left + INVENTORY_TRADE_WINDOW_OFFSET, INVENTORY_SLOT_WIDTH, INVENTORY_SLOT_HEIGHT, pitch, dest + INVENTORY_TRADE_WINDOW_WIDTH * rect.top + rect.left, INVENTORY_TRADE_WINDOW_WIDTH);
@@ -5735,12 +6477,11 @@ static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Objec
         windowRefreshRect(gInventoryWindow, &rect);
     }
 
-    bool immediate = _ctrl_pressed();
-    _drag_item_loop(item, immediate);
+    bool immediate = dragItem(item);
 
     if (fromDude) {
-        if (immediate || mouseHitTestInWindow(gInventoryWindow, INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_X, INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_Y)) {
-            int quantityToMove = barterGetMovedQuantity(item, quantity, true, false, immediate);
+        if (immediate || mouseHitTestInWindow(gInventoryWindow, INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_X, INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * visibleSlots + INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_Y)) {
+            int quantityToMove = getMovedQuantity(item, quantity, true, false, immediate);
             if (quantityToMove != -1) {
                 if (itemMoveForce(sourceTable, _inven_dude, item, quantityToMove) == -1) {
                     inventoryDisplayMessage(26); // There is no space left for that item.
@@ -5748,8 +6489,8 @@ static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Objec
             }
         }
     } else {
-        if (immediate || mouseHitTestInWindow(gInventoryWindow, INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_X, INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_Y)) {
-            int quantityToMove = barterGetMovedQuantity(item, quantity, false, false, immediate);
+        if (immediate || mouseHitTestInWindow(gInventoryWindow, INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_X, INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * visibleSlots + INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_Y)) {
+            int quantityToMove = getMovedQuantity(item, quantity, false, false, immediate);
             if (quantityToMove != -1) {
                 if (itemMoveForce(sourceTable, npc, item, quantityToMove) == -1) {
                     inventoryDisplayMessage(25); // You cannot pick that up. You are at your maximum weight capacity.
@@ -5762,9 +6503,9 @@ static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Objec
 }
 
 // 0x475334 display_table_inventories
-static void barterDisplayTables(int win, Object* leftTable, Object* rightTable, int draggedSlotIndex)
+void BarterDialog::displayTables(Object* leftTable, Object* rightTable, int draggedSlotIndex)
 {
-    barterClampTableOffsets();
+    clampTableOffsets();
 
     unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
 
@@ -5772,29 +6513,22 @@ static void barterDisplayTables(int win, Object* leftTable, Object* rightTable, 
     fontSetCurrent(101);
 
     char formattedText[80];
-    int rectHeight = fontGetLineHeight() + INVENTORY_SLOT_HEIGHT * gInventorySlotsCount;
+    int rectHeight = fontGetLineHeight() + INVENTORY_SLOT_HEIGHT * visibleSlots;
 
     auto [requestValue, offerValue] = gGameDialogSpeakerIsPartyMember
-        ? barterComputeTablesWeight(gDude, _target_stack[0])
-        : barterComputeTablesValue(gDude, _target_stack[0]);
+        ? computeTablesWeight(gDude, gTargetInventoryPath.root())
+        : computeTablesValue(gDude, gTargetInventoryPath.root());
 
     if (leftTable != nullptr) {
         inventoryUpdateScrollButtons(playerTableScrollUpButton, playerTableScrollDownButton,
-            gPlayerTableOffset, leftTable->data.inventory.length, gInventorySlotsCount);
+            playerTableOffset, leftTable->data.inventory.length, visibleSlots);
 
         unsigned char* src = windowGetBuffer(win);
         blitBufferToBuffer(src + INVENTORY_TRADE_BACKGROUND_WINDOW_WIDTH * INVENTORY_TRADE_INNER_LEFT_SCROLLER_Y + INVENTORY_TRADE_INNER_LEFT_SCROLLER_X_PAD + INVENTORY_TRADE_WINDOW_OFFSET, INVENTORY_SLOT_WIDTH, rectHeight + 1, INVENTORY_TRADE_BACKGROUND_WINDOW_WIDTH, windowBuffer + INVENTORY_TRADE_WINDOW_WIDTH * INVENTORY_TRADE_INNER_LEFT_SCROLLER_Y + INVENTORY_TRADE_INNER_LEFT_SCROLLER_X_PAD, INVENTORY_TRADE_WINDOW_WIDTH);
 
         unsigned char* dest = windowBuffer + INVENTORY_TRADE_WINDOW_WIDTH * INVENTORY_TRADE_INNER_LEFT_SCROLLER_Y_PAD + INVENTORY_TRADE_INNER_LEFT_SCROLLER_X_PAD;
         Inventory* inventory = &(leftTable->data.inventory);
-        for (int index = 0; index < gInventorySlotsCount && index + gPlayerTableOffset < inventory->length; index++) {
-            InventoryItem* inventoryItem = &(inventory->items[inventory->length - (index + gPlayerTableOffset + 1)]);
-            const FrmId inventoryFrmId = itemGetInventoryFrmId(inventoryItem->item);
-            artRender(inventoryFrmId, dest, INVENTORY_SLOT_WIDTH_PAD, INVENTORY_SLOT_HEIGHT_PAD, INVENTORY_TRADE_WINDOW_WIDTH);
-            _display_inventory_info(inventoryItem->item, inventoryItem->quantity, dest, INVENTORY_TRADE_WINDOW_WIDTH, index == draggedSlotIndex);
-
-            dest += INVENTORY_TRADE_WINDOW_WIDTH * INVENTORY_SLOT_HEIGHT;
-        }
+        renderSlotGrid(*inventory, playerTableOffset, draggedSlotIndex, visibleSlots, 1, dest, INVENTORY_TRADE_WINDOW_WIDTH);
 
         if (gGameDialogSpeakerIsPartyMember) {
             MessageListItem messageListItem;
@@ -5807,7 +6541,7 @@ static void barterDisplayTables(int win, Object* leftTable, Object* rightTable, 
             snprintf(formattedText, sizeof(formattedText), "$%d", offerValue);
         }
 
-        fontDrawText(windowBuffer + INVENTORY_TRADE_WINDOW_WIDTH * (INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_TRADE_INNER_LEFT_SCROLLER_Y_PAD) + INVENTORY_TRADE_INNER_LEFT_SCROLLER_X_PAD, formattedText, 80, INVENTORY_TRADE_WINDOW_WIDTH, COLOR_WHITE);
+        fontDrawText(windowBuffer + INVENTORY_TRADE_WINDOW_WIDTH * (INVENTORY_SLOT_HEIGHT * visibleSlots + INVENTORY_TRADE_INNER_LEFT_SCROLLER_Y_PAD) + INVENTORY_TRADE_INNER_LEFT_SCROLLER_X_PAD, formattedText, 80, INVENTORY_TRADE_WINDOW_WIDTH, COLOR_WHITE);
 
         Rect rect;
         rect.left = INVENTORY_TRADE_INNER_LEFT_SCROLLER_X_PAD;
@@ -5820,21 +6554,14 @@ static void barterDisplayTables(int win, Object* leftTable, Object* rightTable, 
 
     if (rightTable != nullptr) {
         inventoryUpdateScrollButtons(bartererTableScrollUpButton, bartererTableScrollDownButton,
-            gBartererTableOffset, rightTable->data.inventory.length, gInventorySlotsCount);
+            bartererTableOffset, rightTable->data.inventory.length, visibleSlots);
 
         unsigned char* src = windowGetBuffer(win);
         blitBufferToBuffer(src + INVENTORY_TRADE_BACKGROUND_WINDOW_WIDTH * INVENTORY_TRADE_INNER_RIGHT_SCROLLER_Y + INVENTORY_TRADE_INNER_RIGHT_SCROLLER_X_PAD + INVENTORY_TRADE_WINDOW_OFFSET, INVENTORY_SLOT_WIDTH, rectHeight + 1, INVENTORY_TRADE_BACKGROUND_WINDOW_WIDTH, windowBuffer + INVENTORY_TRADE_WINDOW_WIDTH * INVENTORY_TRADE_INNER_RIGHT_SCROLLER_Y + INVENTORY_TRADE_INNER_RIGHT_SCROLLER_X_PAD, INVENTORY_TRADE_WINDOW_WIDTH);
 
         unsigned char* dest = windowBuffer + INVENTORY_TRADE_WINDOW_WIDTH * INVENTORY_TRADE_INNER_RIGHT_SCROLLER_Y_PAD + INVENTORY_TRADE_INNER_RIGHT_SCROLLER_X_PAD;
         Inventory* inventory = &(rightTable->data.inventory);
-        for (int index = 0; index < gInventorySlotsCount && index + gBartererTableOffset < inventory->length; index++) {
-            InventoryItem* inventoryItem = &(inventory->items[inventory->length - (index + gBartererTableOffset + 1)]);
-            const FrmId inventoryFrmId = itemGetInventoryFrmId(inventoryItem->item);
-            artRender(inventoryFrmId, dest, INVENTORY_SLOT_WIDTH_PAD, INVENTORY_SLOT_HEIGHT_PAD, INVENTORY_TRADE_WINDOW_WIDTH);
-            _display_inventory_info(inventoryItem->item, inventoryItem->quantity, dest, INVENTORY_TRADE_WINDOW_WIDTH, index == draggedSlotIndex);
-
-            dest += INVENTORY_TRADE_WINDOW_WIDTH * INVENTORY_SLOT_HEIGHT;
-        }
+        renderSlotGrid(*inventory, bartererTableOffset, draggedSlotIndex, visibleSlots, 1, dest, INVENTORY_TRADE_WINDOW_WIDTH);
 
         if (gGameDialogSpeakerIsPartyMember) {
             MessageListItem messageListItem;
@@ -5847,7 +6574,7 @@ static void barterDisplayTables(int win, Object* leftTable, Object* rightTable, 
             snprintf(formattedText, sizeof(formattedText), "$%d", requestValue);
         }
 
-        fontDrawText(windowBuffer + INVENTORY_TRADE_WINDOW_WIDTH * (INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_TRADE_INNER_RIGHT_SCROLLER_Y_PAD) + INVENTORY_TRADE_INNER_RIGHT_SCROLLER_X_PAD, formattedText, 80, INVENTORY_TRADE_WINDOW_WIDTH, COLOR_WHITE);
+        fontDrawText(windowBuffer + INVENTORY_TRADE_WINDOW_WIDTH * (INVENTORY_SLOT_HEIGHT * visibleSlots + INVENTORY_TRADE_INNER_RIGHT_SCROLLER_Y_PAD) + INVENTORY_TRADE_INNER_RIGHT_SCROLLER_X_PAD, formattedText, 80, INVENTORY_TRADE_WINDOW_WIDTH, COLOR_WHITE);
 
         Rect rect;
         rect.left = INVENTORY_TRADE_INNER_RIGHT_SCROLLER_X_PAD;
@@ -5861,30 +6588,40 @@ static void barterDisplayTables(int win, Object* leftTable, Object* rightTable, 
     fontSetCurrent(oldFont);
 }
 
-static bool _ctrl_pressed()
-{
-    const Uint8* keyboardState = SDL_GetKeyboardState(nullptr);
-    return keyboardState[SDL_SCANCODE_LCTRL] || keyboardState[SDL_SCANCODE_RCTRL];
-}
-
 // 0x4757F0 barter_inventory
 void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bartererTable, int barterMod)
 {
+    BarterDialog dialog(win, barterer, playerTable, bartererTable, barterMod);
+    dialog.run();
+}
+
+void BarterDialog::run()
+{
+    ScopedActiveDialog<BarterDialog> activeDialog(gActiveBarterDialog, *this);
+    ScopedActiveDialog<InventoryDialogBase> activeInventory(gActiveInventoryDialog, *this);
     ScopedGameMode gm(GameMode::kBarter);
-
-    gBarterFinalModifier = barterMod;
-
-    if (inventoryCommonInit() == -1) {
+    if (!open()) {
         return;
     }
 
-    Object* armor = critterGetArmor(barterer);
+    runFrames();
+    close();
+}
+
+bool BarterDialog::open()
+{
+    finalModifier = barterMod;
+
+    if (inventoryCommonInit(uiWasDisabled) == -1) {
+        return false;
+    }
+
+    armor = critterGetArmor(barterer);
     if (armor != nullptr) {
         itemRemoveWithReason(barterer, armor, 1, RemoveInventoryObjectHookReason::BarterArmor);
     }
 
-    Object* item1 = nullptr;
-    Object* item2 = critterGetItem2(barterer);
+    item2 = critterGetItem2(barterer);
     if (item2 != nullptr) {
         itemRemoveWithReason(barterer, item2, 1, RemoveInventoryObjectHookReason::BarterWeapon);
     } else {
@@ -5896,55 +6633,43 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
         }
     }
 
-    Object* hiddenBox = nullptr;
     if (objectCreateWithFrmIdProtoId(&hiddenBox, FrmId::Empty(), ItemProtoTypeId::JesseContainer) == -1) {
-        return;
+        debugPrint("\nUnable to create the barter hidden-item container.");
+        restoreBartererItems();
+        inventoryCommonFree(uiWasDisabled);
+        return false;
     }
 
     // Sfall: remove hidden items of barterer (relevant to Goris)
     itemMoveAllHidden(barterer, hiddenBox);
 
-    _pud = &(_inven_dude->data.inventory);
-    gBartererTableObj = bartererTable;
-    gPlayerTableObj = playerTable;
+    gLeftInventoryPath.setInventory(&(_inven_dude->data.inventory));
+    playerTableOffset = 0;
+    bartererTableOffset = 0;
 
-    gPlayerTableOffset = 0;
-    gBartererTableOffset = 0;
+    gTargetInventoryPath.reset(barterer);
 
-    gPlayerTableInventory = &(playerTable->data.inventory);
-    gBartererTableInventory = &(bartererTable->data.inventory);
+    playerObj = _inven_dude;
+    savedDudeFrmId = gInventoryWindowDudeFrmId;
 
-    gInventoryBarterBackgroundWindow = win;
-    _target_curr_stack = 0;
-    _target_pud = &(barterer->data.inventory);
-
-    _target_stack[0] = barterer;
-    _target_stack_offset[0] = 0;
-
-    Object* const playerObj = _inven_dude;
-    const FrmId savedDudeFrmId = gInventoryWindowDudeFrmId;
-
-    std::vector<Object*> partyTargets = { _inven_dude };
+    partyNavigator.add(_inven_dude);
     if (settings.qol.party_loot_and_barter) {
         for (Object* pm : get_all_party_members_objects(false)) {
             if (pm != gDude && pm != barterer) {
-                partyTargets.push_back(pm);
+                partyNavigator.add(pm);
             }
         }
     }
-    int partyTargetIndex = 0;
+    setupInventory();
 
-    bool isoWasEnabled = _setup_inventory(INVENTORY_WINDOW_TYPE_TRADE);
-
-    _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, INVENTORY_WINDOW_TYPE_TRADE);
-    _display_inventory(_stack_offset[0], -1, INVENTORY_WINDOW_TYPE_TRADE);
-    _display_body(FrmId(barterer), INVENTORY_WINDOW_TYPE_TRADE);
-    windowRefresh(gInventoryBarterBackgroundWindow);
-    barterDisplayTables(win, playerTable, bartererTable, -1);
+    renderTargetInventory(gTargetInventoryPath.offset(), -1, gTargetInventoryPath.inventory());
+    renderInventory(gLeftInventoryPath.rootOffset(), -1);
+    renderPortraits(FrmId(barterer));
+    windowRefresh(win);
+    displayTables(playerTable, bartererTable, -1);
 
     inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
 
-    int barterReactionModifier = 0;
     switch (reactionTranslateValue(reactionGetValue(barterer))) {
     case NPC_REACTION_BAD:
         barterReactionModifier = 25;
@@ -5958,224 +6683,231 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
         assert(false && "Should be unreachable");
     }
 
-    int keyCode = -1;
-    for (;;) {
-        if (keyCode == KEY_ESCAPE || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
-            break;
-        }
+    return true;
+}
 
-        keyCode = inputGetInput();
-        MouseButtonEvent mouseEvent = mouseGetEvent();
-        barterClampTableOffsets();
-        InventoryScrollerDisplayContext inventoryScrollerContext { INVENTORY_WINDOW_TYPE_TRADE, nullptr };
-        InventoryScrollerDisplayContext targetScrollerContext { INVENTORY_WINDOW_TYPE_TRADE, _target_pud };
-        InventoryScrollerBarterContext barterScrollerContext { win, playerTable, bartererTable };
-        InventoryScroller tradeInventoryScroller {
-            { INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_X, INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_Y },
-            &(_stack_offset[_curr_stack]),
-            1,
-            gInventorySlotsCount,
-            _pud->length,
-            KEY_ARROW_UP,
-            KEY_ARROW_DOWN,
-            -1,
-            -1,
-            -1,
-            -1,
-            inventoryScrollerRedrawInventory,
-            &inventoryScrollerContext,
-            false,
-        };
-        InventoryScroller tradePlayerTableScroller {
-            { INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_X, INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_Y },
-            &gPlayerTableOffset,
-            1,
-            gInventorySlotsCount,
-            gPlayerTableInventory->length,
-            KEY_PAGE_UP,
-            KEY_PAGE_DOWN,
-            -1,
-            -1,
-            -1,
-            -1,
-            inventoryScrollerRedrawBarterTables,
-            &barterScrollerContext,
-            false,
-        };
-        InventoryScroller tradeTargetScroller {
-            { INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_X, INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_Y },
-            &(_target_stack_offset[_target_curr_stack]),
-            1,
-            gInventorySlotsCount,
-            _target_pud->length,
-            KEY_CTRL_ARROW_UP,
-            KEY_CTRL_ARROW_DOWN,
-            -1,
-            -1,
-            -1,
-            -1,
-            inventoryScrollerRedrawTargetInventory,
-            &targetScrollerContext,
-            true,
-        };
-        InventoryScroller tradeBartererTableScroller {
-            { INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_X, INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_Y },
-            &gBartererTableOffset,
-            1,
-            gInventorySlotsCount,
-            gBartererTableInventory->length,
-            KEY_CTRL_PAGE_UP,
-            KEY_CTRL_PAGE_DOWN,
-            -1,
-            -1,
-            -1,
-            -1,
-            inventoryScrollerRedrawBarterTables,
-            &barterScrollerContext,
-            false,
-        };
-        if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X || keyCode == KEY_F10) {
-            showQuitConfirmationDialog();
-        }
-
-        if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
-            break;
-        }
-
-        gBarterFinalModifier = barterMod + barterReactionModifier;
-
-        if (keyCode == KEY_LOWERCASE_T || barterReactionModifier <= -30) {
-            // T == return to talk
-            itemMoveAll(bartererTable, barterer);
-            itemMoveAll(playerTable, gDude);
-            gameDialogEndBarter();
-            break;
-        } else if (keyCode == KEY_LOWERCASE_M) {
-            // M == attempt offer
-            if (playerTable->data.inventory.length != 0 || gBartererTableObj->data.inventory.length != 0) {
-                // TODO: inven_dude can potentially be a container (bag) which was opened during trade, but code inside barterAttemptTransaction assumes it's a critter; maybe remove this arg and access gDude always?
-                if (barterAttemptTransaction(_inven_dude, playerTable, barterer, bartererTable) == 0) {
-                    _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, INVENTORY_WINDOW_TYPE_TRADE);
-                    _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_TRADE);
-                    barterDisplayTables(win, playerTable, bartererTable, -1);
-
-                    // Ok, that's a good trade.
-                    MessageListItem messageListItem;
-                    messageListItem.num = 27;
-                    if (!gGameDialogSpeakerIsPartyMember) {
-                        if (messageListGetItem(&gInventoryMessageList, &messageListItem)) {
-                            gameDialogRenderSupplementaryMessage(messageListItem.text);
-                        }
-                    }
-                }
-            }
-        } else if (keyCode == KEY_ARROW_LEFT) {
-            if (partyTargets.size() > 1) {
-                partyTargetIndex = (partyTargetIndex > 0) ? partyTargetIndex - 1 : (int)partyTargets.size() - 1;
-                inventorySetLeftPaneCritter(partyTargets[partyTargetIndex], barterer, INVENTORY_WINDOW_TYPE_TRADE);
-            }
-        } else if (keyCode == KEY_ARROW_RIGHT) {
-            if (partyTargets.size() > 1) {
-                partyTargetIndex = (partyTargetIndex < (int)partyTargets.size() - 1) ? partyTargetIndex + 1 : 0;
-                inventorySetLeftPaneCritter(partyTargets[partyTargetIndex], barterer, INVENTORY_WINDOW_TYPE_TRADE);
-            }
-        } else if (keyCode >= 2500 && keyCode <= 2501) {
-            _container_exit(keyCode, INVENTORY_WINDOW_TYPE_TRADE);
-        } else {
-            inventoryScrollerHandleInput(tradeInventoryScroller, keyCode, mouseEvent);
-            inventoryScrollerHandleInput(tradePlayerTableScroller, keyCode, mouseEvent);
-            inventoryScrollerHandleInput(tradeTargetScroller, keyCode, mouseEvent);
-            inventoryScrollerHandleInput(tradeBartererTableScroller, keyCode, mouseEvent);
-
-            if ((mouseEvent & MouseButtonEvent::RightButtonDown) != MouseButtonEvent::None) {
-                if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_HAND) {
-                    inventorySetCursor(INVENTORY_WINDOW_CURSOR_ARROW);
-                } else {
-                    inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
-                }
-            } else if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
-                if (keyCode >= 1000 && keyCode <= 1000 + gInventorySlotsCount) {
-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
-                        inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_TRADE);
-                        barterDisplayTables(win, playerTable, nullptr, -1);
-                    } else {
-                        // player inventory
-                        int slotIndex = keyCode - 1000;
-                        if (slotIndex + _stack_offset[_curr_stack] < _pud->length) {
-                            int offset = _stack_offset[_curr_stack];
-                            InventoryItem* inventoryItem = &(_pud->items[_pud->length - (slotIndex + offset + 1)]);
-                            barterMoveToTable(inventoryItem->item, inventoryItem->quantity, slotIndex, offset, barterer, playerTable, true);
-                            _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, INVENTORY_WINDOW_TYPE_TRADE);
-                            _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_TRADE);
-                            barterDisplayTables(win, playerTable, nullptr, -1);
-                        }
-                    }
-
-                    keyCode = -1;
-                } else if (keyCode >= 2000 && keyCode <= 2000 + gInventorySlotsCount) {
-                    // merchant inventory
-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
-                        inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_TRADE);
-                        barterDisplayTables(win, nullptr, bartererTable, -1);
-                    } else {
-                        int slotIndex = keyCode - 2000;
-                        if (slotIndex + _target_stack_offset[_target_curr_stack] < _target_pud->length) {
-                            int stackOffset = _target_stack_offset[_target_curr_stack];
-                            InventoryItem* inventoryItem = &(_target_pud->items[_target_pud->length - (slotIndex + stackOffset + 1)]);
-                            barterMoveToTable(inventoryItem->item, inventoryItem->quantity, slotIndex, stackOffset, barterer, bartererTable, false);
-                            _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, INVENTORY_WINDOW_TYPE_TRADE);
-                            _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_TRADE);
-                            barterDisplayTables(win, nullptr, bartererTable, -1);
-                        }
-                    }
-
-                    keyCode = -1;
-                } else if (keyCode >= 2300 && keyCode <= 2300 + gInventorySlotsCount) {
-                    // player table (offer)
-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
-                        inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_TRADE);
-                        barterDisplayTables(win, playerTable, nullptr, -1);
-                    } else {
-                        int slotIndex = keyCode - 2300;
-                        int tableIndex = slotIndex + gPlayerTableOffset;
-                        InventoryItem* inventoryItem = inventoryGetReversedSlot(gPlayerTableInventory, tableIndex);
-                        if (inventoryItem != nullptr) {
-                            barterMoveFromTable(inventoryItem->item, inventoryItem->quantity, slotIndex, barterer, playerTable, true);
-                            _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, INVENTORY_WINDOW_TYPE_TRADE);
-                            _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_TRADE);
-                            barterDisplayTables(win, playerTable, nullptr, -1);
-                        }
-                    }
-
-                    keyCode = -1;
-                } else if (keyCode >= 2400 && keyCode <= 2400 + gInventorySlotsCount) {
-                    // merchant table (offer)
-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
-                        inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_TRADE);
-                        barterDisplayTables(win, nullptr, bartererTable, -1);
-                    } else {
-                        int slotIndex = keyCode - 2400;
-                        int tableIndex = slotIndex + gBartererTableOffset;
-                        InventoryItem* inventoryItem = inventoryGetReversedSlot(gBartererTableInventory, tableIndex);
-                        if (inventoryItem != nullptr) {
-                            barterMoveFromTable(inventoryItem->item, inventoryItem->quantity, slotIndex, barterer, bartererTable, false);
-                            _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, INVENTORY_WINDOW_TYPE_TRADE);
-                            _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_TRADE);
-                            barterDisplayTables(win, nullptr, bartererTable, -1);
-                        }
-                    }
-
-                    keyCode = -1;
-                }
-            }
-        }
-
-        scheduler.finishUpdate();
+bool BarterDialog::handleFrame()
+{
+    int& keyCode = previousKeyCode;
+    if (keyCode == KEY_ESCAPE || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+        return false;
     }
 
+    keyCode = inputGetInput();
+    MouseButtonEvent mouseEvent = mouseGetEvent();
+    clampTableOffsets();
+    InventoryTargetScrollerDisplayContext targetScrollerContext { this, gTargetInventoryPath.inventory() };
+    InventoryScroller<InventoryDialogBase> tradeInventoryScroller {
+        { INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_X, INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * visibleSlots + INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_Y },
+        &(gLeftInventoryPath.offset()),
+        1,
+        visibleSlots,
+        gLeftInventoryPath.inventory()->length,
+        KEY_ARROW_UP,
+        KEY_ARROW_DOWN,
+        -1,
+        -1,
+        -1,
+        -1,
+        inventoryScrollerRedrawInventory,
+        this,
+        false,
+    };
+    InventoryScroller<BarterDialog> tradePlayerTableScroller {
+        { INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_X, INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * visibleSlots + INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_Y },
+        &playerTableOffset,
+        1,
+        visibleSlots,
+        playerTable->data.inventory.length,
+        KEY_PAGE_UP,
+        KEY_PAGE_DOWN,
+        -1,
+        -1,
+        -1,
+        -1,
+        inventoryScrollerRedrawBarterTables,
+        this,
+        false,
+    };
+    InventoryScroller<InventoryTargetScrollerDisplayContext> tradeTargetScroller {
+        { INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_X, INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * visibleSlots + INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_Y },
+        &(gTargetInventoryPath.offset()),
+        1,
+        visibleSlots,
+        gTargetInventoryPath.inventory()->length,
+        KEY_CTRL_ARROW_UP,
+        KEY_CTRL_ARROW_DOWN,
+        -1,
+        -1,
+        -1,
+        -1,
+        inventoryScrollerRedrawTargetInventory,
+        &targetScrollerContext,
+        true,
+    };
+    InventoryScroller<BarterDialog> tradeBartererTableScroller {
+        { INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_X, INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * visibleSlots + INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_Y },
+        &bartererTableOffset,
+        1,
+        visibleSlots,
+        bartererTable->data.inventory.length,
+        KEY_CTRL_PAGE_UP,
+        KEY_CTRL_PAGE_DOWN,
+        -1,
+        -1,
+        -1,
+        -1,
+        inventoryScrollerRedrawBarterTables,
+        this,
+        false,
+    };
+    if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X || keyCode == KEY_F10) {
+        showQuitConfirmationDialog();
+    }
+
+    if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+        return false;
+    }
+
+    finalModifier = barterMod + barterReactionModifier;
+
+    if (keyCode == KEY_LOWERCASE_T || barterReactionModifier <= -30) {
+        // T == return to talk
+        itemMoveAll(bartererTable, barterer);
+        itemMoveAll(playerTable, gDude);
+        gameDialogEndBarter();
+        return false;
+    } else if (keyCode == KEY_LOWERCASE_M) {
+        // M == attempt offer
+        if (playerTable->data.inventory.length != 0 || bartererTable->data.inventory.length != 0) {
+            // TODO: inven_dude can potentially be a container (bag) which was opened during trade, but code inside attemptTransaction assumes it's a critter; maybe remove this arg and access gDude always?
+            if (attemptTransaction(_inven_dude, playerTable, barterer, bartererTable) == 0) {
+                renderPanes();
+                displayTables(playerTable, bartererTable, -1);
+
+                // Ok, that's a good trade.
+                MessageListItem messageListItem;
+                messageListItem.num = 27;
+                if (!gGameDialogSpeakerIsPartyMember) {
+                    if (messageListGetItem(&gInventoryMessageList, &messageListItem)) {
+                        gameDialogRenderSupplementaryMessage(messageListItem.text);
+                    }
+                }
+            }
+        }
+    } else if (keyCode == KEY_ARROW_LEFT) {
+        if (partyNavigator.canCycle()) {
+            setLeftPaneCritter(partyNavigator.cycle(-1), barterer, INVENTORY_WINDOW_TYPE_TRADE);
+        }
+    } else if (keyCode == KEY_ARROW_RIGHT) {
+        if (partyNavigator.canCycle()) {
+            setLeftPaneCritter(partyNavigator.cycle(1), barterer, INVENTORY_WINDOW_TYPE_TRADE);
+        }
+    } else if (keyCode >= 2500 && keyCode <= 2501) {
+        exitContainer(keyCode);
+    } else {
+        tradeInventoryScroller.handleInput(keyCode, mouseEvent);
+        tradePlayerTableScroller.handleInput(keyCode, mouseEvent);
+        tradeTargetScroller.handleInput(keyCode, mouseEvent);
+        tradeBartererTableScroller.handleInput(keyCode, mouseEvent);
+
+        if ((mouseEvent & MouseButtonEvent::RightButtonDown) != MouseButtonEvent::None) {
+            if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_HAND) {
+                inventorySetCursor(INVENTORY_WINDOW_CURSOR_ARROW);
+            } else {
+                inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
+            }
+        } else if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
+            if (keyCode >= 1000 && keyCode <= 1000 + visibleSlots) {
+                if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                    openContextMenu(keyCode, INVENTORY_WINDOW_TYPE_TRADE);
+                    displayTables(playerTable, nullptr, -1);
+                } else {
+                    // player inventory
+                    int slotIndex = keyCode - 1000;
+                    InventoryItem* inventoryItem = gLeftInventoryPath.slot(slotIndex);
+                    if (inventoryItem != nullptr) {
+                        int offset = gLeftInventoryPath.offset();
+                        moveToTable(inventoryItem->item, inventoryItem->quantity, slotIndex, offset, barterer, playerTable, true);
+                        renderPanes();
+                        displayTables(playerTable, nullptr, -1);
+                    }
+                }
+
+                keyCode = -1;
+            } else if (keyCode >= 2000 && keyCode <= 2000 + visibleSlots) {
+                // merchant inventory
+                if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                    openContextMenu(keyCode, INVENTORY_WINDOW_TYPE_TRADE);
+                    displayTables(nullptr, bartererTable, -1);
+                } else {
+                    int slotIndex = keyCode - 2000;
+                    InventoryItem* inventoryItem = gTargetInventoryPath.slot(slotIndex);
+                    if (inventoryItem != nullptr) {
+                        int stackOffset = gTargetInventoryPath.offset();
+                        moveToTable(inventoryItem->item, inventoryItem->quantity, slotIndex, stackOffset, barterer, bartererTable, false);
+                        renderPanes();
+                        displayTables(nullptr, bartererTable, -1);
+                    }
+                }
+
+                keyCode = -1;
+            } else if (keyCode >= 2300 && keyCode <= 2300 + visibleSlots) {
+                // player table (offer)
+                if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                    openContextMenu(keyCode, INVENTORY_WINDOW_TYPE_TRADE);
+                    displayTables(playerTable, nullptr, -1);
+                } else {
+                    int slotIndex = keyCode - 2300;
+                    InventoryItem* inventoryItem = tableItem(true, slotIndex);
+                    if (inventoryItem != nullptr) {
+                        moveFromTable(inventoryItem->item, inventoryItem->quantity, slotIndex, barterer, playerTable, true);
+                        renderPanes();
+                        displayTables(playerTable, nullptr, -1);
+                    }
+                }
+
+                keyCode = -1;
+            } else if (keyCode >= 2400 && keyCode <= 2400 + visibleSlots) {
+                // merchant table (offer)
+                if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                    openContextMenu(keyCode, INVENTORY_WINDOW_TYPE_TRADE);
+                    displayTables(nullptr, bartererTable, -1);
+                } else {
+                    int slotIndex = keyCode - 2400;
+                    InventoryItem* inventoryItem = tableItem(false, slotIndex);
+                    if (inventoryItem != nullptr) {
+                        moveFromTable(inventoryItem->item, inventoryItem->quantity, slotIndex, barterer, bartererTable, false);
+                        renderPanes();
+                        displayTables(nullptr, bartererTable, -1);
+                    }
+                }
+
+                keyCode = -1;
+            }
+        }
+    }
+
+    return true;
+}
+
+void BarterDialog::close()
+{
     itemMoveAll(hiddenBox, barterer);
     objectDestroy(hiddenBox, nullptr);
 
+    restoreBartererItems();
+
+    gInventoryWindowDudeFrmId = savedDudeFrmId;
+    exitInventory();
+    _inven_dude = playerObj;
+
+    // NOTE: Uninline.
+    inventoryCommonFree(uiWasDisabled);
+}
+
+void BarterDialog::restoreBartererItems()
+{
     if (armor != nullptr) {
         armor->flags |= OBJECT_WORN;
         itemAdd(barterer, armor, 1);
@@ -6189,78 +6921,76 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
     if (item1 != nullptr) {
         itemAdd(barterer, item1, 1);
     }
-
-    gInventoryWindowDudeFrmId = savedDudeFrmId;
-    _exit_inventory(isoWasEnabled);
-    _inven_dude = playerObj;
-
-    // NOTE: Uninline.
-    inventoryCommonFree();
 }
 
 // 0x47620C
-static void _container_enter(int keyCode, int inventoryWindowType)
+void InventoryDialogBase::enterContainer(int keyCode)
 {
     if (keyCode >= 2000) {
-        int index = _target_pud->length - (_target_stack_offset[_target_curr_stack] + keyCode - 2000 + 1);
-        if (index < _target_pud->length && _target_curr_stack < 9) {
-            InventoryItem* inventoryItem = &(_target_pud->items[index]);
-            Object* item = inventoryItem->item;
-            if (itemGetType(item) == ITEM_TYPE_CONTAINER) {
-                _target_curr_stack += 1;
-                _target_stack[_target_curr_stack] = item;
-                _target_stack_offset[_target_curr_stack] = 0;
+        debugPrint("\nCannot enter target container in a single-pane dialog.");
+        assert(false && "Should be unreachable");
+        return;
+    }
 
-                _target_pud = &(item->data.inventory);
+    InventoryItem* inventoryItem = gLeftInventoryPath.slot(keyCode - 1000);
+    if (inventoryItem != nullptr && gLeftInventoryPath.depth() < 9) {
+        Object* item = inventoryItem->item;
+        if (itemGetType(item) == ITEM_TYPE_CONTAINER) {
+            gLeftInventoryPath.enter(item);
+            _inven_dude = gLeftInventoryPath.current();
 
-                _display_body(FrmId(item), inventoryWindowType);
-                _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, inventoryWindowType);
-                windowRefresh(gInventoryWindow);
-            }
-        }
-    } else {
-        int index = _pud->length - (_stack_offset[_curr_stack] + keyCode - 1000 + 1);
-        if (index < _pud->length && _curr_stack < 9) {
-            InventoryItem* inventoryItem = &(_pud->items[index]);
-            Object* item = inventoryItem->item;
-            if (itemGetType(item) == ITEM_TYPE_CONTAINER) {
-                _curr_stack += 1;
-
-                _stack[_curr_stack] = item;
-                _stack_offset[_curr_stack] = 0;
-
-                _inven_dude = _stack[_curr_stack];
-                _pud = &(item->data.inventory);
-
-                _adjust_fid();
-                _display_body(FrmId::Empty(), inventoryWindowType);
-                _display_inventory(_stack_offset[_curr_stack], -1, inventoryWindowType);
-            }
+            _adjust_fid();
+            renderPortraits();
+            renderInventory(gLeftInventoryPath.offset(), -1);
         }
     }
 }
 
+void TwoPaneInventoryDialog::enterContainer(int keyCode)
+{
+    if (keyCode >= 2000) {
+        InventoryItem* inventoryItem = gTargetInventoryPath.slot(keyCode - 2000);
+        if (inventoryItem != nullptr && gTargetInventoryPath.depth() < 9) {
+            Object* item = inventoryItem->item;
+            if (itemGetType(item) == ITEM_TYPE_CONTAINER) {
+                gTargetInventoryPath.enter(item);
+
+                renderPortraits(FrmId(item));
+                renderTargetInventory(gTargetInventoryPath.offset(), -1, gTargetInventoryPath.inventory());
+                windowRefresh(gInventoryWindow);
+            }
+        }
+    } else {
+        InventoryDialogBase::enterContainer(keyCode);
+    }
+}
+
 // 0x476394
-static void _container_exit(int keyCode, int inventoryWindowType)
+void InventoryDialogBase::exitContainer(int keyCode)
 {
     if (keyCode == 2500) {
-        if (_curr_stack > 0) {
-            _curr_stack -= 1;
-            _inven_dude = _stack[_curr_stack];
-            _pud = &_inven_dude->data.inventory;
+        if (gLeftInventoryPath.depth() > 0) {
+            gLeftInventoryPath.leave();
+            _inven_dude = gLeftInventoryPath.current();
             _adjust_fid();
-            _display_body(FrmId::Empty(), inventoryWindowType);
-            _display_inventory(_stack_offset[_curr_stack], -1, inventoryWindowType);
+            renderPortraits();
+            renderInventory(gLeftInventoryPath.offset(), -1);
         }
-    } else if (keyCode == 2501) {
-        if (_target_curr_stack > 0) {
-            _target_curr_stack -= 1;
-            Object* target = _target_stack[_target_curr_stack];
-            _target_pud = &(target->data.inventory);
-            _display_body(FrmId(target), inventoryWindowType);
-            _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, inventoryWindowType);
+    }
+}
+
+void TwoPaneInventoryDialog::exitContainer(int keyCode)
+{
+    if (keyCode == 2501) {
+        if (gTargetInventoryPath.depth() > 0) {
+            gTargetInventoryPath.leave();
+            Object* target = gTargetInventoryPath.current();
+            renderPortraits(FrmId(target));
+            renderTargetInventory(gTargetInventoryPath.offset(), -1, gTargetInventoryPath.inventory());
             windowRefresh(gInventoryWindow);
         }
+    } else {
+        InventoryDialogBase::exitContainer(keyCode);
     }
 }
 
@@ -6300,7 +7030,7 @@ static int _drop_into_container(Object* container, Object* item, int sourceIndex
     } else {
         if (itemSlot != nullptr) {
             if (itemSlot == &gInventoryArmor) {
-                adjustCritterStatsOnArmorChange(_stack[0], gInventoryArmor, nullptr);
+                adjustCritterStatsOnArmorChange(gLeftInventoryPath.root(), gInventoryArmor, nullptr);
             }
             *itemSlot = nullptr;
         }
@@ -6390,7 +7120,9 @@ static InventoryAmmoMoveResult _drop_ammo_into_weapon(Object* owner, Object* wea
             objectDestroy(sourceItem);
 
             isReloaded = true;
-            if (_inven_from_button(keyCode, &sourceItem, nullptr, nullptr) == 0) {
+            InventorySlotSelection slot = activeInventoryDialog().resolveItemSlot(keyCode);
+            sourceItem = slot.item;
+            if (slot.quantity == 0) {
                 break;
             }
         }
@@ -6756,9 +7488,10 @@ static int inventoryQuantityWindowFree(int inventoryWindowType)
 int inventorySetTimer(Object* item)
 {
     bool isInitialized = _inven_is_initialized;
+    bool uiWasDisabled = false;
 
     if (!isInitialized) {
-        if (inventoryCommonInit() == -1) {
+        if (inventoryCommonInit(uiWasDisabled) == -1) {
             return -1;
         }
     }
@@ -6767,7 +7500,7 @@ int inventorySetTimer(Object* item)
 
     if (!isInitialized) {
         // NOTE: Uninline.
-        inventoryCommonFree();
+        inventoryCommonFree(uiWasDisabled);
     }
 
     return seconds;
@@ -6784,7 +7517,7 @@ void inventoryDisplayStats()
         return;
     }
 
-    inventoryRenderSummary();
+    activeCharacterInventoryDialog().renderSummary();
     windowRefresh(gInventoryWindow);
 }
 
@@ -6800,22 +7533,26 @@ void inventoryRedraw(int redrawSide)
     }
 
     if (redrawSide <= 0) {
-        _stack_offset[_curr_stack] = 0;
-        _display_inventory(0, -1, inventoryWindowType);
+        gLeftInventoryPath.offset() = 0;
+        if (InventoryDialogBase* dialog = inventoryDialogForWindowType(inventoryWindowType)) {
+            dialog->renderInventory(0, -1);
+        }
     }
 
     if (redrawSide != 0
         && (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT
             || inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE)) {
-        _target_stack_offset[_target_curr_stack] = 0;
-        _display_target_inventory(0, -1, _target_pud, inventoryWindowType);
+        gTargetInventoryPath.offset() = 0;
+        if (TwoPaneInventoryDialog* dialog = inventoryTwoPaneDialogForWindowType(inventoryWindowType)) {
+            dialog->renderTargetInventory(0, -1, gTargetInventoryPath.inventory());
+        }
         windowRefresh(gInventoryWindow);
     }
 }
 
 Object* inventoryGetTargetObject()
 {
-    return _target_stack[_target_curr_stack];
+    return gTargetInventoryPath.current();
 }
 
 int inventoryUnwieldSlot(Object* critter, InvenSlot slot)
@@ -6922,21 +7659,34 @@ int inventoryUnwieldSlot(Object* critter, InvenSlot slot)
     }
 
     if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL) {
-        inventoryRenderSummary();
+        activeCharacterInventoryDialog().renderSummary();
     }
 
     FrmId targetFrmId = FrmId::Empty();
     if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT
         || inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
-        targetFrmId = FrmId(_target_stack[_target_curr_stack]->fid);
-        _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, inventoryWindowType);
+        targetFrmId = FrmId(gTargetInventoryPath.current()->fid);
+        if (TwoPaneInventoryDialog* dialog = inventoryTwoPaneDialogForWindowType(inventoryWindowType)) {
+            dialog->renderTargetInventory(gTargetInventoryPath.offset(), -1, gTargetInventoryPath.inventory());
+        }
     }
 
     _adjust_fid();
-    _display_inventory(_stack_offset[_curr_stack], -1, inventoryWindowType);
-    _display_body(targetFrmId, inventoryWindowType);
+    if (InventoryDialogBase* dialog = inventoryDialogForWindowType(inventoryWindowType)) {
+        dialog->renderInventory(gLeftInventoryPath.offset(), -1);
+    }
+    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT
+        || inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
+        if (TwoPaneInventoryDialog* dialog = inventoryTwoPaneDialogForWindowType(inventoryWindowType)) {
+            dialog->renderPortraits(targetFrmId);
+        }
+    } else {
+        if (InventoryDialogBase* dialog = inventoryDialogForWindowType(inventoryWindowType)) {
+            dialog->renderPortraits();
+        }
+    }
     if (inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
-        barterDisplayTables(gInventoryBarterBackgroundWindow, gPlayerTableObj, gBartererTableObj, -1);
+        activeBarterDialog().redrawTables();
     }
 
     if (update) {
