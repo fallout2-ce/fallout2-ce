@@ -14,14 +14,31 @@ enum class DBaseFormat : int {
     ZIP = 1,
 };
 
-enum DBaseErrorFlags : int {
-    DBASE_ERROR_EMPTY = 1 << 1,
-    DBASE_ERROR_DESCRIPTORS = 1 << 2,
-    DBASE_ERROR_ZIP64 = 1 << 3,
-    DBASE_ERROR_ENCRYPTED = 1 << 4,
-    DBASE_ERROR_MULTI_DISK = 1 << 5,
-    DBASE_ERROR_UNSUPPORTED_METHOD = 1 << 6,
+enum class DBaseErrorFlags : unsigned int {
+    None = 0,
+    Empty = 2,
+    Descriptors = 4,
+    Zip64 = 8,
+    Encrypted = 16,
+    MultiDisk = 32,
+    UnsupportedMethod = 64,
 };
+
+constexpr inline DBaseErrorFlags operator&(DBaseErrorFlags lhs, DBaseErrorFlags rhs)
+{
+    return static_cast<DBaseErrorFlags>(static_cast<unsigned int>(lhs) & static_cast<unsigned int>(rhs));
+}
+
+constexpr inline DBaseErrorFlags operator|(DBaseErrorFlags lhs, DBaseErrorFlags rhs)
+{
+    return static_cast<DBaseErrorFlags>(static_cast<unsigned int>(lhs) | static_cast<unsigned int>(rhs));
+}
+
+inline DBaseErrorFlags& operator|=(DBaseErrorFlags& lhs, DBaseErrorFlags rhs)
+{
+    lhs = lhs | rhs;
+    return lhs;
+}
 
 typedef struct DBase DBase;
 typedef struct DBaseEntry DBaseEntry;
@@ -128,7 +145,7 @@ typedef struct DFileFindData {
 } DFileFindData;
 
 // Reads DAT or ZIP file header and table of entries.
-DBase* dbaseOpen(const char* filename, int* errorFlags = nullptr);
+DBase* dbaseOpen(const char* filename, DBaseErrorFlags* errorFlags = nullptr);
 bool dbaseClose(DBase* dbase);
 bool dbaseFindFirstEntry(DBase* dbase, DFileFindData* findFileData, const char* pattern);
 bool dbaseFindNextEntry(DBase* dbase, DFileFindData* findFileData);
