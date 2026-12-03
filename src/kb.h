@@ -345,6 +345,7 @@ extern unsigned char gPressedPhysicalKeysCount;
 int keyboardInit();
 void keyboardFree();
 void keyboardReset();
+bool keyboardIsLogicalKeyHeld(int logicalKey);
 int _kb_getch();
 void keyboardDisable();
 void keyboardEnable();

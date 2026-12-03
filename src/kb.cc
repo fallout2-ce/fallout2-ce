@@ -204,6 +204,53 @@ int keyboardGetLayout()
     return gKeyboardLayout;
 }
 
+// CE: Modifiers for a key event raised now, from the lock states and the
+// physical modifier keys currently held.
+static int keyboardBuildModifiers()
+{
+    int modifiers = 0;
+
+    if (gModifierKeysState != 0) {
+        if ((gModifierKeysState & MODIFIER_KEY_STATE_NUM_LOCK) != 0 && !gKeyboardNumlockDisabled) {
+            modifiers |= KEYBOARD_EVENT_MODIFIER_NUM_LOCK;
+        }
+
+        if ((gModifierKeysState & MODIFIER_KEY_STATE_CAPS_LOCK) != 0) {
+            modifiers |= KEYBOARD_EVENT_MODIFIER_CAPS_LOCK;
+        }
+
+        if ((gModifierKeysState & MODIFIER_KEY_STATE_SCROLL_LOCK) != 0) {
+            modifiers |= KEYBOARD_EVENT_MODIFIER_SCROLL_LOCK;
+        }
+    }
+
+    if (gPressedPhysicalKeys[SDL_SCANCODE_LSHIFT] != KEY_STATE_UP) {
+        modifiers |= KEYBOARD_EVENT_MODIFIER_LEFT_SHIFT;
+    }
+
+    if (gPressedPhysicalKeys[SDL_SCANCODE_RSHIFT] != KEY_STATE_UP) {
+        modifiers |= KEYBOARD_EVENT_MODIFIER_RIGHT_SHIFT;
+    }
+
+    if (gPressedPhysicalKeys[SDL_SCANCODE_LALT] != KEY_STATE_UP) {
+        modifiers |= KEYBOARD_EVENT_MODIFIER_LEFT_ALT;
+    }
+
+    if (gPressedPhysicalKeys[SDL_SCANCODE_RALT] != KEY_STATE_UP) {
+        modifiers |= KEYBOARD_EVENT_MODIFIER_RIGHT_ALT;
+    }
+
+    if (gPressedPhysicalKeys[SDL_SCANCODE_LCTRL] != KEY_STATE_UP) {
+        modifiers |= KEYBOARD_EVENT_MODIFIER_LEFT_CONTROL;
+    }
+
+    if (gPressedPhysicalKeys[SDL_SCANCODE_RCTRL] != KEY_STATE_UP) {
+        modifiers |= KEYBOARD_EVENT_MODIFIER_RIGHT_CONTROL;
+    }
+
+    return modifiers;
+}
+
 // TODO: Key type is likely short.
 void _kb_simulate_key(KeyboardData* data)
 {
@@ -229,7 +276,6 @@ void _kb_simulate_key(KeyboardData* data)
 
     if (keyState != KEY_STATE_UP) {
         gLastKeyboardEvent.scanCode = physicalKey;
-        gLastKeyboardEvent.modifiers = 0;
 
         if (physicalKey == SDL_SCANCODE_CAPSLOCK) {
             if (gPressedPhysicalKeys[SDL_SCANCODE_LCTRL] == KEY_STATE_UP && gPressedPhysicalKeys[SDL_SCANCODE_RCTRL] == KEY_STATE_UP) {
@@ -268,43 +314,7 @@ void _kb_simulate_key(KeyboardData* data)
             }
         }
 
-        if (gModifierKeysState != 0) {
-            if ((gModifierKeysState & MODIFIER_KEY_STATE_NUM_LOCK) != 0 && !gKeyboardNumlockDisabled) {
-                gLastKeyboardEvent.modifiers |= KEYBOARD_EVENT_MODIFIER_NUM_LOCK;
-            }
-
-            if ((gModifierKeysState & MODIFIER_KEY_STATE_CAPS_LOCK) != 0) {
-                gLastKeyboardEvent.modifiers |= KEYBOARD_EVENT_MODIFIER_CAPS_LOCK;
-            }
-
-            if ((gModifierKeysState & MODIFIER_KEY_STATE_SCROLL_LOCK) != 0) {
-                gLastKeyboardEvent.modifiers |= KEYBOARD_EVENT_MODIFIER_SCROLL_LOCK;
-            }
-        }
-
-        if (gPressedPhysicalKeys[SDL_SCANCODE_LSHIFT] != KEY_STATE_UP) {
-            gLastKeyboardEvent.modifiers |= KEYBOARD_EVENT_MODIFIER_LEFT_SHIFT;
-        }
-
-        if (gPressedPhysicalKeys[SDL_SCANCODE_RSHIFT] != KEY_STATE_UP) {
-            gLastKeyboardEvent.modifiers |= KEYBOARD_EVENT_MODIFIER_RIGHT_SHIFT;
-        }
-
-        if (gPressedPhysicalKeys[SDL_SCANCODE_LALT] != KEY_STATE_UP) {
-            gLastKeyboardEvent.modifiers |= KEYBOARD_EVENT_MODIFIER_LEFT_ALT;
-        }
-
-        if (gPressedPhysicalKeys[SDL_SCANCODE_RALT] != KEY_STATE_UP) {
-            gLastKeyboardEvent.modifiers |= KEYBOARD_EVENT_MODIFIER_RIGHT_ALT;
-        }
-
-        if (gPressedPhysicalKeys[SDL_SCANCODE_LCTRL] != KEY_STATE_UP) {
-            gLastKeyboardEvent.modifiers |= KEYBOARD_EVENT_MODIFIER_LEFT_CONTROL;
-        }
-
-        if (gPressedPhysicalKeys[SDL_SCANCODE_RCTRL] != KEY_STATE_UP) {
-            gLastKeyboardEvent.modifiers |= KEYBOARD_EVENT_MODIFIER_RIGHT_CONTROL;
-        }
+        gLastKeyboardEvent.modifiers = keyboardBuildModifiers();
 
         if (((gKeyboardEventQueueWriteIndex + 1) & 0x3F) != gKeyboardEventQueueReadIndex) {
             gKeyboardEventsQueue[gKeyboardEventQueueWriteIndex] = gLastKeyboardEvent;
@@ -396,25 +406,18 @@ static int _kb_next_ascii_English_US()
     return keyboardDequeueLogicalKeyCode();
 }
 
-// 0x4CDA4C kb_next_ascii
-static int keyboardDequeueLogicalKeyCode()
+// CE: Maps a physical key and its modifiers to a logical key code, or -1.
+// Extracted from keyboardDequeueLogicalKeyCode so held keys can be resolved
+// the same way as queued events.
+static int keyboardLookupLogicalKey(int scanCode, int modifiers)
 {
-    KeyboardEvent* keyboardEvent;
-    if (keyboardPeekEvent(0, &keyboardEvent) != 0) {
-        return -1;
-    }
-
-    switch (keyboardEvent->scanCode) {
+    switch (scanCode) {
     case SDL_SCANCODE_KP_DIVIDE:
     case SDL_SCANCODE_KP_MULTIPLY:
     case SDL_SCANCODE_KP_MINUS:
     case SDL_SCANCODE_KP_PLUS:
     case SDL_SCANCODE_KP_ENTER:
         if (gKeyboardNumpadDisabled) {
-            if (gKeyboardEventQueueReadIndex != gKeyboardEventQueueWriteIndex) {
-                gKeyboardEventQueueReadIndex++;
-                gKeyboardEventQueueReadIndex &= (KEY_QUEUE_SIZE - 1);
-            }
             return -1;
         }
         break;
@@ -429,38 +432,43 @@ static int keyboardDequeueLogicalKeyCode()
     case SDL_SCANCODE_KP_8:
     case SDL_SCANCODE_KP_9:
         if (gKeyboardNumpadDisabled) {
-            if (gKeyboardEventQueueReadIndex != gKeyboardEventQueueWriteIndex) {
-                gKeyboardEventQueueReadIndex++;
-                gKeyboardEventQueueReadIndex &= (KEY_QUEUE_SIZE - 1);
-            }
             return -1;
         }
 
-        if ((keyboardEvent->modifiers & KEYBOARD_EVENT_MODIFIER_ANY_ALT) == 0 && (keyboardEvent->modifiers & KEYBOARD_EVENT_MODIFIER_NUM_LOCK) != 0) {
-            if ((keyboardEvent->modifiers & KEYBOARD_EVENT_MODIFIER_ANY_SHIFT) != 0) {
-                keyboardEvent->modifiers &= ~KEYBOARD_EVENT_MODIFIER_ANY_SHIFT;
+        if ((modifiers & KEYBOARD_EVENT_MODIFIER_ANY_ALT) == 0 && (modifiers & KEYBOARD_EVENT_MODIFIER_NUM_LOCK) != 0) {
+            if ((modifiers & KEYBOARD_EVENT_MODIFIER_ANY_SHIFT) != 0) {
+                modifiers &= ~KEYBOARD_EVENT_MODIFIER_ANY_SHIFT;
             } else {
-                keyboardEvent->modifiers |= KEYBOARD_EVENT_MODIFIER_LEFT_SHIFT;
+                modifiers |= KEYBOARD_EVENT_MODIFIER_LEFT_SHIFT;
             }
         }
 
         break;
     }
 
-    int logicalKey = -1;
-
-    LogicalKeyEntry* logicalKeyDescription = &(gLogicalKeyEntries[keyboardEvent->scanCode]);
-    if ((keyboardEvent->modifiers & KEYBOARD_EVENT_MODIFIER_ANY_CONTROL) != 0) {
-        logicalKey = logicalKeyDescription->ctrl;
-    } else if ((keyboardEvent->modifiers & KEYBOARD_EVENT_MODIFIER_RIGHT_ALT) != 0) {
-        logicalKey = logicalKeyDescription->rmenu;
-    } else if ((keyboardEvent->modifiers & KEYBOARD_EVENT_MODIFIER_LEFT_ALT) != 0) {
-        logicalKey = logicalKeyDescription->lmenu;
-    } else if ((keyboardEvent->modifiers & KEYBOARD_EVENT_MODIFIER_ANY_SHIFT) != 0) {
-        logicalKey = logicalKeyDescription->shift;
+    LogicalKeyEntry* logicalKeyDescription = &(gLogicalKeyEntries[scanCode]);
+    if ((modifiers & KEYBOARD_EVENT_MODIFIER_ANY_CONTROL) != 0) {
+        return logicalKeyDescription->ctrl;
+    } else if ((modifiers & KEYBOARD_EVENT_MODIFIER_RIGHT_ALT) != 0) {
+        return logicalKeyDescription->rmenu;
+    } else if ((modifiers & KEYBOARD_EVENT_MODIFIER_LEFT_ALT) != 0) {
+        return logicalKeyDescription->lmenu;
+    } else if ((modifiers & KEYBOARD_EVENT_MODIFIER_ANY_SHIFT) != 0) {
+        return logicalKeyDescription->shift;
     } else {
-        logicalKey = logicalKeyDescription->unmodified;
+        return logicalKeyDescription->unmodified;
     }
+}
+
+// 0x4CDA4C kb_next_ascii
+static int keyboardDequeueLogicalKeyCode()
+{
+    KeyboardEvent* keyboardEvent;
+    if (keyboardPeekEvent(0, &keyboardEvent) != 0) {
+        return -1;
+    }
+
+    int logicalKey = keyboardLookupLogicalKey(keyboardEvent->scanCode, keyboardEvent->modifiers);
 
     if (gKeyboardEventQueueReadIndex != gKeyboardEventQueueWriteIndex) {
         gKeyboardEventQueueReadIndex++;
@@ -468,6 +476,24 @@ static int keyboardDequeueLogicalKeyCode()
     }
 
     return logicalKey;
+}
+
+// CE: Whether any physical key currently held resolves to |logicalKey| under
+// the current modifiers, e.g. KEY_ARROW_LEFT for Left or numpad 4.
+bool keyboardIsLogicalKeyHeld(int logicalKey)
+{
+    if (gPressedPhysicalKeysCount == 0) {
+        return false;
+    }
+
+    int modifiers = keyboardBuildModifiers();
+    for (int scanCode = 0; scanCode < SDL_NUM_SCANCODES; scanCode++) {
+        if (gPressedPhysicalKeys[scanCode] != KEY_STATE_UP
+            && keyboardLookupLogicalKey(scanCode, modifiers) == logicalKey) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // 0x4CDC08 kb_map_ascii_English_US
