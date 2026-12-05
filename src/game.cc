@@ -560,6 +560,18 @@ int gameHandleKey(int eventCode, bool isInCombatMode)
         _gdialogSystemEnter();
     }
 
+    // CE: With smooth scrolling, poll held arrow keys every frame instead of
+    // relying on key repeat, which waits 500 ms and then repeats slower than the
+    // scroll speed. Held keys resolve like key events, so numpad arrows count
+    // and Ctrl/Alt arrows are left to their own bindings.
+    if (tileSmoothScrollIsEnabled() && gProgramIsActive) {
+        int dx = static_cast<int>(keyboardIsLogicalKeyHeld(KEY_ARROW_RIGHT)) - static_cast<int>(keyboardIsLogicalKeyHeld(KEY_ARROW_LEFT));
+        int dy = static_cast<int>(keyboardIsLogicalKeyHeld(KEY_ARROW_DOWN)) - static_cast<int>(keyboardIsLogicalKeyHeld(KEY_ARROW_UP));
+        if (dx != 0 || dy != 0) {
+            mapScroll(dx, dy);
+        }
+    }
+
     if (eventCode == -1) {
         if ((mouseGetEvent() & MouseButtonEvent::Wheel) != MouseButtonEvent::None) {
             int wheelX;
@@ -961,16 +973,15 @@ int gameHandleKey(int eventCode, bool isInCombatMode)
         }
         break;
     case KEY_ARROW_LEFT:
-        mapScroll(-1, 0);
-        break;
     case KEY_ARROW_RIGHT:
-        mapScroll(1, 0);
-        break;
     case KEY_ARROW_UP:
-        mapScroll(0, -1);
-        break;
     case KEY_ARROW_DOWN:
-        mapScroll(0, 1);
+        // Smooth scrolling polls held arrows above instead. A tap released
+        // before the poll could see it still gets its step here.
+        if (!tileSmoothScrollIsEnabled() || !keyboardIsLogicalKeyHeld(eventCode)) {
+            mapScroll((eventCode == KEY_ARROW_RIGHT) - (eventCode == KEY_ARROW_LEFT),
+                (eventCode == KEY_ARROW_DOWN) - (eventCode == KEY_ARROW_UP));
+        }
         break;
     }
 

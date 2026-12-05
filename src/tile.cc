@@ -12,6 +12,7 @@
 #include "debug.h"
 #include "draw.h"
 #include "game_mouse.h"
+#include "input.h"
 #include "light.h"
 #include "map.h"
 #include "map_edge.h"
@@ -65,6 +66,9 @@ static void tileRenderRoof(const TileFrmId& frmId, int x, int y, Rect* rect, int
 static void _draw_grid(int tile, MapElevation elevation, Rect* rect);
 static void tileRenderFloor(const TileFrmId& frmId, int x, int y, Rect* rect);
 static int _tile_make_line(int currentCenterTile, int newCenterTile, int* tiles, int tilesCapacity);
+static void tileOffsetScreen(int dx, int dy);
+static void tileSmoothScrollTicker();
+static void tileSmoothScrollShiftWindow(int dx, int dy);
 
 // 0x50E7C7 minus_4_0f
 static double const dbl_50E7C7 = -4.0;
@@ -287,6 +291,24 @@ static int gTileWindowWidth;
 // 0x66BE34 tile_center_tile
 int gCenterTile;
 
+// CE: Smooth scrolling. When the center tile changes by scrolling, the jump is
+// absorbed into a pixel residual added to the screen offsets, so the view stays
+// put, and the residual then decays to zero over the following frames.
+static float gTileSmoothX = 0.0f;
+static float gTileSmoothY = 0.0f;
+static unsigned int gTileSmoothLastTick = 0;
+static unsigned int gTileSmoothLastStep = 0;
+
+// Matches the original scroll rate: one 32x24 step per 33 ms.
+static constexpr float kTileSmoothStepSpeedX = 32.0f * 1000.0f / 33.0f;
+static constexpr float kTileSmoothStepSpeedY = 24.0f * 1000.0f / 33.0f;
+// Ease-out rate (1/s) for residuals larger than a step, such as the sub-tile
+// realignment at an EDG boundary.
+static constexpr float kTileSmoothEaseRate = 10.0f;
+static constexpr float kTileSmoothMinSpeed = 200.0f;
+// Residuals beyond this are teleports in disguise, snap instead of gliding.
+static constexpr float kTileSmoothMaxResidual = 2400.0f;
+
 // Optional mapper overlay drawn over the iso view each refresh (edge editor). Null when unused.
 static TileMapperOverlayProc* gTileMapperOverlayProc = nullptr;
 
@@ -473,6 +495,9 @@ int tileInit(TileData** squareGrid, int squareGridWidth, int squareGridHeight, i
         gTileWindowRefreshElevationProc = tileRefreshMapper;
     }
 
+    gTileSmoothLastTick = getRealTicks();
+    tickersAdd(tileSmoothScrollTicker);
+
     return 0;
 }
 
@@ -519,6 +544,8 @@ void tileReset()
 void tileExit()
 {
     _tile_reset_();
+
+    tickersRemove(tileSmoothScrollTicker);
 }
 
 // 0x4B12A8 tile_disable_refresh
@@ -559,7 +586,10 @@ int tileSetCenter(int tile, int flags)
     }
 
     const bool edgeActive = mapEdgeIsEnabled();
-    const bool isScroll = flags == 0;
+    const bool isScroll = (flags & ~TILE_SET_CENTER_FLAG_SMOOTH) == 0;
+    // Decided from the caller's flags, before the EDG boundary code below adds
+    // TILE_SET_CENTER_REFRESH_WINDOW, so a boundary step keeps its glide.
+    const bool smooth = (flags & TILE_SET_CENTER_FLAG_SMOOTH) != 0;
 
     if (edgeActive && !isScroll) {
         // Forced positioning (teleport, load): clamp to edge boundary.
@@ -613,6 +643,14 @@ int tileSetCenter(int tile, int flags)
     int tile_x = gHexGridWidth - 1 - tile % gHexGridWidth;
     int tile_y = tile / gHexGridWidth;
 
+    // Only map scrolling asks to glide. Everything else (loads, teleports,
+    // elevation changes, Home, dialog centering) snaps.
+    int screenXBefore = 0;
+    int screenYBefore = 0;
+    if (smooth) {
+        tileToScreenXY(tile, &screenXBefore, &screenYBefore);
+    }
+
     // Legacy global borders are for maps without EDG data. EDG maps use their
     // own boundary/clamp logic above, which can validly land on this border.
     if ((!edgeActive || !mapEdgeZoneIsSelected()) && gTileBorderInitialized && gTileScrollBlockingEnabled) {
@@ -642,6 +680,32 @@ int tileSetCenter(int tile, int flags)
     }
 
     gCenterTile = tile;
+
+    if (smooth) {
+        // "Before" was measured with the old residual applied, "after" is
+        // measured from the new base offsets, so add the old residual back.
+        int oldSmoothX;
+        int oldSmoothY;
+        tileSmoothScrollGetOffset(&oldSmoothX, &oldSmoothY);
+        int screenXAfter;
+        int screenYAfter;
+        tileToScreenXY(tile, &screenXAfter, &screenYAfter);
+        gTileSmoothX += static_cast<float>(screenXBefore - screenXAfter - oldSmoothX);
+        gTileSmoothY += static_cast<float>(screenYBefore - screenYAfter - oldSmoothY);
+        if (fabsf(gTileSmoothX) > kTileSmoothMaxResidual || fabsf(gTileSmoothY) > kTileSmoothMaxResidual) {
+            gTileSmoothX = 0.0f;
+            gTileSmoothY = 0.0f;
+        }
+        gTileSmoothLastStep = getRealTicks();
+    } else {
+        gTileSmoothX = 0.0f;
+        gTileSmoothY = 0.0f;
+    }
+
+    int smoothX;
+    int smoothY;
+    tileSmoothScrollGetOffset(&smoothX, &smoothY);
+    tileOffsetScreen(smoothX, smoothY);
 
     tile_hires_stencil_on_center_tile_or_elevation_change();
 
@@ -2102,6 +2166,141 @@ int _tile_scroll_to(int tile, int flags)
     }
 
     return rc;
+}
+
+bool tileSmoothScrollIsEnabled()
+{
+    return settings.screen.smooth_scroll && !settings.system.executableIsMapper();
+}
+
+// A scroll step adds a full tile (32 px across, 24 px down) to the residual in
+// the step direction. Allow it while at most one step is still pending, so the
+// residual never runs dry between frames and the glide speed stays constant even
+// when frame times are uneven.
+bool tileSmoothScrollCanStep(int dx, int dy)
+{
+    if (dx > 0 && gTileSmoothX >= 32.0f) return false;
+    if (dx < 0 && gTileSmoothX <= -32.0f) return false;
+    if (dy > 0 && gTileSmoothY >= 24.0f) return false;
+    if (dy < 0 && gTileSmoothY <= -24.0f) return false;
+    return true;
+}
+
+void tileSmoothScrollGetOffset(int* x, int* y)
+{
+    *x = static_cast<int>(lroundf(gTileSmoothX));
+    *y = static_cast<int>(lroundf(gTileSmoothY));
+}
+
+static void tileOffsetScreen(int dx, int dy)
+{
+    _tile_offx += dx;
+    _tile_offy += dy;
+    _square_offx += dx;
+    _square_offy += dy;
+}
+
+// Everything in the iso window is anchored to the world, so a few pixels of
+// scroll can move the existing image and only render the exposed edges, like
+// mapScroll does for whole steps. A full redraw every frame costs several ms.
+static void tileSmoothScrollShiftWindow(int dx, int dy)
+{
+    if (!gTileEnabled) {
+        return;
+    }
+
+    int width = gTileWindowWidth;
+    int height = gTileWindowHeight;
+    if (abs(dx) >= width || abs(dy) >= height) {
+        tileWindowRefresh();
+        return;
+    }
+
+    // Objects without a tile (the 3D mouse cursors) sit at fixed screen
+    // coordinates, so the shift below would drag a copy of them along. Remember
+    // where they are, then redraw over both the stale copy and the real position.
+    Rect anchoredRects[2];
+    int anchoredCount = 0;
+    Object* const anchoredObjects[] = { gGameMouseHexCursor, gGameMouseBouncingCursor };
+    for (Object* object : anchoredObjects) {
+        if (object != nullptr && object->tile == -1 && (object->flags & OBJECT_HIDDEN) == 0) {
+            objectGetRect(object, &(anchoredRects[anchoredCount++]));
+        }
+    }
+
+    // Walk rows against the shift direction so memmove never reads a row that
+    // was already overwritten.
+    int rowLength = width - abs(dx);
+    int srcX = dx > 0 ? 0 : -dx;
+    int destX = dx > 0 ? dx : 0;
+    int rowCount = height - abs(dy);
+    int row = dy > 0 ? height - 1 : 0;
+    int rowStep = dy > 0 ? -1 : 1;
+    for (int index = 0; index < rowCount; index++, row += rowStep) {
+        memmove(gTileWindowBuffer + row * gTileWindowPitch + destX,
+            gTileWindowBuffer + (row - dy) * gTileWindowPitch + srcX,
+            rowLength);
+    }
+
+    auto render = [](int left, int top, int right, int bottom) {
+        Rect rect = { left, top, right, bottom };
+        gTileWindowRefreshElevationProc(&rect, gElevation);
+    };
+
+    if (dx != 0) {
+        render(dx > 0 ? 0 : width + dx, 0, dx > 0 ? dx - 1 : width - 1, height - 1);
+    }
+
+    if (dy != 0) {
+        render(0, dy > 0 ? 0 : height + dy, width - 1, dy > 0 ? dy - 1 : height - 1);
+    }
+
+    for (int index = 0; index < anchoredCount; index++) {
+        Rect shifted = anchoredRects[index];
+        rectOffset(&shifted, dx, dy);
+        rectUnion(&shifted, &(anchoredRects[index]), &shifted);
+        gTileWindowRefreshElevationProc(&shifted, gElevation);
+    }
+
+    gTileWindowRefreshProc(&gTileWindowRect);
+}
+
+static float tileSmoothScrollDecay(float value, float stepSpeed, bool stepping, float dt)
+{
+    float speed = std::max(fabsf(value) * kTileSmoothEaseRate, stepping ? stepSpeed : kTileSmoothMinSpeed);
+    float amount = speed * dt;
+    if (fabsf(value) <= amount) {
+        return 0.0f;
+    }
+    return value > 0.0f ? value - amount : value + amount;
+}
+
+static void tileSmoothScrollTicker()
+{
+    unsigned int now = getRealTicks();
+    unsigned int elapsed = std::min(getTicksBetween(now, gTileSmoothLastTick), 100u);
+    gTileSmoothLastTick = now;
+
+    if (gTileSmoothX == 0.0f && gTileSmoothY == 0.0f) {
+        return;
+    }
+
+    int oldX;
+    int oldY;
+    tileSmoothScrollGetOffset(&oldX, &oldY);
+
+    float dt = static_cast<float>(elapsed) / 1000.0f;
+    bool stepping = getTicksBetween(now, gTileSmoothLastStep) < 100;
+    gTileSmoothX = tileSmoothScrollDecay(gTileSmoothX, kTileSmoothStepSpeedX, stepping, dt);
+    gTileSmoothY = tileSmoothScrollDecay(gTileSmoothY, kTileSmoothStepSpeedY, stepping, dt);
+
+    int x;
+    int y;
+    tileSmoothScrollGetOffset(&x, &y);
+    if (x != oldX || y != oldY) {
+        tileOffsetScreen(x - oldX, y - oldY);
+        tileSmoothScrollShiftWindow(x - oldX, y - oldY);
+    }
 }
 
 } // namespace fallout

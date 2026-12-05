@@ -635,7 +635,8 @@ Map mapGetCurrentMap()
 int mapScroll(int dx, int dy)
 {
     unsigned int now = getRealTicks();
-    if (getTicksBetween(now, gIsoWindowScrollTimestamp) < 33) {
+    const bool smooth = tileSmoothScrollIsEnabled();
+    if (smooth ? !tileSmoothScrollCanStep(dx, dy) : getTicksBetween(now, gIsoWindowScrollTimestamp) < 33) {
         return -2;
     }
 
@@ -661,8 +662,13 @@ int mapScroll(int dx, int dy)
         return -1;
     }
 
-    if (tileSetCenter(newCenterTile, 0) == -1) {
+    if (tileSetCenter(newCenterTile, smooth ? TILE_SET_CENTER_FLAG_SMOOTH : 0) == -1) {
         return -1;
+    }
+
+    // The view hasn't moved yet, the tile ticker glides it over.
+    if (smooth) {
+        return 0;
     }
 
     Rect r1;
