@@ -1339,9 +1339,11 @@ static void setLootTarget(Object* target, Object* hiddenBox)
     }
 
     itemMoveAllHidden(target, hiddenBox);
-    if (partyTargetEquipped != nullptr) {
+    if (partyTargetEquipped != nullptr && objectIsPartyMember(target) && inventoryLootLayout.columns == 2) {
         *partyTargetEquipped = critterStripEquipped(target);
         partyRightEquippedWeight = partyTargetEquipped->weight;
+    } else {
+        partyRightEquippedWeight = 0;
     }
 
     partyBaseTarget = target;
