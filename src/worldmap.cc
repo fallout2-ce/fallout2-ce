@@ -50,7 +50,6 @@
 #include "scheduler.h"
 #include "scripts.h"
 #include "settings.h"
-#include "sfall_config.h"
 #include "sfall_global_scripts.h"
 #include "sfall_script_hooks.h"
 #include "skill.h"
@@ -5025,10 +5024,6 @@ static bool wmSelectLayout()
 {
     worldmapLayout = { };
     int expandMode = settings.ui.expand_world_map;
-    if (expandMode == -1) {
-        expandMode = 0;
-        configGetInt(&gSfallConfig, "Interface", "ExpandWorldMap", &expandMode);
-    }
     if (expandMode > 0 && screenGetWidth() >= WorldmapLayout::expandedWidth && screenGetHeight() >= WorldmapLayout::expandedHeight
         && _backgroundFrmImage.lock(FrmId(OBJ_TYPE_INTERFACE, "worldmap.frm"))) {
         worldmapLayout = WorldmapLayout::select(expandMode, screenGetWidth(), screenGetHeight(),

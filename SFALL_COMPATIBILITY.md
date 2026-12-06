@@ -32,6 +32,7 @@ The following settings were moved into [`fallout2.cfg`](files/fallout2.cfg) inst
 | `Misc` | `NumbersInDialogue` | `ui` | `numbers_in_dialogue` |
 | `Misc` | `PartyMemberExtraInfo` | `ui` | `party_member_extra_info` |
 | `Misc` | `AutoQuickSave` | `ui` | `auto_quick_save` |
+| `Interface` | `ExpandWorldMap` | `ui` | `expand_world_map` |
 | `Main` | `EnableHighResolutionStencil` | `ui` | `enable_high_resolution_stencil` |
 | `Misc` | `ConsoleOutputPath` | `debug` | `console_output_path` |
 | `Misc` | `GaplessMusic` | `sound` | `gapless_music` |
@@ -203,11 +204,13 @@ CE defines several metarules that are not supported in Sfall.  Include [ce.h](fi
 
 ## Expanded world map
 
-CE supports `[ui] expand_world_map` in `fallout2.cfg`. Its default value of `-1`
-follows `[Interface] ExpandWorldMap` in `ddraw.ini`: `0` uses the original
+CE supports `[ui] expand_world_map` in `fallout2.cfg`: `0` (default) uses the original
 640×480 interface, `1` enables the 890×720 interface and adjusts town entrance
 positions, and `2` enables the expanded interface without adjusting entrance
-positions. The expanded layout shows 15 destination buttons and a 700×683 world
+positions. At startup, `[Interface] ExpandWorldMap` from `ddraw.ini` is migrated
+when the CE setting is missing (or still uses the former `-1` fallback). Explicit
+CE values take precedence; subsequent changes to `ddraw.ini` have no effect.
+The expanded layout shows 15 destination buttons and a 700×683 world
 viewport. The required 890×720 `art/intrface/worldmap.frm` is bundled in `ce.dat`.
 The layout requires a logical screen
 resolution of at least 890×720 (after applying the screen scale).
