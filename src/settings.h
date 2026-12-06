@@ -144,6 +144,9 @@ struct UISettings {
     // Expands barter/trade window vertically, adding a 4th item slot per side.
     bool expand_barter_window = false;
 
+    // -1 follows ddraw.ini ExpandWorldMap; 0 original, 1 expanded, 2 uncorrected town markers.
+    int expand_world_map = -1;
+
     // Scales the splash screen to fit the screen
     int splash_screen_size = 1;
 

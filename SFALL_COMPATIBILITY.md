@@ -200,3 +200,17 @@ CE defines several metarules that are not supported in Sfall.  Include [ce.h](fi
 | BestWeapon | `HOOK_BESTWEAPON` | 🚫 | - |
 | CanUseWeapon | `HOOK_CANUSEWEAPON` | ✅ | - |
 | BuildSfxWeapon | `HOOK_BUILDSFXWEAPON` | 🚫 | - |
+
+## Expanded world map
+
+CE supports `[ui] expand_world_map` in `fallout2.cfg`. Its default value of `-1`
+follows `[Interface] ExpandWorldMap` in `ddraw.ini`: `0` uses the original
+640×480 interface, `1` enables the 890×720 interface and adjusts town entrance
+positions, and `2` enables the expanded interface without adjusting entrance
+positions. The expanded layout shows 15 destination buttons and a 700×683 world
+viewport. It requires an 890×720 `art/intrface/worldmap.frm` and a logical screen
+resolution of at least 890×720 (after applying the screen scale).
+
+700×682 town images are drawn at their native size; smaller town images are
+scaled for the expanded viewport. CE falls back to the original layout when the
+screen, frame, or world dimensions cannot accommodate the expanded interface.

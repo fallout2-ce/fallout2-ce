@@ -1,4 +1,5 @@
 #include "worldmap.h"
+#include "worldmap_layout.h"
 
 #include <assert.h>
 #include <ctype.h>
@@ -49,6 +50,7 @@
 #include "scheduler.h"
 #include "scripts.h"
 #include "settings.h"
+#include "sfall_config.h"
 #include "sfall_global_scripts.h"
 #include "sfall_script_hooks.h"
 #include "skill.h"
@@ -60,6 +62,8 @@
 #include "window_manager.h"
 
 namespace fallout {
+
+static WorldmapLayout worldmapLayout;
 
 #define CITY_NAME_SIZE (40)
 #define TILE_WALK_MASK_NAME_SIZE (40)
@@ -73,37 +77,17 @@ namespace fallout {
 #define SUBTILE_GRID_WIDTH (7)
 #define SUBTILE_GRID_HEIGHT (6)
 
-#define WM_WINDOW_DIAL_X (532)
 #define WM_WINDOW_DIAL_Y (48)
 
-#define WM_TOWN_LIST_X (501)
 #define WM_TOWN_LIST_Y (135)
 #define WM_TOWN_LIST_WIDTH (119)
-#define WM_TOWN_LIST_HEIGHT (178)
 
-#define WM_TOWN_LIST_SCROLL_UP_X (480)
 #define WM_TOWN_LIST_SCROLL_UP_Y (137)
 
-#define WM_TOWN_LIST_SCROLL_DOWN_X (WM_TOWN_LIST_SCROLL_UP_X)
 #define WM_TOWN_LIST_SCROLL_DOWN_Y (152)
 
-#define WM_WINDOW_GLOBE_OVERLAY_X (495)
-#define WM_WINDOW_GLOBE_OVERLAY_Y (330)
-
-#define WM_WINDOW_CAR_X (514)
-#define WM_WINDOW_CAR_Y (336)
-
-#define WM_WINDOW_CAR_OVERLAY_X (499)
-#define WM_WINDOW_CAR_OVERLAY_Y (330)
-
-#define WM_WINDOW_CAR_FUEL_BAR_X (500)
-#define WM_WINDOW_CAR_FUEL_BAR_Y (339)
 #define WM_WINDOW_CAR_FUEL_BAR_HEIGHT (70)
 
-#define WM_TOWN_WORLD_SWITCH_X (519)
-#define WM_TOWN_WORLD_SWITCH_Y (439)
-
-#define WM_TOWN_LIST_VISIBLE_SLOT_COUNT (7)
 #define WM_TOWN_LIST_SLOT_HEIGHT (27)
 
 #define WM_TILE_WIDTH (350)
@@ -111,13 +95,8 @@ namespace fallout {
 
 #define WM_SUBTILE_SIZE (50)
 
-#define WM_WINDOW_WIDTH (640)
-#define WM_WINDOW_HEIGHT (480)
-
 #define WM_VIEW_X (22)
 #define WM_VIEW_Y (21)
-#define WM_VIEW_WIDTH (450)
-#define WM_VIEW_HEIGHT (443)
 
 enum EncounterSubInfoFlag : int {
     ENCOUNTER_SUBINFO_NONE = 0x00,
@@ -527,6 +506,7 @@ static void wmGenDataSetStartWorldPos();
 static bool wmGetStartWorldMapConfigValue(const char* key, int* valuePtr);
 static void wmGenDataClampWorldPosToBounds();
 static void wmSetStartWorldView();
+static void wmUpdateViewportBounds();
 static int wmWorldMapSaveTempData();
 static int wmWorldMapLoadTempData();
 static int wmConfigInit();
@@ -587,6 +567,7 @@ static void wmPartyInitWalking(int x, int y);
 static bool wmTravelTickDue(unsigned int now);
 static void wmPartyWalkingStep();
 static void wmInterfaceScrollTabsStart(int delta);
+static int wmQuickDestinationRow(int keyCode);
 static void wmInterfaceScrollTabsStop();
 static void wmInterfaceScrollTabsUpdate();
 static int wmInterfaceInit();
@@ -1020,7 +1001,10 @@ static int wmRndOriginalCenterTile;
 static Config* pConfigCfg;
 
 // 0x672FD8 wmTownMapSubButtonIds
-static int wmTownMapSubButtonIds[WM_TOWN_LIST_VISIBLE_SLOT_COUNT];
+static int wmTownMapSubButtonIds[WorldmapLayout::maxVisibleSlots];
+
+// Separate mouse-button events from keyboard shortcuts (Ctrl-F1 through Ctrl-F7).
+static constexpr int townListButtonEvent = 2000;
 
 // 0x672FF4 wmEncBaseTypeList
 static Encounter* wmEncBaseTypeList;
@@ -1465,8 +1449,7 @@ int wmWorldMap_init()
 
     wmGenDataClampWorldPosToBounds();
 
-    wmGenData.viewportMaxX = WM_TILE_WIDTH * wmNumHorizontalTiles - WM_VIEW_WIDTH;
-    wmGenData.viewportMaxY = WM_TILE_HEIGHT * (wmMaxTileNum / wmNumHorizontalTiles) - WM_VIEW_HEIGHT;
+    wmUpdateViewportBounds();
     wmSetStartWorldView();
     circleBlendTable = _getColorBlendTable(COLOR_GREEN);
 
@@ -1503,6 +1486,7 @@ int wmWorldMap_init()
 // 0x4BC984 wmGenDataInit
 static int wmGenDataInit()
 {
+    worldmapLayout = { };
     gDidMeetFrankHorrigan = false;
     wmGenData.currentAreaId = CITY_INVALID;
     wmGenDataSetStartWorldPos();
@@ -1667,6 +1651,15 @@ static void wmGenDataClampWorldPosToBounds()
     wmGenData.worldPosY = std::clamp(wmGenData.worldPosY, 0, worldMaxY - 1);
 }
 
+static void wmUpdateViewportBounds()
+{
+    int columns = std::max(wmNumHorizontalTiles, 1);
+    wmGenData.viewportMaxX = std::max(0, WM_TILE_WIDTH * wmNumHorizontalTiles - worldmapLayout.viewWidth());
+    wmGenData.viewportMaxY = std::max(0, WM_TILE_HEIGHT * (wmMaxTileNum / columns) - worldmapLayout.viewHeight());
+    wmWorldOffsetX = std::clamp(wmWorldOffsetX, 0, wmGenData.viewportMaxX);
+    wmWorldOffsetY = std::clamp(wmWorldOffsetY, 0, wmGenData.viewportMaxY);
+}
+
 static void wmSetStartWorldView()
 {
     wmWorldOffsetX = 0;
@@ -1741,6 +1734,8 @@ void wmWorldMap_exit()
 // 0x4BCEF8 wmWorldMap_reset
 int wmWorldMap_reset()
 {
+    worldmapLayout = { };
+    wmUpdateViewportBounds();
     wmWorldOffsetX = 0;
     wmWorldOffsetY = 0;
     wmResetTerrainInfo();
@@ -1841,6 +1836,8 @@ int wmWorldMap_save(File* stream)
 // 0x4BD28C wmWorldMap_load
 int wmWorldMap_load(File* stream)
 {
+    worldmapLayout = { };
+    wmUpdateViewportBounds();
     wmResetTrailMarkers();
     wmResetTerrainInfo();
 
@@ -3464,7 +3461,7 @@ static int wmWorldMapFunc(int a1)
         bool terrainInfoIsVisible = (worldmapTerrainInfo || !wmTownTitleOverrides.empty())
             && !wmGenData.isWalking
             && wmCursorIsVisible()
-            && mouseHitTestInWindow(wmBkWin, WM_VIEW_X, WM_VIEW_Y, WM_VIEW_WIDTH + WM_VIEW_X, WM_VIEW_HEIGHT + WM_VIEW_Y)
+            && mouseHitTestInWindow(wmBkWin, WM_VIEW_X, WM_VIEW_Y, worldmapLayout.viewWidth() + WM_VIEW_X, worldmapLayout.viewHeight() + WM_VIEW_Y)
             && abs(wmGenData.worldPosX - worldX) < 8
             && abs(wmGenData.worldPosY - worldY) < 6
             && wmGetHotspotText() != nullptr;
@@ -3589,7 +3586,7 @@ static int wmWorldMapFunc(int a1)
         }
 
         if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None && (mouseEvent & MouseButtonEvent::LeftButtonRepeat) == MouseButtonEvent::None) {
-            if (mouseHitTestInWindow(wmBkWin, WM_VIEW_X, WM_VIEW_Y, WM_VIEW_WIDTH + WM_VIEW_X, WM_VIEW_HEIGHT + WM_VIEW_Y)) {
+            if (mouseHitTestInWindow(wmBkWin, WM_VIEW_X, WM_VIEW_Y, worldmapLayout.viewWidth() + WM_VIEW_X, worldmapLayout.viewHeight() + WM_VIEW_Y)) {
                 if (!wmGenData.isWalking && !mousePressed && abs(wmGenData.worldPosX - worldX) < 5 && abs(wmGenData.worldPosY - worldY) < 5) {
                     mousePressed = true;
                     wmInterfaceRefresh();
@@ -3654,7 +3651,7 @@ static int wmWorldMapFunc(int a1)
                     }
                 }
             } else {
-                if (mouseHitTestInWindow(wmBkWin, WM_VIEW_X, WM_VIEW_Y, WM_VIEW_WIDTH + WM_VIEW_X, WM_VIEW_HEIGHT + WM_VIEW_Y)) {
+                if (mouseHitTestInWindow(wmBkWin, WM_VIEW_X, WM_VIEW_Y, worldmapLayout.viewWidth() + WM_VIEW_X, worldmapLayout.viewHeight() + WM_VIEW_Y)) {
                     wmPartyInitWalking(worldX, worldY);
                 }
 
@@ -3710,8 +3707,8 @@ static int wmWorldMapFunc(int a1)
             wmInterfaceScrollTabsStart(-WM_TOWN_LIST_SLOT_HEIGHT);
         } else if (keyCode == KEY_CTRL_ARROW_DOWN) {
             wmInterfaceScrollTabsStart(WM_TOWN_LIST_SLOT_HEIGHT);
-        } else if (keyCode >= KEY_CTRL_F1 && keyCode <= KEY_CTRL_F7) {
-            int quickDestinationIndex = wmGenData.tabsOffsetY / WM_TOWN_LIST_SLOT_HEIGHT + (keyCode - KEY_CTRL_F1);
+        } else if (wmQuickDestinationRow(keyCode) != -1) {
+            int quickDestinationIndex = wmGenData.tabsOffsetY / WM_TOWN_LIST_SLOT_HEIGHT + wmQuickDestinationRow(keyCode);
             if (quickDestinationIndex < wmLabelCount) {
                 City areaIdx = static_cast<City>(wmLabelList[quickDestinationIndex]);
                 CityInfo* city = &(wmAreaInfoList[areaIdx]);
@@ -3732,13 +3729,13 @@ static int wmWorldMapFunc(int a1)
             int wheelY;
             mouseGetWheel(&wheelX, &wheelY);
 
-            if (mouseHitTestInWindow(wmBkWin, WM_VIEW_X, WM_VIEW_Y, WM_VIEW_WIDTH + WM_VIEW_X, WM_VIEW_HEIGHT + WM_VIEW_Y)) {
+            if (mouseHitTestInWindow(wmBkWin, WM_VIEW_X, WM_VIEW_Y, worldmapLayout.viewWidth() + WM_VIEW_X, worldmapLayout.viewHeight() + WM_VIEW_Y)) {
                 wmInterfaceScrollPixel(20, 20, wheelX, -wheelY, nullptr, true);
             } else if (mouseHitTestInWindow(wmBkWin,
-                           WM_TOWN_LIST_X,
+                           worldmapLayout.listX(),
                            WM_TOWN_LIST_Y,
-                           WM_TOWN_LIST_X + WM_TOWN_LIST_WIDTH,
-                           WM_TOWN_LIST_Y + WM_TOWN_LIST_HEIGHT)) {
+                           worldmapLayout.listX() + WM_TOWN_LIST_WIDTH,
+                           WM_TOWN_LIST_Y + worldmapLayout.listHeight())) {
                 if (wheelY != 0) {
                     wmInterfaceScrollTabsStart(wheelY > 0 ? -WM_TOWN_LIST_SLOT_HEIGHT : WM_TOWN_LIST_SLOT_HEIGHT);
                 }
@@ -3780,8 +3777,8 @@ int wmCheckGameAreaEvents()
 // 0x4C05C4 wmInterfaceCenterOnParty
 static int wmInterfaceCenterOnParty()
 {
-    wmWorldOffsetX = std::clamp(wmGenData.worldPosX - 203, 0, wmGenData.viewportMaxX);
-    wmWorldOffsetY = std::clamp(wmGenData.worldPosY - 200, 0, wmGenData.viewportMaxY);
+    wmWorldOffsetX = std::clamp(wmGenData.worldPosX - (worldmapLayout.viewWidth() / 2 - WM_VIEW_X), 0, wmGenData.viewportMaxX);
+    wmWorldOffsetY = std::clamp(wmGenData.worldPosY - (worldmapLayout.viewHeight() / 2 - WM_VIEW_Y), 0, wmGenData.viewportMaxY);
 
     wmInterfaceRefresh();
 
@@ -4943,11 +4940,28 @@ static void wmPartyWalkingStep()
     }
 }
 
+static int wmQuickDestinationRow(int keyCode)
+{
+    if (keyCode >= KEY_CTRL_F1 && keyCode <= KEY_CTRL_F7) {
+        return keyCode - KEY_CTRL_F1;
+    }
+    if (keyCode >= townListButtonEvent && keyCode < townListButtonEvent + worldmapLayout.visibleSlots()) {
+        return keyCode - townListButtonEvent;
+    }
+    return -1;
+}
+
+static int wmTabsScrollLimit()
+{
+    // Preserve space for the skipped first tab and trailing artwork in WMTABS.
+    constexpr int tabsArtworkPadding = 41;
+    return std::max(0, wmGenData.tabsBackgroundFrmImage.getHeight() - (WM_TOWN_LIST_SLOT_HEIGHT * worldmapLayout.visibleSlots() + tabsArtworkPadding));
+}
+
 // 0x4C219C wmInterfaceScrollTabsStart
 static void wmInterfaceScrollTabsStart(int delta)
 {
-    int tabsScrollMaxOffsetY = std::max(0,
-        wmGenData.tabsBackgroundFrmImage.getHeight() - (WM_TOWN_LIST_HEIGHT + 52));
+    int tabsScrollMaxOffsetY = wmTabsScrollLimit();
 
     // SFALL: Fix world map cities list scrolling bug that might leave buttons
     // in the disabled state.
@@ -4967,7 +4981,7 @@ static void wmInterfaceScrollTabsStart(int delta)
         return;
     }
 
-    for (int index = 0; index < WM_TOWN_LIST_VISIBLE_SLOT_COUNT; index++) {
+    for (int index = 0; index < worldmapLayout.visibleSlots(); index++) {
         buttonDisable(wmTownMapSubButtonIds[index]);
     }
 
@@ -4979,7 +4993,7 @@ static void wmInterfaceScrollTabsStop()
 {
     wmGenData.tabsScrollingDelta = 0;
 
-    for (int index = 0; index < WM_TOWN_LIST_VISIBLE_SLOT_COUNT; index++) {
+    for (int index = 0; index < worldmapLayout.visibleSlots(); index++) {
         buttonEnable(wmTownMapSubButtonIds[index]);
     }
 }
@@ -5005,6 +5019,34 @@ static void wmInterfaceScrollTabsUpdate()
             }
         }
     }
+}
+
+static bool wmSelectLayout()
+{
+    worldmapLayout = { };
+    int expandMode = settings.ui.expand_world_map;
+    if (expandMode == -1) {
+        expandMode = 0;
+        configGetInt(&gSfallConfig, "Interface", "ExpandWorldMap", &expandMode);
+    }
+    if (expandMode > 0 && screenGetWidth() >= WorldmapLayout::expandedWidth && screenGetHeight() >= WorldmapLayout::expandedHeight
+        && _backgroundFrmImage.lock(FrmId(OBJ_TYPE_INTERFACE, "worldmap.frm"))) {
+        worldmapLayout = WorldmapLayout::select(expandMode, screenGetWidth(), screenGetHeight(),
+            _backgroundFrmImage.getWidth(), _backgroundFrmImage.getHeight(),
+            WM_TILE_WIDTH * wmNumHorizontalTiles,
+            WM_TILE_HEIGHT * (wmMaxTileNum / std::max(wmNumHorizontalTiles, 1)));
+        if (!worldmapLayout.expanded) {
+            _backgroundFrmImage.unlock();
+        }
+    }
+    if (!_backgroundFrmImage.isLocked()
+        && !_backgroundFrmImage.lock(InterfaceFrameId::WorldMapDialogBox)) {
+        return false;
+    }
+
+    wmUpdateViewportBounds();
+
+    return true;
 }
 
 // 0x4C2324 wmInterfaceInit
@@ -5045,14 +5087,14 @@ static int wmInterfaceInit()
     // CE: Stop all animations.
     animationStop();
 
-    int worldmapWindowX = (screenGetWidth() - WM_WINDOW_WIDTH) / 2;
-    int worldmapWindowY = (screenGetHeight() - WM_WINDOW_HEIGHT) / 2;
-    wmBkWin = windowCreate(worldmapWindowX, worldmapWindowY, WM_WINDOW_WIDTH, WM_WINDOW_HEIGHT, COLOR_BLACK, WINDOW_MOVE_ON_TOP);
-    if (wmBkWin == -1) {
+    if (!wmSelectLayout()) {
         return -1;
     }
 
-    if (!_backgroundFrmImage.lock(InterfaceFrameId::WorldMapDialogBox)) {
+    int worldmapWindowX = (screenGetWidth() - worldmapLayout.width()) / 2;
+    int worldmapWindowY = (screenGetHeight() - worldmapLayout.height()) / 2;
+    wmBkWin = windowCreate(worldmapWindowX, worldmapWindowY, worldmapLayout.width(), worldmapLayout.height(), COLOR_BLACK, WINDOW_MOVE_ON_TOP);
+    if (wmBkWin == -1) {
         return -1;
     }
 
@@ -5067,12 +5109,7 @@ static int wmInterfaceInit()
         return -1;
     }
 
-    blitBufferToBuffer(_backgroundFrmImage.getData(),
-        _backgroundFrmImage.getWidth(),
-        _backgroundFrmImage.getHeight(),
-        _backgroundFrmImage.getWidth(),
-        wmBkWinBuf,
-        WM_WINDOW_WIDTH);
+    blitBuffer2D(_backgroundFrmImage.getBuffer(), Buffer2D(wmBkWinBuf, worldmapLayout.width(), worldmapLayout.height()));
 
     for (CitySize citySize = CITY_SIZE_FIRST; citySize < CITY_SIZE_COUNT; citySize++) {
         CitySizeDescription* citySizeDescription = &(wmSphereData[citySize]);
@@ -5145,8 +5182,8 @@ static int wmInterfaceInit()
 
     // create town/world switch button
     int switchBtn = buttonCreate(wmBkWin,
-        WM_TOWN_WORLD_SWITCH_X,
-        WM_TOWN_WORLD_SWITCH_Y,
+        worldmapLayout.switchX(),
+        worldmapLayout.switchY(),
         wmGenData.redButtonNormalFrmImage.getWidth(),
         wmGenData.redButtonNormalFrmImage.getHeight(),
         -1,
@@ -5163,16 +5200,16 @@ static int wmInterfaceInit()
         buttonSetCallbacks(switchBtn, _gsound_red_butt_press, _gsound_red_butt_release);
     }
 
-    for (int index = 0; index < WM_TOWN_LIST_VISIBLE_SLOT_COUNT; index++) {
+    for (int index = 0; index < worldmapLayout.visibleSlots(); index++) {
         wmTownMapSubButtonIds[index] = buttonCreate(wmBkWin,
-            508,
+            worldmapLayout.rightX(508),
             138 + WM_TOWN_LIST_SLOT_HEIGHT * index,
             wmGenData.redButtonNormalFrmImage.getWidth(),
             wmGenData.redButtonNormalFrmImage.getHeight(),
             -1,
             -1,
             -1,
-            KEY_CTRL_F1 + index,
+            townListButtonEvent + index,
             wmGenData.redButtonNormalFrmImage.getData(),
             wmGenData.redButtonPressedFrmImage.getData(),
             nullptr,
@@ -5208,7 +5245,7 @@ static int wmInterfaceInit()
 
     // Scroll up button.
     int scrollUpBtn = buttonCreate(wmBkWin,
-        WM_TOWN_LIST_SCROLL_UP_X,
+        worldmapLayout.scrollX(),
         WM_TOWN_LIST_SCROLL_UP_Y,
         wmGenData.scrollUpButtonFrmImages[WORLDMAP_ARROW_FRM_NORMAL].getWidth(),
         wmGenData.scrollUpButtonFrmImages[WORLDMAP_ARROW_FRM_NORMAL].getHeight(),
@@ -5228,7 +5265,7 @@ static int wmInterfaceInit()
 
     // Scroll down button.
     int scrollDownBtn = buttonCreate(wmBkWin,
-        WM_TOWN_LIST_SCROLL_DOWN_X,
+        worldmapLayout.scrollX(),
         WM_TOWN_LIST_SCROLL_DOWN_Y,
         wmGenData.scrollDownButtonFrmImages[WORLDMAP_ARROW_FRM_NORMAL].getWidth(),
         wmGenData.scrollDownButtonFrmImages[WORLDMAP_ARROW_FRM_NORMAL].getHeight(),
@@ -5265,6 +5302,10 @@ static int wmInterfaceInit()
         return -1;
     }
 
+    wmGenData.tabsOffsetY = std::clamp(wmGenData.tabsOffsetY, 0,
+        wmTabsScrollLimit());
+    wmGenData.oldTabsOffsetY = wmGenData.tabsOffsetY;
+    wmGenData.tabsScrollingDelta = 0;
     wmInterfaceWasInitialized = 1;
 
     if (wmInterfaceRefresh() == -1) {
@@ -5758,6 +5799,10 @@ static int wmTileGrabArt(int tileIdx)
 // 0x4C3830 wmInterfaceRefresh
 static int wmInterfaceRefresh()
 {
+    const int windowWidth = worldmapLayout.width();
+    const int viewWidth = worldmapLayout.viewWidth();
+    const int viewHeight = worldmapLayout.viewHeight();
+
     if (wmInterfaceWasInitialized != 1) {
         return 0;
     }
@@ -5772,11 +5817,11 @@ static int wmInterfaceRefresh()
     int y = 0;
     int x = 0;
     int v0 = wmWorldOffsetY / WM_TILE_HEIGHT * wmNumHorizontalTiles + wmWorldOffsetX / WM_TILE_WIDTH % wmNumHorizontalTiles;
-    while (y < WM_VIEW_HEIGHT) {
+    while (y < viewHeight) {
         x = 0;
         int v23 = 0;
         int height = WM_TILE_HEIGHT;
-        while (x < WM_VIEW_WIDTH) {
+        while (x < viewWidth) {
             if (wmTileGrabArt(v0) == -1) {
                 return -1;
             }
@@ -5789,8 +5834,8 @@ static int wmInterfaceRefresh()
                 width = v19;
             }
 
-            if (width + x > WM_VIEW_WIDTH) {
-                width = WM_VIEW_WIDTH - x;
+            if (width + x > viewWidth) {
+                width = viewWidth - x;
             }
 
             height = WM_TILE_HEIGHT;
@@ -5799,8 +5844,8 @@ static int wmInterfaceRefresh()
                 srcX += v21;
             }
 
-            if (height + y > WM_VIEW_HEIGHT) {
-                height = WM_VIEW_HEIGHT - y;
+            if (height + y > viewHeight) {
+                height = viewHeight - y;
             }
 
             TileInfo* tileInfo = &(wmTileInfoList[v0]);
@@ -5808,8 +5853,8 @@ static int wmInterfaceRefresh()
                 width,
                 height,
                 WM_TILE_WIDTH,
-                wmBkWinBuf + WM_WINDOW_WIDTH * (y + WM_VIEW_Y) + WM_VIEW_X + x,
-                WM_WINDOW_WIDTH);
+                wmBkWinBuf + windowWidth * (y + WM_VIEW_Y) + WM_VIEW_X + x,
+                windowWidth);
             v0++;
 
             x += width;
@@ -5835,18 +5880,18 @@ static int wmInterfaceRefresh()
     // Hide unknown subtiles, dim unvisited.
     int v25 = wmWorldOffsetX / WM_TILE_WIDTH % wmNumHorizontalTiles + wmWorldOffsetY / WM_TILE_HEIGHT * wmNumHorizontalTiles;
     int v30 = 0;
-    while (v30 < WM_VIEW_HEIGHT) {
+    while (v30 < viewHeight) {
         int v24 = 0;
         int v33 = 0;
         int v29 = WM_TILE_HEIGHT;
-        while (v33 < WM_VIEW_WIDTH) {
+        while (v33 < viewWidth) {
             int v31 = WM_TILE_WIDTH;
             if (v33 == 0) {
                 v31 = WM_TILE_WIDTH - v17;
             }
 
-            if (v33 + v31 > WM_VIEW_WIDTH) {
-                v31 = WM_VIEW_WIDTH - v33;
+            if (v33 + v31 > viewWidth) {
+                v31 = viewWidth - v33;
             }
 
             v29 = WM_TILE_HEIGHT;
@@ -5854,8 +5899,8 @@ static int wmInterfaceRefresh()
                 v29 -= v18;
             }
 
-            if (v30 + v29 > WM_VIEW_HEIGHT) {
-                v29 = WM_VIEW_HEIGHT - v30;
+            if (v30 + v29 > viewHeight) {
+                v29 = viewHeight - v30;
             }
 
             int v32;
@@ -5908,6 +5953,8 @@ static int wmInterfaceRefresh()
 // 0x4C3C9C wmInterfaceRefreshDate
 static void wmInterfaceRefreshDate(bool shouldRefreshWindow)
 {
+    const int windowWidth = worldmapLayout.width();
+
     int month;
     int day;
     int year;
@@ -5921,35 +5968,35 @@ static void wmInterfaceRefreshDate(bool shouldRefreshWindow)
     int numbersFrmHeight = wmGenData.numbersFrmImage.getHeight();
     unsigned char* numbersFrmData = wmGenData.numbersFrmImage.getData();
 
-    dest += WM_WINDOW_WIDTH * 12 + 487;
-    blitBufferToBuffer(numbersFrmData + 9 * (day / 10), 9, numbersFrmHeight, numbersFrmWidth, dest, WM_WINDOW_WIDTH);
-    blitBufferToBuffer(numbersFrmData + 9 * (day % 10), 9, numbersFrmHeight, numbersFrmWidth, dest + 9, WM_WINDOW_WIDTH);
+    dest += windowWidth * 12 + worldmapLayout.rightX(487);
+    blitBufferToBuffer(numbersFrmData + 9 * (day / 10), 9, numbersFrmHeight, numbersFrmWidth, dest, windowWidth);
+    blitBufferToBuffer(numbersFrmData + 9 * (day % 10), 9, numbersFrmHeight, numbersFrmWidth, dest + 9, windowWidth);
 
     int monthsFrmWidth = wmGenData.monthsFrmImage.getWidth();
     unsigned char* monthsFrmData = wmGenData.monthsFrmImage.getData();
-    blitBufferToBuffer(monthsFrmData + monthsFrmWidth * 15 * month, 29, 14, 29, dest + WM_WINDOW_WIDTH + 26, WM_WINDOW_WIDTH);
+    blitBufferToBuffer(monthsFrmData + monthsFrmWidth * 15 * month, 29, 14, 29, dest + windowWidth + 26, windowWidth);
 
     dest += 98;
     for (int index = 0; index < 4; index++) {
         dest -= 9;
-        blitBufferToBuffer(numbersFrmData + 9 * (year % 10), 9, numbersFrmHeight, numbersFrmWidth, dest, WM_WINDOW_WIDTH);
+        blitBufferToBuffer(numbersFrmData + 9 * (year % 10), 9, numbersFrmHeight, numbersFrmWidth, dest, windowWidth);
         year /= 10;
     }
 
     int gameTimeHour = gameTimeGetHour();
     dest += 72;
     for (int index = 0; index < 4; index++) {
-        blitBufferToBuffer(numbersFrmData + 9 * (gameTimeHour % 10), 9, numbersFrmHeight, numbersFrmWidth, dest, WM_WINDOW_WIDTH);
+        blitBufferToBuffer(numbersFrmData + 9 * (gameTimeHour % 10), 9, numbersFrmHeight, numbersFrmWidth, dest, windowWidth);
         dest -= 9;
         gameTimeHour /= 10;
     }
 
     if (shouldRefreshWindow) {
         Rect rect;
-        rect.left = 487;
+        rect.left = worldmapLayout.rightX(487);
         rect.top = 12;
         rect.bottom = numbersFrmHeight + 12;
-        rect.right = 630;
+        rect.right = worldmapLayout.rightX(630);
         windowRefreshRect(wmBkWin, &rect);
     }
 }
@@ -6003,6 +6050,8 @@ static int wmMatchWorldPosToArea(int x, int y, City* areaIdxPtr)
 // CE: Safe city overlay drawing with proper bounds checking
 static int wmInterfaceDrawCircleOverlaySafe(CityInfo* city, CitySizeDescription* citySizeDescription, unsigned char* dest, int xArg, int yArg)
 {
+    const int windowWidth = worldmapLayout.width();
+
     MessageListItem messageListItem;
     char name[CITY_NAME_SIZE];
     if (!wmTownNamesHidden) {
@@ -6035,8 +6084,8 @@ static int wmInterfaceDrawCircleOverlaySafe(CityInfo* city, CitySizeDescription*
     // Viewport boundaries
     int viewportLeft = WM_VIEW_X;
     int viewportTop = WM_VIEW_Y;
-    int viewportRight = WM_VIEW_X + WM_VIEW_WIDTH;
-    int viewportBottom = WM_VIEW_Y + WM_VIEW_HEIGHT;
+    int viewportRight = WM_VIEW_X + worldmapLayout.viewWidth();
+    int viewportBottom = WM_VIEW_Y + worldmapLayout.viewHeight();
 
     // Overall screen position for the content bounding box's top-left
     int screenContentBoxX = xArg + contentMinXRel;
@@ -6077,10 +6126,10 @@ static int wmInterfaceDrawCircleOverlaySafe(CityInfo* city, CitySizeDescription*
         if (bgDstXInBuffer >= 0 && bgDstYInBuffer >= 0 && bgDstXInBuffer + bgFinalCopyWidth <= WM_OVERLAY_BUFFER_SIZE && bgDstYInBuffer + bgFinalCopyHeight <= WM_OVERLAY_BUFFER_SIZE) {
 
             blitBufferToBuffer(
-                dest + bgCopyClippedSrcY * WM_WINDOW_WIDTH + bgCopyClippedSrcX, // Source from main screen
+                dest + bgCopyClippedSrcY * windowWidth + bgCopyClippedSrcX, // Source from main screen
                 bgFinalCopyWidth,
                 bgFinalCopyHeight,
-                WM_WINDOW_WIDTH,
+                windowWidth,
                 wmOverlayOffscreenBuf + bgDstYInBuffer * WM_OVERLAY_BUFFER_SIZE + bgDstXInBuffer, // Dest in offscreen
                 WM_OVERLAY_BUFFER_SIZE);
         }
@@ -6135,13 +6184,13 @@ static int wmInterfaceDrawCircleOverlaySafe(CityInfo* city, CitySizeDescription*
     int blitWidth = std::min(finalBlitDstXScreen + contentActualWidth, viewportRight) - clippedFinalDstXScreen;
     int blitHeight = std::min(finalBlitDstYScreen + contentActualHeight, viewportBottom) - clippedFinalDstYScreen;
 
-    if (blitWidth > 0 && blitHeight > 0 && clippedFinalSrcXOffscreen >= 0 && clippedFinalSrcYOffscreen >= 0 && clippedFinalSrcXOffscreen + blitWidth <= WM_OVERLAY_BUFFER_SIZE && clippedFinalSrcYOffscreen + blitHeight <= WM_OVERLAY_BUFFER_SIZE && clippedFinalDstXScreen >= 0 && clippedFinalDstYScreen >= 0 && clippedFinalDstXScreen + blitWidth <= WM_WINDOW_WIDTH && clippedFinalDstYScreen + blitHeight <= WM_WINDOW_HEIGHT) {
+    if (blitWidth > 0 && blitHeight > 0 && clippedFinalSrcXOffscreen >= 0 && clippedFinalSrcYOffscreen >= 0 && clippedFinalSrcXOffscreen + blitWidth <= WM_OVERLAY_BUFFER_SIZE && clippedFinalSrcYOffscreen + blitHeight <= WM_OVERLAY_BUFFER_SIZE && clippedFinalDstXScreen >= 0 && clippedFinalDstYScreen >= 0 && clippedFinalDstXScreen + blitWidth <= windowWidth && clippedFinalDstYScreen + blitHeight <= worldmapLayout.height()) {
         blitBufferToBuffer(
             wmOverlayOffscreenBuf + clippedFinalSrcYOffscreen * WM_OVERLAY_BUFFER_SIZE + clippedFinalSrcXOffscreen,
             blitWidth, blitHeight,
             WM_OVERLAY_BUFFER_SIZE,
-            dest + clippedFinalDstYScreen * WM_WINDOW_WIDTH + clippedFinalDstXScreen,
-            WM_WINDOW_WIDTH);
+            dest + clippedFinalDstYScreen * windowWidth + clippedFinalDstXScreen,
+            windowWidth);
     }
     return 0;
 }
@@ -6149,6 +6198,8 @@ static int wmInterfaceDrawCircleOverlaySafe(CityInfo* city, CitySizeDescription*
 // 0x4C3FA8 wmInterfaceDrawCircleOverlay
 static int wmInterfaceDrawCircleOverlay(CityInfo* city, CitySizeDescription* citySizeDescription, unsigned char* dest, int x, int y)
 {
+    const int windowWidth = worldmapLayout.width();
+
     _dark_translucent_trans_buf_to_buf(citySizeDescription->frmImage.getData(),
         citySizeDescription->frmImage.getWidth(),
         citySizeDescription->frmImage.getHeight(),
@@ -6156,14 +6207,14 @@ static int wmInterfaceDrawCircleOverlay(CityInfo* city, CitySizeDescription* cit
         dest,
         x,
         y,
-        WM_WINDOW_WIDTH,
+        windowWidth,
         0x10000,
         circleBlendTable,
         _commonGrayTable);
 
     // CE: Slightly increase whitespace between cirle and city name.
     int nameY = y + citySizeDescription->frmImage.getHeight() + 3;
-    int maxY = 464 - fontGetLineHeight();
+    int maxY = WM_VIEW_Y + worldmapLayout.viewHeight() - fontGetLineHeight();
     if (!wmTownNamesHidden && nameY < maxY) {
         MessageListItem messageListItem;
         char name[40];
@@ -6175,10 +6226,10 @@ static int wmInterfaceDrawCircleOverlay(CityInfo* city, CitySizeDescription* cit
         }
 
         int width = fontGetStringWidth(name);
-        fontDrawText(dest + WM_WINDOW_WIDTH * nameY + x + citySizeDescription->frmImage.getWidth() / 2 - width / 2,
+        fontDrawText(dest + windowWidth * nameY + x + citySizeDescription->frmImage.getWidth() / 2 - width / 2,
             name,
             width,
-            WM_WINDOW_WIDTH,
+            windowWidth,
             COLOR_GREEN | DRAW_TEXT_FLAG_SHADOWED);
     }
 
@@ -6205,6 +6256,10 @@ static void wmInterfaceDrawSubTileRectFogged(unsigned char* dest, int width, int
 // 0x4C40E4 wmInterfaceDrawSubTileList
 static int wmInterfaceDrawSubTileList(TileInfo* tileInfo, int column, int row, int x, int y, int a6)
 {
+    const int windowWidth = worldmapLayout.width();
+    const int viewWidth = worldmapLayout.viewWidth();
+    const int viewHeight = worldmapLayout.viewHeight();
+
     SubtileInfo* subtileInfo = &(tileInfo->subtiles[row][column]);
 
     int destY = y;
@@ -6220,8 +6275,8 @@ static int wmInterfaceDrawSubTileList(TileInfo* tileInfo, int column, int row, i
         destY = WM_VIEW_Y;
     }
 
-    if (height + y > WM_VIEW_Y + WM_VIEW_HEIGHT) {
-        height -= height + y - (WM_VIEW_Y + WM_VIEW_HEIGHT);
+    if (height + y > WM_VIEW_Y + viewHeight) {
+        height -= height + y - (WM_VIEW_Y + viewHeight);
     }
 
     int width = WM_SUBTILE_SIZE * a6;
@@ -6230,18 +6285,18 @@ static int wmInterfaceDrawSubTileList(TileInfo* tileInfo, int column, int row, i
         width -= WM_VIEW_X - x;
     }
 
-    if (width + x > WM_VIEW_X + WM_VIEW_WIDTH) {
-        width -= width + x - (WM_VIEW_X + WM_VIEW_WIDTH);
+    if (width + x > WM_VIEW_X + viewWidth) {
+        width -= width + x - (WM_VIEW_X + viewWidth);
     }
 
     if (width > 0 && height > 0) {
-        unsigned char* dest = wmBkWinBuf + WM_WINDOW_WIDTH * destY + destX;
+        unsigned char* dest = wmBkWinBuf + windowWidth * destY + destX;
         switch (subtileInfo->state) {
         case SUBTILE_STATE_UNKNOWN:
-            bufferFill(dest, width, height, WM_WINDOW_WIDTH, COLOR_BLACK);
+            bufferFill(dest, width, height, windowWidth, COLOR_BLACK);
             break;
         case SUBTILE_STATE_KNOWN:
-            wmInterfaceDrawSubTileRectFogged(dest, width, height, WM_WINDOW_WIDTH);
+            wmInterfaceDrawSubTileRectFogged(dest, width, height, windowWidth);
             break;
         default:
             break;
@@ -6254,6 +6309,10 @@ static int wmInterfaceDrawSubTileList(TileInfo* tileInfo, int column, int row, i
 // 0x4C41EC wmDrawCursorStopped
 static int wmDrawCursorStopped()
 {
+    const int windowWidth = worldmapLayout.width();
+    const int viewWidth = worldmapLayout.viewWidth();
+    const int viewHeight = worldmapLayout.viewHeight();
+
     unsigned char* src;
     int width;
     int height;
@@ -6273,19 +6332,19 @@ static int wmDrawCursorStopped()
             height = wmGenData.locationMarkerFrmImage.getHeight();
         }
 
-        if (wmGenData.worldPosX >= wmWorldOffsetX && wmGenData.worldPosX < wmWorldOffsetX + WM_VIEW_WIDTH
-            && wmGenData.worldPosY >= wmWorldOffsetY && wmGenData.worldPosY < wmWorldOffsetY + WM_VIEW_HEIGHT) {
-            blitBufferToBufferTrans(src, width, height, width, wmBkWinBuf + WM_WINDOW_WIDTH * (WM_VIEW_Y - wmWorldOffsetY + wmGenData.worldPosY - height / 2) + WM_VIEW_X - wmWorldOffsetX + wmGenData.worldPosX - width / 2, WM_WINDOW_WIDTH);
+        if (wmGenData.worldPosX >= wmWorldOffsetX && wmGenData.worldPosX < wmWorldOffsetX + viewWidth
+            && wmGenData.worldPosY >= wmWorldOffsetY && wmGenData.worldPosY < wmWorldOffsetY + viewHeight) {
+            blitBufferToBufferTrans(src, width, height, width, wmBkWinBuf + windowWidth * (WM_VIEW_Y - wmWorldOffsetY + wmGenData.worldPosY - height / 2) + WM_VIEW_X - wmWorldOffsetX + wmGenData.worldPosX - width / 2, windowWidth);
         }
 
-        if (wmGenData.walkDestinationX >= wmWorldOffsetX && wmGenData.walkDestinationX < wmWorldOffsetX + WM_VIEW_WIDTH
-            && wmGenData.walkDestinationY >= wmWorldOffsetY && wmGenData.walkDestinationY < wmWorldOffsetY + WM_VIEW_HEIGHT) {
+        if (wmGenData.walkDestinationX >= wmWorldOffsetX && wmGenData.walkDestinationX < wmWorldOffsetX + viewWidth
+            && wmGenData.walkDestinationY >= wmWorldOffsetY && wmGenData.walkDestinationY < wmWorldOffsetY + viewHeight) {
             blitBufferToBufferTrans(wmGenData.destinationMarkerFrmImage.getData(),
                 wmGenData.destinationMarkerFrmImage.getWidth(),
                 wmGenData.destinationMarkerFrmImage.getHeight(),
                 wmGenData.destinationMarkerFrmImage.getWidth(),
-                wmBkWinBuf + WM_WINDOW_WIDTH * (WM_VIEW_Y - wmWorldOffsetY + wmGenData.walkDestinationY - wmGenData.destinationMarkerFrmImage.getHeight() / 2) + WM_VIEW_X - wmWorldOffsetX + wmGenData.walkDestinationX - wmGenData.destinationMarkerFrmImage.getWidth() / 2,
-                WM_WINDOW_WIDTH);
+                wmBkWinBuf + windowWidth * (WM_VIEW_Y - wmWorldOffsetY + wmGenData.walkDestinationY - wmGenData.destinationMarkerFrmImage.getHeight() / 2) + WM_VIEW_X - wmWorldOffsetX + wmGenData.walkDestinationX - wmGenData.destinationMarkerFrmImage.getWidth() / 2,
+                windowWidth);
         }
     } else {
         if (wmGenData.encounterIconIsVisible) {
@@ -6298,9 +6357,9 @@ static int wmDrawCursorStopped()
             height = wmGenData.hotspotNormalFrmImage.getHeight();
         }
 
-        if (wmGenData.worldPosX >= wmWorldOffsetX && wmGenData.worldPosX < wmWorldOffsetX + WM_VIEW_WIDTH
-            && wmGenData.worldPosY >= wmWorldOffsetY && wmGenData.worldPosY < wmWorldOffsetY + WM_VIEW_HEIGHT) {
-            blitBufferToBufferTrans(src, width, height, width, wmBkWinBuf + WM_WINDOW_WIDTH * (WM_VIEW_Y - wmWorldOffsetY + wmGenData.worldPosY - height / 2) + WM_VIEW_X - wmWorldOffsetX + wmGenData.worldPosX - width / 2, WM_WINDOW_WIDTH);
+        if (wmGenData.worldPosX >= wmWorldOffsetX && wmGenData.worldPosX < wmWorldOffsetX + viewWidth
+            && wmGenData.worldPosY >= wmWorldOffsetY && wmGenData.worldPosY < wmWorldOffsetY + viewHeight) {
+            blitBufferToBufferTrans(src, width, height, width, wmBkWinBuf + windowWidth * (WM_VIEW_Y - wmWorldOffsetY + wmGenData.worldPosY - height / 2) + WM_VIEW_X - wmWorldOffsetX + wmGenData.worldPosX - width / 2, windowWidth);
         }
     }
 
@@ -6316,12 +6375,12 @@ static int wmDrawCursorStopped()
         for (int i = 0; i < trailMarkerState.dotCount; i++) {
             int x = trailMarkerState.dots[i].x;
             int y = trailMarkerState.dots[i].y;
-            if (x >= wmWorldOffsetX && x < wmWorldOffsetX + WM_VIEW_WIDTH
-                && y >= wmWorldOffsetY && y < wmWorldOffsetY + WM_VIEW_HEIGHT) {
+            if (x >= wmWorldOffsetX && x < wmWorldOffsetX + viewWidth
+                && y >= wmWorldOffsetY && y < wmWorldOffsetY + viewHeight) {
                 int screenY = WM_VIEW_Y - wmWorldOffsetY + y;
                 int screenX = WM_VIEW_X - wmWorldOffsetX + x;
                 unsigned char* dst = wmBkWinBuf
-                    + WM_WINDOW_WIDTH * screenY
+                    + windowWidth * screenY
                     + screenX;
                 *dst = worldmapTrailMarkerColor;
             }
@@ -6346,16 +6405,16 @@ static void wmInterfaceDrawTerrainInfo()
 
     int textWidth = std::min(fontGetStringWidth(text), 200);
     int textX = WM_VIEW_X + wmGenData.worldPosX - wmWorldOffsetX - textWidth / 2;
-    textX = std::clamp(textX, WM_VIEW_X, WM_VIEW_X + WM_VIEW_WIDTH - textWidth);
+    textX = std::clamp(textX, WM_VIEW_X, WM_VIEW_X + worldmapLayout.viewWidth() - textWidth);
 
     int textY = WM_VIEW_Y + wmGenData.worldPosY - wmWorldOffsetY - 17;
-    textY = std::clamp(textY, WM_VIEW_Y, WM_VIEW_Y + WM_VIEW_HEIGHT - fontGetLineHeight());
+    textY = std::clamp(textY, WM_VIEW_Y, WM_VIEW_Y + worldmapLayout.viewHeight() - fontGetLineHeight());
 
     fontDrawText(
-        wmBkWinBuf + WM_WINDOW_WIDTH * textY + textX,
+        wmBkWinBuf + worldmapLayout.width() * textY + textX,
         text,
         textWidth,
-        WM_WINDOW_WIDTH,
+        worldmapLayout.width(),
         COLOR_GREEN | DRAW_TEXT_FLAG_SHADOWED);
 }
 
@@ -6373,8 +6432,8 @@ static bool wmCursorIsVisible()
 {
     return wmGenData.worldPosX >= wmWorldOffsetX
         && wmGenData.worldPosY >= wmWorldOffsetY
-        && wmGenData.worldPosX < wmWorldOffsetX + WM_VIEW_WIDTH
-        && wmGenData.worldPosY < wmWorldOffsetY + WM_VIEW_HEIGHT;
+        && wmGenData.worldPosX < wmWorldOffsetX + worldmapLayout.viewWidth()
+        && wmGenData.worldPosY < wmWorldOffsetY + worldmapLayout.viewHeight();
 }
 
 static void wmResetTerrainInfo()
@@ -6666,8 +6725,9 @@ static int wmTownMapFunc(Map* mapIdxPtr)
                 break;
             }
 
-            if (keyCode >= KEY_CTRL_F1 && keyCode <= KEY_CTRL_F7) {
-                int quickDestinationIndex = wmGenData.tabsOffsetY / WM_TOWN_LIST_SLOT_HEIGHT + keyCode - KEY_CTRL_F1;
+            if (wmQuickDestinationRow(keyCode) != -1) {
+                int quickDestinationIndex = wmGenData.tabsOffsetY / WM_TOWN_LIST_SLOT_HEIGHT
+                    + wmQuickDestinationRow(keyCode);
                 if (quickDestinationIndex < wmLabelCount) {
                     City areaIdx = static_cast<City>(wmLabelList[quickDestinationIndex]);
                     CityInfo* city = &(wmAreaInfoList[areaIdx]);
@@ -6744,8 +6804,8 @@ static int wmTownMapInit()
         }
 
         wmTownMapButtonId[index] = buttonCreate(wmBkWin,
-            entrance->x,
-            entrance->y,
+            worldmapLayout.townX(entrance->x),
+            worldmapLayout.townY(entrance->y),
             wmGenData.hotspotNormalFrmImage.getWidth(),
             wmGenData.hotspotNormalFrmImage.getHeight(),
             -1,
@@ -6774,12 +6834,21 @@ static int wmTownMapInit()
 // 0x4C4BD0 wmTownMapRefresh
 static int wmTownMapRefresh()
 {
-    blitBufferToBuffer(_townFrmImage.getData(),
-        std::min(_townFrmImage.getWidth(), WM_VIEW_WIDTH),
-        std::min(_townFrmImage.getHeight(), WM_VIEW_HEIGHT),
-        _townFrmImage.getWidth(),
-        wmBkWinBuf + WM_WINDOW_WIDTH * WM_VIEW_Y + WM_VIEW_X,
-        WM_WINDOW_WIDTH);
+    const int viewWidth = worldmapLayout.viewWidth();
+    const int viewHeight = worldmapLayout.viewHeight();
+
+    Buffer2D dest(wmBkWinBuf, worldmapLayout.width(), worldmapLayout.height());
+    for (int y = WM_VIEW_Y; y < WM_VIEW_Y + viewHeight; y++) {
+        memset(dest.data + y * dest.width + WM_VIEW_X, 0, viewWidth);
+    }
+    if (worldmapLayout.expanded && (_townFrmImage.getWidth() < WorldmapLayout::townWidth || _townFrmImage.getHeight() < WorldmapLayout::townHeight)) {
+        blitBuffer2DScaled(_townFrmImage.getBuffer(), dest, WM_VIEW_X, WM_VIEW_Y, WorldmapLayout::scaledTownWidth, WorldmapLayout::scaledTownHeight);
+    } else {
+        blitBuffer2D(_townFrmImage.getBuffer(), 0, 0,
+            std::min(_townFrmImage.getWidth(), viewWidth),
+            std::min(_townFrmImage.getHeight(), viewHeight),
+            dest, WM_VIEW_X, WM_VIEW_Y);
+    }
 
     wmRefreshInterfaceOverlay(false);
 
@@ -6804,8 +6873,8 @@ static int wmTownMapRefresh()
                 windowDrawText(wmBkWin,
                     messageListItem.text,
                     width,
-                    wmGenData.hotspotNormalFrmImage.getWidth() / 2 + entrance->x - width / 2,
-                    wmGenData.hotspotNormalFrmImage.getHeight() + entrance->y + 4,
+                    wmGenData.hotspotNormalFrmImage.getWidth() / 2 + worldmapLayout.townX(entrance->x) - width / 2,
+                    wmGenData.hotspotNormalFrmImage.getHeight() + worldmapLayout.townY(entrance->y) + 4,
                     COLOR_GREEN | DRAW_TEXT_FLAG_NO_BG | DRAW_TEXT_FLAG_SHADOWED);
             }
         }
@@ -6901,7 +6970,7 @@ static bool wmLockCarInterfaceArt(InterfaceFrameId artIndex, Art** artPtr, Cache
 
     int width = artGetWidth(art);
     int height = artGetHeight(art);
-    if (width <= 0 || height <= 0 || WM_WINDOW_CAR_X + width > WM_WINDOW_WIDTH || WM_WINDOW_CAR_Y + height > WM_WINDOW_HEIGHT) {
+    if (width <= 0 || height <= 0 || worldmapLayout.carX() + width > worldmapLayout.width() || worldmapLayout.carY() + height > worldmapLayout.height()) {
         artUnlock(handle);
         return false;
     }
@@ -7080,12 +7149,14 @@ int wmSfxIdxName(int sfxIdx, char** namePtr)
 // 0x4C50F4 wmRefreshInterfaceOverlay
 static int wmRefreshInterfaceOverlay(bool shouldRefreshWindow)
 {
+    const int windowWidth = worldmapLayout.width();
+
     blitBufferToBufferTrans(_backgroundFrmImage.getData(),
         _backgroundFrmImage.getWidth(),
         _backgroundFrmImage.getHeight(),
         _backgroundFrmImage.getWidth(),
         wmBkWinBuf,
-        WM_WINDOW_WIDTH);
+        windowWidth);
 
     wmRefreshTabs();
 
@@ -7104,15 +7175,15 @@ static int wmRefreshInterfaceOverlay(bool shouldRefreshWindow)
             wmGenData.carImageFrmWidth,
             wmGenData.carImageFrmHeight,
             wmGenData.carImageFrmWidth,
-            wmBkWinBuf + WM_WINDOW_WIDTH * WM_WINDOW_CAR_Y + WM_WINDOW_CAR_X,
-            WM_WINDOW_WIDTH);
+            wmBkWinBuf + windowWidth * worldmapLayout.carY() + worldmapLayout.carX(),
+            windowWidth);
 
         blitBufferToBufferTrans(wmGenData.carOverlayFrmImage.getData(),
             wmGenData.carOverlayFrmImage.getWidth(),
             wmGenData.carOverlayFrmImage.getHeight(),
             wmGenData.carOverlayFrmImage.getWidth(),
-            wmBkWinBuf + WM_WINDOW_WIDTH * WM_WINDOW_CAR_OVERLAY_Y + WM_WINDOW_CAR_OVERLAY_X,
-            WM_WINDOW_WIDTH);
+            wmBkWinBuf + windowWidth * worldmapLayout.carOverlayY() + worldmapLayout.carOverlayX(),
+            windowWidth);
 
         wmInterfaceRefreshCarFuel();
     } else {
@@ -7120,8 +7191,8 @@ static int wmRefreshInterfaceOverlay(bool shouldRefreshWindow)
             wmGenData.globeOverlayFrmImage.getWidth(),
             wmGenData.globeOverlayFrmImage.getHeight(),
             wmGenData.globeOverlayFrmImage.getWidth(),
-            wmBkWinBuf + WM_WINDOW_WIDTH * WM_WINDOW_GLOBE_OVERLAY_Y + WM_WINDOW_GLOBE_OVERLAY_X,
-            WM_WINDOW_WIDTH);
+            wmBkWinBuf + windowWidth * worldmapLayout.globeY() + worldmapLayout.globeX(),
+            windowWidth);
     }
 
     wmInterfaceRefreshDate(false);
@@ -7136,24 +7207,26 @@ static int wmRefreshInterfaceOverlay(bool shouldRefreshWindow)
 // 0x4C5244 wmInterfaceRefreshCarFuel
 static void wmInterfaceRefreshCarFuel()
 {
+    const int windowWidth = worldmapLayout.width();
+
     int ratio = (WM_WINDOW_CAR_FUEL_BAR_HEIGHT * wmGenData.carFuel) / CAR_FUEL_MAX;
     if ((ratio & 1) != 0) {
         ratio -= 1;
     }
 
-    unsigned char* dest = wmBkWinBuf + WM_WINDOW_WIDTH * WM_WINDOW_CAR_FUEL_BAR_Y + WM_WINDOW_CAR_FUEL_BAR_X;
+    unsigned char* dest = wmBkWinBuf + windowWidth * worldmapLayout.fuelY() + worldmapLayout.fuelX();
 
     for (int index = WM_WINDOW_CAR_FUEL_BAR_HEIGHT; index > ratio; index--) {
         *dest = 14;
-        dest += 640;
+        dest += windowWidth;
     }
 
     while (ratio > 0) {
         *dest = 196;
-        dest += WM_WINDOW_WIDTH;
+        dest += windowWidth;
 
         *dest = 14;
-        dest += WM_WINDOW_WIDTH;
+        dest += windowWidth;
 
         ratio -= 2;
     }
@@ -7162,110 +7235,39 @@ static void wmInterfaceRefreshCarFuel()
 // 0x4C52B0 wmRefreshTabs
 static int wmRefreshTabs()
 {
-    unsigned char* firstTabBottomDest;
-    unsigned char* firstTabDest;
-    int firstVisibleLabelIndex;
-    CityInfo* city;
-    int firstTabVisibleHeight;
-    unsigned char* firstTabSrc;
-    unsigned char* firstTabClampedDest;
-    int lastLabelIndexToDraw;
-    unsigned char* nextTabDest;
-    FrmImage labelFrm;
+    Buffer2D dest(wmBkWinBuf, worldmapLayout.width(), worldmapLayout.height());
+    ConstBuffer2D tabs = wmGenData.tabsBackgroundFrmImage.getBuffer();
+    blitBuffer2DScaledTrans(tabs, 9, WM_TOWN_LIST_SLOT_HEIGHT + wmGenData.tabsOffsetY,
+        WM_TOWN_LIST_WIDTH, worldmapLayout.listHeight(), dest,
+        worldmapLayout.listX(), WM_TOWN_LIST_Y, WM_TOWN_LIST_WIDTH, worldmapLayout.listHeight());
 
-    // CE: Skip first empty tab (original code does this in the
-    // `wmInterfaceInit`).
-    unsigned char* src = wmGenData.tabsBackgroundFrmImage.getData() + wmGenData.tabsBackgroundFrmImage.getWidth() * WM_TOWN_LIST_SLOT_HEIGHT;
-    blitBufferToBufferTrans(src + wmGenData.tabsBackgroundFrmImage.getWidth() * wmGenData.tabsOffsetY + 9,
-        WM_TOWN_LIST_WIDTH,
-        WM_TOWN_LIST_HEIGHT,
-        wmGenData.tabsBackgroundFrmImage.getWidth(),
-        wmBkWinBuf + WM_WINDOW_WIDTH * WM_TOWN_LIST_Y + WM_TOWN_LIST_X,
-        WM_WINDOW_WIDTH);
-
-    int tabsOffsetWithinSlot = wmGenData.tabsOffsetY % WM_TOWN_LIST_SLOT_HEIGHT;
-    firstTabBottomDest = wmBkWinBuf + WM_WINDOW_WIDTH * 138 + 530;
-    firstTabDest = firstTabBottomDest - WM_WINDOW_WIDTH * tabsOffsetWithinSlot;
-    firstVisibleLabelIndex = wmGenData.tabsOffsetY / WM_TOWN_LIST_SLOT_HEIGHT;
-
-    if (firstVisibleLabelIndex < wmLabelCount) {
-        city = &(wmAreaInfoList[wmLabelList[firstVisibleLabelIndex]]);
-        const FrmId cityLabelFrmId = FrmId(city->labelFid);
-        if (cityLabelFrmId.valid()) {
-            if (!labelFrm.lock(cityLabelFrmId)) {
-                return -1;
-            }
-
-            firstTabVisibleHeight = labelFrm.getHeight() - tabsOffsetWithinSlot;
-            firstTabSrc = labelFrm.getData() + labelFrm.getWidth() * tabsOffsetWithinSlot;
-
-            firstTabClampedDest = firstTabDest;
-            if (firstTabDest < firstTabBottomDest - WM_WINDOW_WIDTH) {
-                firstTabClampedDest = firstTabBottomDest - WM_WINDOW_WIDTH;
-            }
-
-            blitBufferToBuffer(firstTabSrc,
-                labelFrm.getWidth(),
-                firstTabVisibleHeight,
-                labelFrm.getWidth(),
-                firstTabClampedDest,
-                WM_WINDOW_WIDTH);
-
-            labelFrm.unlock();
+    int firstLabel = wmGenData.tabsOffsetY / WM_TOWN_LIST_SLOT_HEIGHT;
+    int offset = wmGenData.tabsOffsetY % WM_TOWN_LIST_SLOT_HEIGHT;
+    int listBottom = WM_TOWN_LIST_Y + worldmapLayout.listHeight();
+    for (int slot = 0; slot < worldmapLayout.visibleSlots() && firstLabel + slot < wmLabelCount; slot++) {
+        CityInfo* city = &wmAreaInfoList[wmLabelList[firstLabel + slot]];
+        const FrmId labelId(city->labelFid);
+        if (!labelId.valid()) {
+            continue;
+        }
+        FrmImage label;
+        if (!label.lock(labelId)) {
+            return -1;
+        }
+        int y = 138 + slot * WM_TOWN_LIST_SLOT_HEIGHT - offset;
+        int top = std::max(y, WM_TOWN_LIST_Y);
+        int bottom = std::min(y + label.getHeight(), listBottom);
+        if (bottom > top) {
+            blitBuffer2D(label.getBuffer(), 0, top - y, label.getWidth(), bottom - top,
+                dest, worldmapLayout.rightX(530), top);
         }
     }
 
-    nextTabDest = firstTabDest + WM_WINDOW_WIDTH * WM_TOWN_LIST_SLOT_HEIGHT;
-    lastLabelIndexToDraw = firstVisibleLabelIndex + (WM_TOWN_LIST_VISIBLE_SLOT_COUNT - 1);
-
-    for (int labelIndex = firstVisibleLabelIndex + 1; labelIndex < lastLabelIndexToDraw; labelIndex++) {
-        if (labelIndex < wmLabelCount) {
-            city = &(wmAreaInfoList[wmLabelList[labelIndex]]);
-            const FrmId cityLabelFrmId = FrmId(city->labelFid);
-            if (cityLabelFrmId.valid()) {
-                if (!labelFrm.lock(cityLabelFrmId)) {
-                    return -1;
-                }
-
-                blitBufferToBuffer(labelFrm.getData(),
-                    labelFrm.getWidth(),
-                    labelFrm.getHeight(),
-                    labelFrm.getWidth(),
-                    nextTabDest,
-                    WM_WINDOW_WIDTH);
-
-                labelFrm.unlock();
-            }
-        }
-        nextTabDest += WM_WINDOW_WIDTH * WM_TOWN_LIST_SLOT_HEIGHT;
+    // The expanded frame already includes its border; WMTBEDGE is only 178px tall.
+    if (!worldmapLayout.expanded) {
+        ConstBuffer2D border = wmGenData.tabsBorderFrmImage.getBuffer();
+        blitBuffer2DScaledTrans(border, dest, worldmapLayout.listX(), WM_TOWN_LIST_Y, border.width, border.height);
     }
-
-    if (lastLabelIndexToDraw < wmLabelCount) {
-        city = &(wmAreaInfoList[wmLabelList[lastLabelIndexToDraw]]);
-        const FrmId cityLabelFrmId = FrmId(city->labelFid);
-        if (cityLabelFrmId.valid()) {
-            if (!labelFrm.lock(cityLabelFrmId)) {
-                return -1;
-            }
-
-            blitBufferToBuffer(labelFrm.getData(),
-                labelFrm.getWidth(),
-                labelFrm.getHeight() - 5,
-                labelFrm.getWidth(),
-                nextTabDest,
-                WM_WINDOW_WIDTH);
-
-            labelFrm.unlock();
-        }
-    }
-
-    blitBufferToBufferTrans(wmGenData.tabsBorderFrmImage.getData(),
-        WM_TOWN_LIST_WIDTH,
-        WM_TOWN_LIST_HEIGHT,
-        WM_TOWN_LIST_WIDTH,
-        wmBkWinBuf + WM_WINDOW_WIDTH * WM_TOWN_LIST_Y + WM_TOWN_LIST_X,
-        WM_WINDOW_WIDTH);
-
     return 0;
 }
 
@@ -7349,12 +7351,12 @@ static void wmRefreshInterfaceDial(bool shouldRefreshWindow)
         wmGenData.dialFrmWidth,
         wmGenData.dialFrmHeight,
         wmGenData.dialFrmWidth,
-        wmBkWinBuf + WM_WINDOW_WIDTH * WM_WINDOW_DIAL_Y + WM_WINDOW_DIAL_X,
-        WM_WINDOW_WIDTH);
+        wmBkWinBuf + worldmapLayout.width() * WM_WINDOW_DIAL_Y + worldmapLayout.dialX(),
+        worldmapLayout.width());
 
     if (shouldRefreshWindow) {
         Rect rect;
-        rect.left = WM_WINDOW_DIAL_X;
+        rect.left = worldmapLayout.dialX();
         rect.top = WM_WINDOW_DIAL_Y - 1;
         rect.right = rect.left + wmGenData.dialFrmWidth;
         rect.bottom = rect.top + wmGenData.dialFrmHeight;
