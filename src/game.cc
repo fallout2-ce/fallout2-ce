@@ -85,9 +85,6 @@
 
 namespace fallout {
 
-#define HELP_SCREEN_WIDTH (640)
-#define HELP_SCREEN_HEIGHT (480)
-
 #define SPLASH_WIDTH (640)
 #define SPLASH_HEIGHT (480)
 #define SPLASH_COUNT (10)
@@ -1250,34 +1247,25 @@ void showHelp()
     bool colorCycleWasEnabled = colorCycleEnabled();
     colorCycleDisable();
 
-    // CE: Help screen uses separate color palette which is incompatible with
-    // colors in other windows. Setup overlay to hide everything.
-    int overlay = windowCreate(0, 0, screenGetWidth(), screenGetHeight(), COLOR_FIRST, WINDOW_HIDDEN | WINDOW_MOVE_ON_TOP);
-
-    int helpWindowX = (screenGetWidth() - HELP_SCREEN_WIDTH) / 2;
-    int helpWindowY = (screenGetHeight() - HELP_SCREEN_HEIGHT) / 2;
-    int win = windowCreate(helpWindowX, helpWindowY, HELP_SCREEN_WIDTH, HELP_SCREEN_HEIGHT, COLOR_FIRST, WINDOW_HIDDEN | WINDOW_MOVE_ON_TOP);
+    // Cover other windows because Help uses its own palette. Modded Help art
+    // can be larger than 640x480; keep its native size unless it needs to fit.
+    int helpWidth = screenGetWidth();
+    int helpHeight = screenGetHeight();
+    int win = windowCreate(0, 0, helpWidth, helpHeight, COLOR_FIRST, WINDOW_HIDDEN | WINDOW_MOVE_ON_TOP);
     if (win != -1) {
         unsigned char* windowBuffer = windowGetBuffer(win);
         if (windowBuffer != nullptr) {
             FrmImage backgroundFrmImage;
             if (backgroundFrmImage.lock(InterfaceFrameId::HelpBackground)) {
                 paletteSetEntries(gPaletteBlack);
-                blitBufferToBuffer(backgroundFrmImage.getData(), HELP_SCREEN_WIDTH, HELP_SCREEN_HEIGHT, HELP_SCREEN_WIDTH, windowBuffer, HELP_SCREEN_WIDTH);
-
                 colorPaletteLoad("art\\intrface\\helpscrn.pal");
-                paletteSetEntries(_cmap);
+                blitBuffer2DCenteredAspectFit(backgroundFrmImage.getBuffer(),
+                    Buffer2D(windowBuffer, helpWidth, helpHeight),
+                    intensityColorTable[COLOR_BLACK][0],
+                    false);
 
-                // CE: Fill overlay with darkest color in the palette. It might
-                // not be completely black, but at least it's uniform.
-                bufferFill(windowGetBuffer(overlay),
-                    screenGetWidth(),
-                    screenGetHeight(),
-                    screenGetWidth(),
-                    intensityColorTable[COLOR_BLACK][0]);
-
-                windowShow(overlay);
                 windowShow(win);
+                paletteSetEntries(_cmap);
 
                 while (inputGetInput() == -1 && _game_user_wants_to_quit == GAME_QUIT_REQUEST_NONE) {
                     scheduler.finishUpdate();
@@ -1293,7 +1281,6 @@ void showHelp()
             }
         }
 
-        windowDestroy(overlay);
         windowDestroy(win);
         colorPaletteLoad("color.pal");
         paletteSetEntries(_cmap);
