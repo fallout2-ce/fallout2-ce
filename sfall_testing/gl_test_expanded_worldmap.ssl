@@ -1,0 +1,41 @@
+#include "sfall.h"
+#include "dik.h"
+
+// Automatic Et tu visual smoke test. Load a save outside combat.
+// Temporarily reveals Et tu towns and moves the party to Vault 13; never saves.
+// Captures the world map before/after scrolling and centering, then exits
+// without saving. Run with [ui]expand_world_map=0, 1, and 2 as needed.
+// Town maps can be checked manually by pressing T during the test; use the
+// game's screenshot command and Escape to return so the test can finish.
+// Remove the compiled global script from the game after testing.
+variable stage := 0;
+variable nextAction;
+
+procedure start begin
+    variable area;
+    set_global_script_repeat(1);
+    set_global_script_type(3);
+    if (stage == 0) then begin
+        if (not game_loaded) then return;
+        display_msg("Expanded world-map test: capturing scrolling/centering, then exiting without saving.");
+        area := 0;
+        while (area < 20) do begin
+            mark_area_known(0, area, 2);
+            area += 1;
+        end
+        set_world_map_pos(823, 72);
+        stage := 1;
+        nextAction := get_uptime + 1500;
+        world_map;
+        return;
+    end
+    if (get_uptime < nextAction) then return;
+    nextAction := get_uptime + 1500;
+    if (stage == 1) then tap_key(DIK_F12);
+    if (stage == 2) then tap_key(DIK_DOWN);
+    if (stage == 3) then tap_key(DIK_F12);
+    if (stage == 4) then tap_key(DIK_HOME);
+    if (stage == 5) then tap_key(DIK_F12);
+    if (stage == 6) then signal_close_game;
+    stage += 1;
+end
