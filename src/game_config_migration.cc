@@ -219,7 +219,7 @@ bool gameConfigMigrateFromSfall(Config* legacyConfig, Config* gameConfig)
     if (!configGetInt(legacyConfig, "Interface", "ExpandWorldMap", &mode) && !hasMode) {
         return false;
     }
-    return configSetInt(gameConfig, GAME_CONFIG_UI_KEY, "expand_world_map", std::clamp(mode, 0, 2));
+    return configSetInt(gameConfig, GAME_CONFIG_UI_KEY, "expand_world_map", std::clamp(mode, 0, 1));
 }
 
 namespace {

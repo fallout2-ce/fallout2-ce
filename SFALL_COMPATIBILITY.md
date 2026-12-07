@@ -205,10 +205,11 @@ CE defines several metarules that are not supported in Sfall.  Include [ce.h](fi
 ## Expanded world map
 
 CE supports `[ui] expand_world_map` in `fallout2.cfg`: `0` (default) uses the original
-640×480 interface, `1` enables the 890×720 interface and adjusts town entrance
-positions, and `2` enables the expanded interface without adjusting entrance
-positions. At startup, `[Interface] ExpandWorldMap` from `ddraw.ini` is migrated
-when the CE setting is missing (or still uses the former `-1` fallback). Explicit
+640×480 interface; `1` enables the 890×720 interface and adjusts town entrance
+positions. Unlike sfall, CE always adjusts entrance positions when expanded;
+legacy `ExpandWorldMap=2` migrates to `expand_world_map=1`. At startup,
+`[Interface] ExpandWorldMap` from `ddraw.ini` is migrated when the CE setting is
+missing (or still uses the former `-1` fallback). Explicit
 CE values take precedence; subsequent changes to `ddraw.ini` have no effect.
 The expanded layout shows 15 destination buttons and a 700×683 world
 viewport. The required 890×720 `art/intrface/worldmap.frm` is bundled in `ce.dat`.

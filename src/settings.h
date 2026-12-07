@@ -144,7 +144,7 @@ struct UISettings {
     // Expands barter/trade window vertically, adding a 4th item slot per side.
     bool expand_barter_window = false;
 
-    // 0 original, 1 expanded, 2 expanded without correcting town entrance positions.
+    // 0 original, 1 expanded with corrected town entrance positions.
     int expand_world_map = 0;
 
     // Scales the splash screen to fit the screen

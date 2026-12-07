@@ -44,10 +44,9 @@ int main()
     assert(!WorldmapLayout::select(1, 1024, 768, 640, 480, 1400, 1500).expanded);
     assert(!WorldmapLayout::select(1, 1024, 768, 890, 720, 350, 600).expanded);
     auto expanded = WorldmapLayout::select(1, 890, 720, 890, 720, 1400, 1500);
-    assert(expanded.expanded && expanded.correctTownPositions);
+    assert(expanded.expanded);
     assert(expanded.townX(101) == 151 && expanded.townY(101) == 151);
-    auto uncorrected = WorldmapLayout::select(2, 890, 720, 890, 720, 1400, 1500);
-    assert(uncorrected.expanded && uncorrected.townX(101) == 101 && uncorrected.townY(101) == 101);
+    assert(WorldmapLayout { }.townX(101) == 101 && WorldmapLayout { }.townY(101) == 101);
 
     std::array<CityInfo, 40> cities { };
     std::array<int, 40> labels { };
@@ -61,7 +60,7 @@ int main()
     wmGenData.tabsBackgroundFrmImage.lock(InterfaceFrameId::WorldMapTownTabsUnderlay);
     wmGenData.tabsBorderFrmImage.lock(InterfaceFrameId::WorldMapTownTabsEdgingOverlay);
     // Exercise actual list/fuel rendering through repeated mode changes.
-    for (auto layout : { WorldmapLayout { }, expanded, uncorrected, WorldmapLayout { } }) {
+    for (auto layout : { WorldmapLayout { }, expanded, WorldmapLayout { } }) {
         worldmapLayout = layout;
         for (int row = 0; row < worldmapLayout.visibleSlots(); row++) {
             assert(wmQuickDestinationRow(townListButtonEvent + row) == row);

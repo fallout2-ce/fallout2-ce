@@ -17,7 +17,6 @@ struct WorldmapLayout {
     static constexpr int scaledTownHeight = 684;
 
     bool expanded = false;
-    bool correctTownPositions = false;
 
     int width() const { return expanded ? expandedWidth : 640; }
     int height() const { return expanded ? expandedHeight : 480; }
@@ -42,8 +41,8 @@ struct WorldmapLayout {
     int switchX() const { return rightX(519); }
     int switchY() const { return bottomY(439); }
 
-    int townX(int x) const { return correctTownPositions ? x + x / 2 : x; }
-    int townY(int y) const { return correctTownPositions ? y + y / 2 : y; }
+    int townX(int x) const { return expanded ? x + x / 2 : x; }
+    int townY(int y) const { return expanded ? y + y / 2 : y; }
 
     static WorldmapLayout select(int mode, int screenWidth, int screenHeight, int artWidth, int artHeight,
         int worldWidth, int worldHeight)
@@ -51,7 +50,7 @@ struct WorldmapLayout {
         bool expanded = mode > 0 && screenWidth >= expandedWidth && screenHeight >= expandedHeight
             && artWidth == expandedWidth && artHeight == expandedHeight
             && worldWidth >= townWidth && worldHeight >= expandedHeight - 37;
-        return { expanded, expanded && mode != 2 };
+        return { expanded };
     }
 };
 

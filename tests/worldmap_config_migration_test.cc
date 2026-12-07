@@ -20,7 +20,7 @@ int main()
 {
     using namespace fallout;
     assert(UISettings { }.expand_world_map == 0);
-    for (int oldMode : { 0, 1, 2 }) {
+    for (int oldMode : { 0, 1 }) {
         ScopedConfig legacy;
         ScopedConfig target;
         configSetInt(legacy.get(), "Interface", "ExpandWorldMap", oldMode);
@@ -28,13 +28,13 @@ int main()
         int value;
         assert(configGetInt(target.get(), "ui", "expand_world_map", &value) && value == oldMode);
         // Later edits to ddraw.ini never overwrite the migrated CE value.
-        configSetInt(legacy.get(), "Interface", "ExpandWorldMap", (oldMode + 1) % 3);
+        configSetInt(legacy.get(), "Interface", "ExpandWorldMap", (oldMode + 1) % 2);
         assert(!gameConfigMigrateFromSfall(legacy.get(), target.get()));
         assert(configGetInt(target.get(), "ui", "expand_world_map", &value) && value == oldMode);
         // Resolve the former runtime fallback once as well.
         configSetInt(target.get(), "ui", "expand_world_map", -1);
         assert(gameConfigMigrateFromSfall(legacy.get(), target.get()));
-        assert(configGetInt(target.get(), "ui", "expand_world_map", &value) && value == (oldMode + 1) % 3);
+        assert(configGetInt(target.get(), "ui", "expand_world_map", &value) && value == (oldMode + 1) % 2);
     }
     ScopedConfig legacy;
     ScopedConfig target;
@@ -43,12 +43,12 @@ int main()
     assert(gameConfigMigrateFromSfall(legacy.get(), target.get()));
     int value;
     assert(configGetInt(target.get(), "ui", "expand_world_map", &value) && value == 0);
-    for (int invalidMode : { -10, 99 }) {
+    for (int invalidMode : { -10, 2, 99 }) {
         configRemoveKey(target.get(), "ui", "expand_world_map");
         configSetInt(legacy.get(), "Interface", "ExpandWorldMap", invalidMode);
         assert(gameConfigMigrateFromSfall(legacy.get(), target.get()));
         assert(configGetInt(target.get(), "ui", "expand_world_map", &value));
-        assert(value == (invalidMode < 0 ? 0 : 2));
+        assert(value == (invalidMode < 0 ? 0 : 1));
     }
     std::puts("World-map configuration migration passed.");
 }

@@ -4,7 +4,7 @@
 // Automatic Et tu visual smoke test. Load a save outside combat.
 // Temporarily reveals Et tu towns and moves the party to Vault 13; never saves.
 // Captures the world map before/after scrolling and centering, then exits
-// without saving. Run with [ui]expand_world_map=0, 1, and 2 as needed.
+// without saving. Run with [ui]expand_world_map=0 and 1 as needed.
 // Town maps can be checked manually by pressing T during the test; use the
 // game's screenshot command and Escape to return so the test can finish.
 // Remove the compiled global script from the game after testing.
