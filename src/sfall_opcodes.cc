@@ -1284,6 +1284,16 @@ static void op_get_screen_height(Program* program)
     programStackPushInteger(program, screenGetHeight());
 }
 
+static void op_stop_game(Program* program)
+{
+    isoDisable();
+}
+
+static void op_resume_game(Program* program)
+{
+    isoEnable();
+}
+
 // get_light_level
 static void op_get_light_level(Program* program)
 {
@@ -2779,7 +2789,9 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8221, op_get_screen_height);
 
     // 0x8222 - void stop_game()
+    interpreterRegisterOpcode(0x8222, op_stop_game);
     // 0x8223 - void resume_game()
+    interpreterRegisterOpcode(0x8223, op_resume_game);
     // 0x8224 - void create_message_window(string message)
     interpreterRegisterOpcode(0x8224, op_create_message_window);
 
