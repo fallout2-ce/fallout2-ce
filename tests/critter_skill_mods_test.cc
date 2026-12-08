@@ -140,6 +140,20 @@ int main()
     assert(stealChance(&npc) == highBase - 150);
     assert(stealChance(&other) == 100);
 
+    // Recruitment changes the object's ID; move both overrides to that ID.
+    testProto.critter.data.skills[SKILL_SMALL_GUNS] = 400;
+    skillSetCritterMaximum(&npc, 42);
+    int oldId = npc.id;
+    skillsUpdateCritterId(oldId, 18001);
+    npc.id = 18001;
+    assert(skillGetValue(&npc, SKILL_SMALL_GUNS) == 42);
+    assert(stealChance(&npc) == 42 - 150);
+    assert(skillGetValue(&reconstructed, SKILL_SMALL_GUNS) == 300);
+    assert(stealChance(&reconstructed) == 100);
+    skillsUpdateCritterId(npc.id, npc.id);
+    assert(skillGetValue(&npc, SKILL_SMALL_GUNS) == 42);
+    assert(stealChance(&npc) == 42 - 150);
+
     skillSetBasePickpocketModifier(100, -150);
     assert(stealChance(&other) == highBase - 150);
     skillSetBasePickpocketModifier(1500, 2000);

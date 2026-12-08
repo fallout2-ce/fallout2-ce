@@ -600,6 +600,23 @@ void skillSetPickpocketMaximum(int maximum)
     skillSetBasePickpocketModifier(std::clamp(maximum, 0, 999), 0);
 }
 
+void skillsUpdateCritterId(int oldId, int newId)
+{
+    if (oldId == newId) {
+        return;
+    }
+
+    auto skill = critterSkillMaximums.extract(oldId);
+    if (!skill.empty()) {
+        critterSkillMaximums.insert_or_assign(newId, skill.mapped());
+    }
+
+    auto pickpocket = critterPickpocketModifiers.extract(oldId);
+    if (!pickpocket.empty()) {
+        critterPickpocketModifiers.insert_or_assign(newId, pickpocket.mapped());
+    }
+}
+
 // 0x4AA654
 int skillGetDefaultValue(Skill skill)
 {

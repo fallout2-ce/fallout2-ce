@@ -9,6 +9,7 @@ procedure start begin
     variable other;
     variable original_points;
     variable player_id;
+    variable npc_id;
 
     if (not game_loaded) then return;
     display_msg("Testing per-critter skill modifiers...");
@@ -47,6 +48,14 @@ procedure start begin
     set_critter_skill_mod(dude_obj, 0);
     call assertEquals("player override updated after pickpocket setter", has_skill(dude_obj, SKILL_SMALL_GUNS), 0);
     call assertEquals("player ID is preserved", get_object_data(dude_obj, OBJ_DATA_ID), player_id);
+
+    npc_id := get_object_data(npc, OBJ_DATA_ID);
+    set_critter_skill_mod(npc, 7);
+    party_add(npc);
+    call assertNotEquals("recruitment changes NPC ID", get_object_data(npc, OBJ_DATA_ID), npc_id);
+    call assertEquals("skill cap survives recruitment", has_skill(npc, SKILL_SMALL_GUNS), 7);
+    party_remove(npc);
+    call assertEquals("skill cap survives dismissal", has_skill(npc, SKILL_SMALL_GUNS), 7);
 
     set_critter_skill_points(npc, SKILL_SMALL_GUNS, original_points);
     destroy_object(npc);
