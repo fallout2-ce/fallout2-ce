@@ -30,6 +30,8 @@ void skillsGetTagged(Skill* skills, int count);
 bool skillIsTagged(Skill skill);
 int skillGetValue(Object* critter, Skill skill);
 void skillSetMaximum(int maximum);
+void skillSetCritterMaximum(Object* critter, int maximum);
+void skillSetCritterPickpocketModifier(Object* critter, int maximum, int modifier);
 int skillGetDefaultValue(Skill skill);
 int skillAdd(Object* critter, Skill skill);
 int skillAddForce(Object* critter, Skill skill);

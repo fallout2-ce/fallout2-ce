@@ -172,6 +172,31 @@ static void op_set_skill_max(Program* program)
     skillSetMaximum(programStackPopInteger(program));
 }
 
+static void op_set_critter_skill_mod(Program* program)
+{
+    int maximum = programStackPopInteger(program);
+    Object* critter = static_cast<Object*>(programStackPopPointer(program));
+    if (critter == nullptr || ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
+        programPrintError("set_critter_skill_mod: expected critter object");
+        return;
+    }
+
+    skillSetCritterMaximum(critter, maximum);
+}
+
+static void op_set_critter_pickpocket_mod(Program* program)
+{
+    int modifier = programStackPopInteger(program);
+    int maximum = programStackPopInteger(program);
+    Object* critter = static_cast<Object*>(programStackPopPointer(program));
+    if (critter == nullptr || ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
+        programPrintError("set_critter_pickpocket_mod: expected critter object");
+        return;
+    }
+
+    skillSetCritterPickpocketModifier(critter, maximum, modifier);
+}
+
 // eax_available
 // NOTE: Deprecated in sfall (EAX is not supported); always returns 0.
 static void op_eax_available(Program* program)
@@ -2534,8 +2559,10 @@ void sfallOpcodesInit()
     // 0x81c5 - void set_critter_hit_chance_mod(object, int max, int mod)
     // 0x81c6 - void set_base_hit_chance_mod(int max, int mod)
     // 0x81c7 - void set_critter_skill_mod(object, int max)
+    interpreterRegisterOpcode(0x81C7, op_set_critter_skill_mod);
     // 0x81c8 - void set_base_skill_mod(int max)
     // 0x81c9 - void set_critter_pickpocket_mod(object, int max, int mod)
+    interpreterRegisterOpcode(0x81C9, op_set_critter_pickpocket_mod);
     // 0x81ca - void set_base_pickpocket_mod(int max, int mod)
 
     // 0x81a3 - int eax_available()
