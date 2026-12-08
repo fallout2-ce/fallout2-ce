@@ -208,15 +208,12 @@ bool gameConfigMigrateFromSfall(Config* legacyConfig, Config* gameConfig)
 {
     assert(legacyConfig != nullptr && gameConfig != nullptr);
 
-    // Resolve the former -1 fallback once; explicit CE choices take precedence.
-    int currentMode = 0;
-    bool hasMode = configGetInt(gameConfig, GAME_CONFIG_UI_KEY, "expand_world_map", &currentMode);
-    if (hasMode && currentMode != -1) {
+    if (gameConfigHasKey(gameConfig, GAME_CONFIG_UI_KEY, "expand_world_map")) {
         return false;
     }
 
     int mode = 0;
-    if (!configGetInt(legacyConfig, "Interface", "ExpandWorldMap", &mode) && !hasMode) {
+    if (!configGetInt(legacyConfig, "Interface", "ExpandWorldMap", &mode)) {
         return false;
     }
     return configSetInt(gameConfig, GAME_CONFIG_UI_KEY, "expand_world_map", std::clamp(mode, 0, 1));
