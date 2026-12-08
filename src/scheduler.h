@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <functional>
+#include <vector>
 
 namespace fallout {
 
@@ -26,6 +27,11 @@ public:
     // The callback draws the state at the supplied progress, from 0 to 1.
     void animate(std::chrono::milliseconds duration, const std::function<void(double)>& draw);
 
+    // Run |callback| before every presentation between updates, so motion
+    // that is not tied to game logic can advance at the presentation rate.
+    void addFrameCallback(void (*callback)());
+    void removeFrameCallback(void (*callback)());
+
 private:
     using Clock = std::chrono::steady_clock;
 
@@ -34,6 +40,7 @@ private:
 
     Clock::time_point _nextUpdate {};
     Clock::time_point _nextPresent {};
+    std::vector<void (*)()> _frameCallbacks;
 };
 
 extern Scheduler scheduler;

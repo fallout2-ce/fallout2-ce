@@ -84,6 +84,9 @@ void Scheduler::presentUntil(Clock::time_point end, const std::function<void()>&
     bool yielded = false;
     for (;;) {
         if (now >= _nextPresent) {
+            for (auto callback : _frameCallbacks) {
+                callback();
+            }
             if (draw) {
                 draw();
             }
@@ -108,6 +111,18 @@ void Scheduler::presentUntil(Clock::time_point end, const std::function<void()>&
 #else
     (void)yielded;
 #endif
+}
+
+void Scheduler::addFrameCallback(void (*callback)())
+{
+    if (std::find(_frameCallbacks.begin(), _frameCallbacks.end(), callback) == _frameCallbacks.end()) {
+        _frameCallbacks.push_back(callback);
+    }
+}
+
+void Scheduler::removeFrameCallback(void (*callback)())
+{
+    _frameCallbacks.erase(std::remove(_frameCallbacks.begin(), _frameCallbacks.end(), callback), _frameCallbacks.end());
 }
 
 void Scheduler::animate(std::chrono::milliseconds duration, const std::function<void(double)>& draw)

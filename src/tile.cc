@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <chrono>
 #include <stack>
 
 #include "art.h"
@@ -18,6 +19,7 @@
 #include "map_edge.h"
 #include "object.h"
 #include "platform_compat.h"
+#include "scheduler.h"
 #include "settings.h"
 #include "svga.h"
 #include "tile_hires_stencil.h"
@@ -294,9 +296,13 @@ int gCenterTile;
 // CE: Smooth scrolling. When the center tile changes by scrolling, the jump is
 // absorbed into a pixel residual added to the screen offsets, so the view stays
 // put, and the residual then decays to zero over the following frames.
+// The decay runs on every presented frame (so it follows max_fps and the
+// display refresh rate) and also as a ticker for loops that don't present.
 static float gTileSmoothX = 0.0f;
 static float gTileSmoothY = 0.0f;
-static unsigned int gTileSmoothLastTick = 0;
+// Sub-millisecond clock: at high refresh rates a frame is only a few ms, so
+// millisecond ticks would make the glide speed visibly uneven.
+static std::chrono::steady_clock::time_point gTileSmoothLastTick;
 static unsigned int gTileSmoothLastStep = 0;
 
 // Matches the original scroll rate: one 32x24 step per 33 ms.
@@ -495,8 +501,9 @@ int tileInit(TileData** squareGrid, int squareGridWidth, int squareGridHeight, i
         gTileWindowRefreshElevationProc = tileRefreshMapper;
     }
 
-    gTileSmoothLastTick = getRealTicks();
+    gTileSmoothLastTick = std::chrono::steady_clock::now();
     tickersAdd(tileSmoothScrollTicker);
+    scheduler.addFrameCallback(tileSmoothScrollTicker);
 
     return 0;
 }
@@ -546,6 +553,7 @@ void tileExit()
     _tile_reset_();
 
     tickersRemove(tileSmoothScrollTicker);
+    scheduler.removeFrameCallback(tileSmoothScrollTicker);
 }
 
 // 0x4B12A8 tile_disable_refresh
@@ -2277,8 +2285,8 @@ static float tileSmoothScrollDecay(float value, float stepSpeed, bool stepping, 
 
 static void tileSmoothScrollTicker()
 {
-    unsigned int now = getRealTicks();
-    unsigned int elapsed = std::min(getTicksBetween(now, gTileSmoothLastTick), 100u);
+    auto now = std::chrono::steady_clock::now();
+    float dt = std::min(std::chrono::duration<float>(now - gTileSmoothLastTick).count(), 0.1f);
     gTileSmoothLastTick = now;
 
     if (gTileSmoothX == 0.0f && gTileSmoothY == 0.0f) {
@@ -2289,8 +2297,7 @@ static void tileSmoothScrollTicker()
     int oldY;
     tileSmoothScrollGetOffset(&oldX, &oldY);
 
-    float dt = static_cast<float>(elapsed) / 1000.0f;
-    bool stepping = getTicksBetween(now, gTileSmoothLastStep) < 100;
+    bool stepping = getTicksBetween(getRealTicks(), gTileSmoothLastStep) < 100;
     gTileSmoothX = tileSmoothScrollDecay(gTileSmoothX, kTileSmoothStepSpeedX, stepping, dt);
     gTileSmoothY = tileSmoothScrollDecay(gTileSmoothY, kTileSmoothStepSpeedY, stepping, dt);
 
