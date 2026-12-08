@@ -144,7 +144,7 @@ $ mv fallout2 /Applications/Fallout2
 
 - [Download](https://github.com/fallout2-ce/fallout2-ce/releases) and copy `Fallout II Community Edition.app` to this folder.
 
-- Run `Fallout II Community Edition.app`.
+- Run `Fallout II Community Edition.app`.  The first time you'll have to see [these instructions](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac) for opening an untrusted application.
 
 ### Android
 
