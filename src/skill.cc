@@ -168,6 +168,8 @@ struct PickpocketModifier {
     int modifier;
 };
 
+static PickpocketModifier basePickpocketModifier = { 95, 0 };
+
 // Runtime overrides are reapplied by scripts after loading a game.
 static std::unordered_map<int, int> critterSkillMaximums;
 static std::unordered_map<int, PickpocketModifier> critterPickpocketModifiers;
@@ -181,10 +183,8 @@ static int skillGetMaximum(Object* critter)
 static int skillApplyPickpocketModifier(Object* critter, int chance)
 {
     auto it = critterPickpocketModifiers.find(critter->id);
-    if (it != critterPickpocketModifiers.end()) {
-        return std::min(chance + it->second.modifier, it->second.maximum);
-    }
-    return std::min(chance, 95);
+    const auto& modifier = it != critterPickpocketModifiers.end() ? it->second : basePickpocketModifier;
+    return std::min(chance + modifier.modifier, modifier.maximum);
 }
 
 // skill.msg
@@ -433,6 +433,7 @@ int skillsInit()
 void skillsReset()
 {
     skillMaximum = 300;
+    basePickpocketModifier = { 95, 0 };
     critterSkillMaximums.clear();
     critterPickpocketModifiers.clear();
 
@@ -587,6 +588,16 @@ void skillSetCritterPickpocketModifier(Object* critter, int maximum, int modifie
 {
     assert(critter != nullptr);
     critterPickpocketModifiers[scriptsSetUniqueObjectId(critter)] = { maximum, modifier };
+}
+
+void skillSetBasePickpocketModifier(int maximum, int modifier)
+{
+    basePickpocketModifier = { maximum, modifier };
+}
+
+void skillSetPickpocketMaximum(int maximum)
+{
+    skillSetBasePickpocketModifier(std::clamp(maximum, 0, 999), 0);
 }
 
 // 0x4AA654

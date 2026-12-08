@@ -108,6 +108,23 @@ int main()
     skillSetCritterPickpocketModifier(&npc, 100, 20);
     assert(stealChance(&npc) == base + 20);
     assert(stealChance(&other) == base);
+    skillSetBasePickpocketModifier(100, 10);
+    assert(stealChance(&other) == base + 10);
+    assert(stealChance(&npc) == base + 20);
+    skillSetBasePickpocketModifier(12, 100);
+    assert(stealChance(&other) == 12);
+    assert(stealChance(&npc) == base + 20);
+    skillSetBasePickpocketModifier(100, -50);
+    assert(stealChance(&other) == base - 50);
+    skillSetBasePickpocketModifier(-5, 0);
+    assert(stealChance(&other) == -5);
+    // The max-only setter clears the global bonus and clamps to 0..999.
+    skillSetPickpocketMaximum(-1);
+    assert(stealChance(&other) == 0);
+    skillSetBasePickpocketModifier(100, 20);
+    skillSetPickpocketMaximum(100);
+    assert(stealChance(&other) == base);
+    assert(stealChance(&npc) == base + 20);
     skillSetCritterPickpocketModifier(&npc, 12, 100);
     assert(stealChance(&npc) == 12);
     skillSetCritterPickpocketModifier(&npc, 100, -50);
@@ -121,7 +138,17 @@ int main()
     int highBase = skillGetValue(&npc, SKILL_STEAL);
     skillSetCritterPickpocketModifier(&npc, 100, -150);
     assert(stealChance(&npc) == highBase - 150);
-    assert(stealChance(&other) == 95);
+    assert(stealChance(&other) == 100);
+
+    skillSetBasePickpocketModifier(100, -150);
+    assert(stealChance(&other) == highBase - 150);
+    skillSetBasePickpocketModifier(1500, 2000);
+    assert(stealChance(&other) == 1500);
+    skillSetPickpocketMaximum(2000);
+    skillSetCritterMaximum(&other, 2000);
+    testProto.critter.data.skills[SKILL_STEAL] = 2000;
+    assert(stealChance(&other) == 999);
+    skillSetBasePickpocketModifier(1, -1000);
 
     skillSetMaximum(0);
     skillSetCritterMaximum(&npc, 4);

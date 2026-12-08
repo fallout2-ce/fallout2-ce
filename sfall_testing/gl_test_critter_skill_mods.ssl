@@ -39,6 +39,11 @@ procedure start begin
     call assertEquals("player override replaces global cap", has_skill(dude_obj, SKILL_SMALL_GUNS), 1);
     set_critter_pickpocket_mod(dude_obj, 100, 20);
     set_critter_pickpocket_mod(npc, 50, -30);
+    set_base_pickpocket_mod(100, 20);
+    set_base_pickpocket_mod(95, -10);
+    set_pickpocket_max(-1);
+    set_pickpocket_max(2000);
+    set_pickpocket_max(95);
     set_critter_skill_mod(dude_obj, 0);
     call assertEquals("player override updated after pickpocket setter", has_skill(dude_obj, SKILL_SMALL_GUNS), 0);
     call assertEquals("player ID is preserved", get_object_data(dude_obj, OBJ_DATA_ID), player_id);

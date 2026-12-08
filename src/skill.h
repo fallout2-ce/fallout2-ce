@@ -32,6 +32,8 @@ int skillGetValue(Object* critter, Skill skill);
 void skillSetMaximum(int maximum);
 void skillSetCritterMaximum(Object* critter, int maximum);
 void skillSetCritterPickpocketModifier(Object* critter, int maximum, int modifier);
+void skillSetBasePickpocketModifier(int maximum, int modifier);
+void skillSetPickpocketMaximum(int maximum);
 int skillGetDefaultValue(Skill skill);
 int skillAdd(Object* critter, Skill skill);
 int skillAddForce(Object* critter, Skill skill);
