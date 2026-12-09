@@ -1,0 +1,65 @@
+#include "sfall.h"
+#include "define_extra.h"
+#include "test_utils.h"
+
+// Automatic test: install as scripts/gl_test_critter_skill_mods.int and launch
+// with --dev-load-game=1. Exits without saving after reporting the results.
+procedure start begin
+    variable npc;
+    variable other;
+    variable original_points;
+    variable player_id;
+    variable npc_id;
+
+    if (not game_loaded) then return;
+    display_msg("Testing per-critter skill modifiers...");
+
+    npc := create_object_sid(0x01000001, 0, 0, -1);
+    other := create_object_sid(0x01000001, 0, 0, -1);
+    if (npc == 0 or other == 0) then begin
+        call assertTrue("test critters created", false);
+        call report_test_results("critter skill mods");
+        signal_close_game;
+        return;
+    end
+    original_points := get_critter_skill_points(npc, SKILL_SMALL_GUNS);
+    set_critter_skill_points(npc, SKILL_SMALL_GUNS, 400);
+    player_id := get_object_data(dude_obj, OBJ_DATA_ID);
+
+    set_skill_max(0);
+    call assertEquals("global cap applies to unmodified NPC", has_skill(other, SKILL_SMALL_GUNS), 0);
+    set_critter_skill_mod(npc, 400);
+    call assertEquals("NPC override replaces global cap and can exceed 300", has_skill(npc, SKILL_SMALL_GUNS), 400);
+    call assertEquals("override does not affect another NPC with same prototype", has_skill(other, SKILL_SMALL_GUNS), 0);
+    set_critter_skill_mod(npc, 7);
+    call assertEquals("existing NPC override updated", has_skill(npc, SKILL_SMALL_GUNS), 7);
+    set_critter_skill_mod(npc, -5);
+    call assertEquals("per-critter maximum is not clamped", has_skill(npc, SKILL_SMALL_GUNS), -5);
+
+    set_critter_skill_mod(dude_obj, 1);
+    call assertEquals("player override replaces global cap", has_skill(dude_obj, SKILL_SMALL_GUNS), 1);
+    set_critter_pickpocket_mod(dude_obj, 100, 20);
+    set_critter_pickpocket_mod(npc, 50, -30);
+    set_base_pickpocket_mod(100, 20);
+    set_base_pickpocket_mod(95, -10);
+    set_pickpocket_max(-1);
+    set_pickpocket_max(2000);
+    set_pickpocket_max(95);
+    set_critter_skill_mod(dude_obj, 0);
+    call assertEquals("player override updated after pickpocket setter", has_skill(dude_obj, SKILL_SMALL_GUNS), 0);
+    call assertEquals("player ID is preserved", get_object_data(dude_obj, OBJ_DATA_ID), player_id);
+
+    npc_id := get_object_data(npc, OBJ_DATA_ID);
+    set_critter_skill_mod(npc, 7);
+    party_add(npc);
+    call assertNotEquals("recruitment changes NPC ID", get_object_data(npc, OBJ_DATA_ID), npc_id);
+    call assertEquals("skill cap survives recruitment", has_skill(npc, SKILL_SMALL_GUNS), 7);
+    party_remove(npc);
+    call assertEquals("skill cap survives dismissal", has_skill(npc, SKILL_SMALL_GUNS), 7);
+
+    set_critter_skill_points(npc, SKILL_SMALL_GUNS, original_points);
+    destroy_object(npc);
+    destroy_object(other);
+    call report_test_results("critter skill mods");
+    signal_close_game;
+end

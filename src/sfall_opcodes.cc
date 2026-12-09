@@ -172,6 +172,43 @@ static void op_set_skill_max(Program* program)
     skillSetMaximum(programStackPopInteger(program));
 }
 
+static void op_set_critter_skill_mod(Program* program)
+{
+    int maximum = programStackPopInteger(program);
+    Object* critter = static_cast<Object*>(programStackPopPointer(program));
+    if (critter == nullptr || ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
+        programPrintError("set_critter_skill_mod: expected critter object");
+        return;
+    }
+
+    skillSetCritterMaximum(critter, maximum);
+}
+
+static void op_set_critter_pickpocket_mod(Program* program)
+{
+    int modifier = programStackPopInteger(program);
+    int maximum = programStackPopInteger(program);
+    Object* critter = static_cast<Object*>(programStackPopPointer(program));
+    if (critter == nullptr || ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
+        programPrintError("set_critter_pickpocket_mod: expected critter object");
+        return;
+    }
+
+    skillSetCritterPickpocketModifier(critter, maximum, modifier);
+}
+
+static void op_set_base_pickpocket_mod(Program* program)
+{
+    int modifier = programStackPopInteger(program);
+    int maximum = programStackPopInteger(program);
+    skillSetBasePickpocketModifier(maximum, modifier);
+}
+
+static void op_set_pickpocket_max(Program* program)
+{
+    skillSetPickpocketMaximum(programStackPopInteger(program));
+}
+
 // eax_available
 // NOTE: Deprecated in sfall (EAX is not supported); always returns 0.
 static void op_eax_available(Program* program)
@@ -1245,6 +1282,16 @@ static void op_get_screen_width(Program* program)
 static void op_get_screen_height(Program* program)
 {
     programStackPushInteger(program, screenGetHeight());
+}
+
+static void op_stop_game(Program* program)
+{
+    isoDisable();
+}
+
+static void op_resume_game(Program* program)
+{
+    isoEnable();
 }
 
 // get_light_level
@@ -2525,6 +2572,7 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8257, op_arrayexpr);
 
     // 0x81a0 - void set_pickpocket_max(int percentage)
+    interpreterRegisterOpcode(0x81A0, op_set_pickpocket_max);
     // 0x81a1 - void set_hit_chance_max(int percentage)
     // 0x81a2 - void set_skill_max(int value)
     interpreterRegisterOpcode(0x81A2, op_set_skill_max);
@@ -2534,9 +2582,12 @@ void sfallOpcodesInit()
     // 0x81c5 - void set_critter_hit_chance_mod(object, int max, int mod)
     // 0x81c6 - void set_base_hit_chance_mod(int max, int mod)
     // 0x81c7 - void set_critter_skill_mod(object, int max)
+    interpreterRegisterOpcode(0x81C7, op_set_critter_skill_mod);
     // 0x81c8 - void set_base_skill_mod(int max)
     // 0x81c9 - void set_critter_pickpocket_mod(object, int max, int mod)
+    interpreterRegisterOpcode(0x81C9, op_set_critter_pickpocket_mod);
     // 0x81ca - void set_base_pickpocket_mod(int max, int mod)
+    interpreterRegisterOpcode(0x81CA, op_set_base_pickpocket_mod);
 
     // 0x81a3 - int eax_available()
     // NOTE: Deprecated in sfall (EAX is not supported); always returns 0.
@@ -2738,7 +2789,9 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8221, op_get_screen_height);
 
     // 0x8222 - void stop_game()
+    interpreterRegisterOpcode(0x8222, op_stop_game);
     // 0x8223 - void resume_game()
+    interpreterRegisterOpcode(0x8223, op_resume_game);
     // 0x8224 - void create_message_window(string message)
     interpreterRegisterOpcode(0x8224, op_create_message_window);
 

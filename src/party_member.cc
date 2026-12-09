@@ -361,7 +361,9 @@ int partyMemberAdd(Object* object)
     partyMember->script = nullptr;
     partyMember->vars = nullptr;
 
-    object->id = (object->pid & ProtoId::kMaxProtoId) + 18000;
+    int partyMemberId = (object->pid & ProtoId::kMaxProtoId) + 18000;
+    skillsUpdateCritterId(object->id, partyMemberId);
+    object->id = partyMemberId;
     object->flags |= (OBJECT_NO_REMOVE | OBJECT_NO_SAVE);
 
     gPartyMembersLength++;
