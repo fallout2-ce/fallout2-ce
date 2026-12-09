@@ -386,16 +386,16 @@ int elevatorSelectLevel(int elevator, Map* mapPtr, int* elevationPtr, int* tileP
             }
         }
 
-        if (matchingLevel == -1 && mapMatches == 1) {
-            matchingLevel = mapLevel;
-        }
-
         if (matchingLevel == -1) {
-            debugPrint("\nElevator select: custom elevator %d has no destination for map=%d elevation=%d; starting at first button",
-                elevator,
-                static_cast<int>(*mapPtr),
-                gElevation);
-            matchingLevel = 0;
+            if (mapMatches == 1) {
+                matchingLevel = mapLevel;
+            } else {
+                debugPrint("\nElevator select: custom elevator %d has no destination for map=%d elevation=%d; starting at first button",
+                    elevator,
+                    static_cast<int>(*mapPtr),
+                    gElevation);
+                matchingLevel = 0;
+            }
         }
 
         *elevationPtr = matchingLevel;
