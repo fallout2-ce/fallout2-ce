@@ -5,6 +5,8 @@
 #include <string.h>
 
 #include <assert.h>
+#include <algorithm>
+#include <unordered_map>
 
 #include "actions.h"
 #include "art.h"
@@ -160,6 +162,30 @@ static Skill gTaggedSkills[NUM_TAGGED_SKILLS];
 // sfall's set_skill_max limit. Global scripts restore content-specific values
 // after every game reset.
 static int skillMaximum = 300;
+
+struct PickpocketModifier {
+    int maximum;
+    int modifier;
+};
+
+static PickpocketModifier basePickpocketModifier = { 95, 0 };
+
+// Runtime overrides are reapplied by scripts after loading a game.
+static std::unordered_map<int, int> critterSkillMaximums;
+static std::unordered_map<int, PickpocketModifier> critterPickpocketModifiers;
+
+static int skillGetMaximum(Object* critter)
+{
+    auto it = critterSkillMaximums.find(critter->id);
+    return it != critterSkillMaximums.end() ? it->second : skillMaximum;
+}
+
+static int skillApplyPickpocketModifier(Object* critter, int chance)
+{
+    auto it = critterPickpocketModifiers.find(critter->id);
+    const auto& modifier = it != critterPickpocketModifiers.end() ? it->second : basePickpocketModifier;
+    return std::min(chance + modifier.modifier, modifier.maximum);
+}
 
 // skill.msg
 //
@@ -407,6 +433,9 @@ int skillsInit()
 void skillsReset()
 {
     skillMaximum = 300;
+    basePickpocketModifier = { 95, 0 };
+    critterSkillMaximums.clear();
+    critterPickpocketModifiers.clear();
 
     for (int index = 0; index < NUM_TAGGED_SKILLS; index++) {
         gTaggedSkills[index] = SKILL_INVALID;
@@ -535,8 +564,9 @@ int skillGetValue(Object* critter, Skill skill)
         }
     }
 
-    if (integerValue > skillMaximum) {
-        integerValue = skillMaximum;
+    // sfall leaves negative skill values uncapped.
+    if (rawSkillPoints >= 0 || integerValue >= 0) {
+        integerValue = std::min(integerValue, skillGetMaximum(critter));
     }
 
     return integerValue;
@@ -546,6 +576,45 @@ void skillSetMaximum(int maximum)
 {
     // Match sfall: out-of-range values restore the vanilla ceiling.
     skillMaximum = maximum >= 0 && maximum <= 300 ? maximum : 300;
+}
+
+void skillSetCritterMaximum(Object* critter, int maximum)
+{
+    assert(critter != nullptr);
+    critterSkillMaximums[scriptsSetUniqueObjectId(critter)] = maximum;
+}
+
+void skillSetCritterPickpocketModifier(Object* critter, int maximum, int modifier)
+{
+    assert(critter != nullptr);
+    critterPickpocketModifiers[scriptsSetUniqueObjectId(critter)] = { maximum, modifier };
+}
+
+void skillSetBasePickpocketModifier(int maximum, int modifier)
+{
+    basePickpocketModifier = { maximum, modifier };
+}
+
+void skillSetPickpocketMaximum(int maximum)
+{
+    skillSetBasePickpocketModifier(std::clamp(maximum, 0, 999), 0);
+}
+
+void skillsUpdateCritterId(int oldId, int newId)
+{
+    if (oldId == newId) {
+        return;
+    }
+
+    auto skill = critterSkillMaximums.extract(oldId);
+    if (!skill.empty()) {
+        critterSkillMaximums.insert_or_assign(newId, skill.mapped());
+    }
+
+    auto pickpocket = critterPickpocketModifiers.extract(oldId);
+    if (!pickpocket.empty()) {
+        critterPickpocketModifiers.insert_or_assign(newId, pickpocket.mapped());
+    }
 }
 
 // 0x4AA654
@@ -571,7 +640,7 @@ int skillAdd(Object* obj, Skill skill)
     }
 
     int skillValue = skillGetValue(obj, skill);
-    if (skillValue >= skillMaximum) {
+    if (skillValue >= skillGetMaximum(obj)) {
         return -3;
     }
 
@@ -611,7 +680,7 @@ int skillAddForce(Object* obj, Skill skill)
         return -5;
     }
 
-    if (skillGetValue(obj, skill) >= skillMaximum) {
+    if (skillGetValue(obj, skill) >= skillGetMaximum(obj)) {
         return -3;
     }
 
@@ -1370,10 +1439,7 @@ SkillStealResult skillsPerformStealing(Object* thief, Object* target, Object* it
         stealModifier += 20;
     }
 
-    int stealChance = stealModifier + skillGetValue(thief, SKILL_STEAL);
-    if (stealChance > 95) {
-        stealChance = 95;
-    }
+    int stealChance = skillApplyPickpocketModifier(thief, stealModifier + skillGetValue(thief, SKILL_STEAL));
 
     Roll stealRoll;
     if (thief == gDude && objectIsPartyMember(target)) {
