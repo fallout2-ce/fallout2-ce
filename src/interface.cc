@@ -2291,9 +2291,9 @@ static void interfaceRenderCounterAnimationStep(unsigned char* src, unsigned cha
         gameMouseRefresh();
     }
 
+    windowRefreshRect(gInterfaceBarWindow, numbersRect);
     scheduler.presentNow();
     inputBlockForTocks(delayMs);
-    windowRefreshRect(gInterfaceBarWindow, numbersRect);
 }
 
 // Renders animated counters (AP and HP in the interface bar)
@@ -2390,9 +2390,9 @@ static void interfaceRenderCounter(int x, int y, int previousValue, int value, i
                 blitBufferToBuffer(previousValue >= 0 ? plusSrc : minusSrc, 6, 17, 360, signDest, gInterfaceBarWidth);
                 _mouse_info();
                 gameMouseRefresh();
+                windowRefreshRect(gInterfaceBarWindow, &numbersRect);
                 scheduler.presentNow();
                 inputBlockForTocks(delay);
-                windowRefreshRect(gInterfaceBarWindow, &numbersRect);
             }
         }
     }
