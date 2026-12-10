@@ -1485,7 +1485,7 @@ int wmWorldMap_init()
 // 0x4BC984 wmGenDataInit
 static int wmGenDataInit()
 {
-    worldmapLayout = { };
+    worldmapLayout = {};
     gDidMeetFrankHorrigan = false;
     wmGenData.currentAreaId = CITY_INVALID;
     wmGenDataSetStartWorldPos();
@@ -1733,7 +1733,7 @@ void wmWorldMap_exit()
 // 0x4BCEF8 wmWorldMap_reset
 int wmWorldMap_reset()
 {
-    worldmapLayout = { };
+    worldmapLayout = {};
     wmUpdateViewportBounds();
     wmWorldOffsetX = 0;
     wmWorldOffsetY = 0;
@@ -1835,7 +1835,7 @@ int wmWorldMap_save(File* stream)
 // 0x4BD28C wmWorldMap_load
 int wmWorldMap_load(File* stream)
 {
-    worldmapLayout = { };
+    worldmapLayout = {};
     wmUpdateViewportBounds();
     wmResetTrailMarkers();
     wmResetTerrainInfo();
@@ -5022,7 +5022,7 @@ static void wmInterfaceScrollTabsUpdate()
 
 static bool wmSelectLayout()
 {
-    worldmapLayout = { };
+    worldmapLayout = {};
     int expandMode = settings.ui.expand_world_map;
     if (expandMode > 0 && screenGetWidth() >= WorldmapLayout::expandedWidth && screenGetHeight() >= WorldmapLayout::expandedHeight
         && _backgroundFrmImage.lock(FrmId(OBJ_TYPE_INTERFACE, "worldmap.frm"))) {

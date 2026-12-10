@@ -4,8 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <assert.h>
 #include <algorithm>
+#include <assert.h>
 #include <unordered_map>
 
 #include "actions.h"
