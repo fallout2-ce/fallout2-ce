@@ -36,9 +36,9 @@
 #include "proto_instance.h"
 #include "queue.h"
 #include "random.h"
+#include "scheduler.h"
 #include "script_sound.h"
 #include "scripts.h"
-#include "scheduler.h"
 #include "settings.h"
 #include "sfall_callbacks.h"
 #include "svga.h"
@@ -935,7 +935,8 @@ static int mapLoad(File* stream)
     gameMouseSetCursor(MOUSE_CURSOR_WAIT_PLANET);
     fileSetReadProgressHandler([]() {
         scheduler.presentIfDue(gameMouseRefresh);
-    }, 32768);
+    },
+        32768);
     tileDisable();
 
     int rc = 0;
