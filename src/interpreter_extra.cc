@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <string>
+
 #include "actions.h"
 #include "animation.h"
 #include "art.h"
@@ -355,6 +357,13 @@ static const char* _dbg_error_strs[SCRIPT_ERROR_COUNT] = {
 //
 // 0x518F00 last_color
 static int _last_color = 1;
+
+// The float line message_str voiced last. message_str only knows the script's
+// owner, so the line starts as the owner's. float_msg then moves it to the
+// object it floats over, which is the real speaker.
+static Program* pendingFloatVoiceProgram = nullptr;
+static unsigned int pendingFloatVoiceSerial = 0;
+static std::string pendingFloatVoiceText;
 
 // 0x518F04 strName
 static char* _strName = _aCritter;
@@ -3076,9 +3085,18 @@ static void opGetMessageString(Program* program)
         speaker = script->owner;
     }
 
+    pendingFloatVoiceProgram = nullptr;
+
     char* string;
     if (messageIndex >= 0) {
+        unsigned int floatSerial = floatSoundNextSerial();
         string = _scr_get_msg_str_speech(messageListIndex, messageIndex, 1, speaker);
+        if (string != nullptr && floatSoundNextSerial() != floatSerial) {
+            pendingFloatVoiceProgram = program;
+            pendingFloatVoiceSerial = floatSerial;
+            pendingFloatVoiceText = string;
+        }
+
         if (string == nullptr) {
             debugPrint("\nError: No message file EXISTS!: index %d, line %d", messageListIndex, messageIndex);
             string = errStr;
@@ -3209,6 +3227,15 @@ static void opFloatMessage(Program* program)
     }
     Object* obj = static_cast<Object*>(programStackPopPointer(program));
 
+    // float_msg(who, message_str(...)) runs message_str first, which voices the
+    // line as the script owner's. If this is that line, it belongs to [obj].
+    // Otherwise a script that floats lines over several critters would have
+    // each line cut off the one before, as they all share one owner.
+    bool movePendingVoice = pendingFloatVoiceProgram == program
+        && string != nullptr
+        && pendingFloatVoiceText == string;
+    pendingFloatVoiceProgram = nullptr;
+
     Color color = COLOR_LIGHT_YELLOW;
     Color backgroundColor = COLOR_BLACK;
     int font = 101;
@@ -3216,6 +3243,10 @@ static void opFloatMessage(Program* program)
     if (obj == nullptr) {
         scriptPredefinedError(program, "float_msg", SCRIPT_ERROR_OBJECT_IS_NULL);
         return;
+    }
+
+    if (movePendingVoice) {
+        floatSoundSetSpeaker(pendingFloatVoiceSerial, obj);
     }
 
     if (string == nullptr || *string == '\0') {
