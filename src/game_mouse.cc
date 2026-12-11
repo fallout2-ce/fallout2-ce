@@ -299,9 +299,10 @@ static MouseCursorType _gmouse_bk_last_cursor = MOUSE_CURSOR_INVALID;
 
 // 0x518D90 gmouse_3d_item_highlight
 static bool gGameMouseItemHighlightEnabled = true;
+static CritterHighlightMode gGameMouseCritterHighlightMode = CritterHighlightMode::Off;
 
 // 0x518D94 outlined_object
-static Object* gGameMouseHighlightedItem = nullptr;
+static Object* gGameMouseHighlightedObject = nullptr;
 
 // 0x518D98 gmouse_clicked_on_edge
 bool _gmouse_clicked_on_edge = false;
@@ -364,6 +365,143 @@ static void gameMouseDrawHexLabel(unsigned char* buffer, int width, int height, 
 static void gameMouseHideLandingMarker();
 
 static void customMouseModeFrmsInit();
+
+static bool gameMouseIsLootableCorpse(Object* critter)
+{
+    if (critter == nullptr || critter == gDude || !critterIsDead(critter)) {
+        return false;
+    }
+
+    // Corpses with the "NoSteal" flag cannot be looted (see actionLootCritter).
+    return !critterFlagCheck(critter, CRITTER_NO_STEAL);
+}
+
+static Object* gameMouseGetLootableCorpseUnderCursor()
+{
+    Object* critter = gameMouseGetObjectUnderCursor(OBJ_TYPE_CRITTER, true, gElevation);
+    return gameMouseIsLootableCorpse(critter) ? critter : nullptr;
+}
+
+static GameMouseActionMenuItem gameMouseGetCritterPrimaryAction(Object* critter)
+{
+    if (critter == gDude) {
+        return GAME_MOUSE_ACTION_MENU_ITEM_ROTATE;
+    }
+
+    if (_obj_action_can_talk_to(critter)) {
+        return isInCombat() ? GAME_MOUSE_ACTION_MENU_ITEM_LOOK : GAME_MOUSE_ACTION_MENU_ITEM_TALK;
+    }
+
+    if (critterFlagCheck(critter, CRITTER_NO_STEAL)) {
+        return GAME_MOUSE_ACTION_MENU_ITEM_LOOK;
+    }
+
+    return GAME_MOUSE_ACTION_MENU_ITEM_USE;
+}
+
+static bool gameMouseShouldHighlightCritter(bool obscured)
+{
+    return gGameMouseCritterHighlightMode == CritterHighlightMode::Always
+        || (obscured && gGameMouseCritterHighlightMode == CritterHighlightMode::Obstructed);
+}
+
+static void gameMouseSetObjectOutline(Object* object, OutlineType outlineType)
+{
+    Rect rect;
+    if (objectSetOutline(object, outlineType, &rect) == 0) {
+        tileWindowRefreshRect(&rect, gElevation);
+        gGameMouseHighlightedObject = object;
+    }
+}
+
+static void gameMouseHighlightItem(Object* object)
+{
+    if (gGameMouseItemHighlightEnabled) {
+        gameMouseSetObjectOutline(object, OUTLINE_TYPE_ITEM);
+    }
+}
+
+static void gameMouseHighlightCritter(Object* object, bool obscured)
+{
+    if (gameMouseShouldHighlightCritter(obscured)) {
+        gameMouseSetObjectOutline(object, OUTLINE_TYPE_BODY);
+    }
+}
+
+// When the topmost object under the cursor is scenery, a wall, or a misc object,
+// an item or a lootable corpse hidden behind it may be the real target: it gets
+// outlined on first hover and becomes clickable on the next one. Solid walls are
+// the exception — corpses behind them are never outlined nor clickable.
+// Returns the object the resolved action applies to (the cover object itself
+// when nothing behind it should be interacted with).
+// This must be in sync with the click handling in _gmouse_handle_event.
+static Object* gameMouseResolveObscuredObject(Object* coverObject, GameMouseActionMenuItem* primaryAction)
+{
+    ObjectType coverType = FrmId(coverObject).objectType();
+    Object* itemObject = gameMouseGetObjectUnderCursor(OBJ_TYPE_ITEM, true, gElevation);
+    Object* critterObject = gameMouseShouldHighlightCritter(true) ? gameMouseGetLootableCorpseUnderCursor() : nullptr;
+
+    *primaryAction = GAME_MOUSE_ACTION_MENU_ITEM_INVALID;
+
+    if (itemObject == nullptr && critterObject == nullptr) {
+        if (coverType == OBJ_TYPE_SCENERY && _obj_action_can_use(coverObject)) {
+            *primaryAction = GAME_MOUSE_ACTION_MENU_ITEM_USE;
+        } else if (coverType != OBJ_TYPE_MISC) {
+            *primaryAction = GAME_MOUSE_ACTION_MENU_ITEM_LOOK;
+        }
+        return coverObject;
+    }
+
+    bool itemIsOutlined = objectHasVisibleOutline(itemObject);
+    bool critterIsOutlined = objectHasVisibleOutline(critterObject);
+
+    if (!itemIsOutlined && !critterIsOutlined) {
+        // Usable scenery (e.g. doors) takes precedence over not-yet-outlined objects behind it.
+        if (coverType == OBJ_TYPE_SCENERY && _obj_action_can_use(coverObject)) {
+            *primaryAction = GAME_MOUSE_ACTION_MENU_ITEM_USE;
+            return coverObject;
+        }
+
+        // Objects behind walls are only reachable through shoot/light-through walls.
+        bool canSeeThroughWall = (coverObject->flags & (OBJECT_SHOOT_THRU | OBJECT_LIGHT_THRU)) != OBJECT_NONE;
+        if (coverType == OBJ_TYPE_WALL && !canSeeThroughWall) {
+            *primaryAction = GAME_MOUSE_ACTION_MENU_ITEM_LOOK;
+            return coverObject;
+        }
+    }
+
+    if (critterObject != nullptr && (itemObject == nullptr || (critterIsOutlined && !itemIsOutlined))) {
+        gameMouseHighlightCritter(critterObject, true);
+        *primaryAction = gameMouseGetCritterPrimaryAction(critterObject);
+        return critterObject;
+    }
+
+    gameMouseHighlightItem(itemObject);
+    *primaryAction = GAME_MOUSE_ACTION_MENU_ITEM_USE;
+    return itemObject;
+}
+
+static void gameMouseHandleCritterClick(Object* critter)
+{
+    if (critter == gDude) {
+        if (FrmId(gDude).animationType() == ANIM_STAND) {
+            Rect dudeRect;
+            if (objectRotateClockwise(critter, &dudeRect) == 0) {
+                tileWindowRefreshRect(&dudeRect, critter->elevation);
+            }
+        }
+    } else if (_obj_action_can_talk_to(critter)) {
+        if (isInCombat()) {
+            if (objectExamine(gDude, critter) == -1) {
+                objectLookAt(gDude, critter);
+            }
+        } else {
+            actionTalk(gDude, critter);
+        }
+    } else {
+        actionLootCritter(gDude, critter);
+    }
+}
 
 static bool gameMouseLongPressUsesLootActionForCritter(Object* object)
 {
@@ -748,64 +886,17 @@ void gameMouseRefresh()
                     switch (objectType) {
                     case OBJ_TYPE_SCENERY:
                     case OBJ_TYPE_WALL:
-                    case OBJ_TYPE_MISC: {
-                        // if the pointedObject is OBJ_TYPE_SCENERY/OBJ_TYPE_WALL/OBJ_TYPE_MISC object then try to find possible itemObject behind it
-                        // this must be in sync with the switch/case in _gmouse_handle_event
-                        Object* itemObject = gameMouseGetObjectUnderCursor(OBJ_TYPE_ITEM, true, gElevation);
-
-                        if (itemObject == nullptr && objectType == OBJ_TYPE_MISC) {
-                            break;
-                        }
-
-                        bool itemIsOutlined = objectHasVisibleOutline(itemObject);
-
-                        if (!itemIsOutlined) {
-                            // filter out potential itemObject behind usable scenery which is not outlined already
-                            if (objectType == OBJ_TYPE_SCENERY && _obj_action_can_use(pointedObject)) {
-                                primaryAction = GAME_MOUSE_ACTION_MENU_ITEM_USE;
-                                break;
-                            }
-
-                            bool canBeShootOrSeenThroughObject = (pointedObject->flags & (OBJECT_SHOOT_THRU | OBJECT_LIGHT_THRU)) != OBJECT_NONE;
-
-                            // filter out not found itemObject and itemObject behind the blocking walls which is not outlined already
-                            if (itemObject == nullptr || (objectType == OBJ_TYPE_WALL && !canBeShootOrSeenThroughObject)) {
-                                primaryAction = GAME_MOUSE_ACTION_MENU_ITEM_LOOK;
-                                break;
-                            }
-                        }
-
-                        // intentionally fall trough the OBJ_TYPE_ITEM to enforce auto outlining of the itemObject and changing the mouse action menu
-                        pointedObject = itemObject;
-                    }
-                    // FALLTHROUGH
+                    case OBJ_TYPE_MISC:
+                        pointedObject = gameMouseResolveObscuredObject(pointedObject, &primaryAction);
+                        break;
                     case OBJ_TYPE_ITEM:
                         primaryAction = GAME_MOUSE_ACTION_MENU_ITEM_USE;
-                        if (gGameMouseItemHighlightEnabled) {
-                            Rect tmp;
-                            if (objectSetOutline(pointedObject, OUTLINE_TYPE_ITEM, &tmp) == 0) {
-                                tileWindowRefreshRect(&tmp, gElevation);
-                                gGameMouseHighlightedItem = pointedObject;
-                            }
-                        }
+                        gameMouseHighlightItem(pointedObject);
                         break;
                     case OBJ_TYPE_CRITTER:
-                        if (pointedObject == gDude) {
-                            primaryAction = GAME_MOUSE_ACTION_MENU_ITEM_ROTATE;
-                        } else {
-                            if (_obj_action_can_talk_to(pointedObject)) {
-                                if (isInCombat()) {
-                                    primaryAction = GAME_MOUSE_ACTION_MENU_ITEM_LOOK;
-                                } else {
-                                    primaryAction = GAME_MOUSE_ACTION_MENU_ITEM_TALK;
-                                }
-                            } else {
-                                if (critterFlagCheck(pointedObject, CRITTER_NO_STEAL)) {
-                                    primaryAction = GAME_MOUSE_ACTION_MENU_ITEM_LOOK;
-                                } else {
-                                    primaryAction = GAME_MOUSE_ACTION_MENU_ITEM_USE;
-                                }
-                            }
+                        primaryAction = gameMouseGetCritterPrimaryAction(pointedObject);
+                        if (gameMouseIsLootableCorpse(pointedObject)) {
+                            gameMouseHighlightCritter(pointedObject, false);
                         }
                         break;
                     default:
@@ -978,11 +1069,11 @@ void gameMouseRefresh()
         v34 |= 1;
     }
 
-    if (gGameMouseHighlightedItem != nullptr) {
-        if (objectClearOutline(gGameMouseHighlightedItem, &r26) == 0) {
+    if (gGameMouseHighlightedObject != nullptr) {
+        if (objectClearOutline(gGameMouseHighlightedObject, &r26) == 0) {
             v34 |= 2;
         }
-        gGameMouseHighlightedItem = nullptr;
+        gGameMouseHighlightedObject = nullptr;
     }
 
     switch (v34) {
@@ -1090,10 +1181,13 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
                 case OBJ_TYPE_WALL:
                 case OBJ_TYPE_SCENERY:
                 case OBJ_TYPE_MISC: {
-                    // if the targetObj is OBJ_TYPE_SCENERY/OBJ_TYPE_WALL/OBJ_TYPE_MISC object then it allows to pickup outlined itemObj potentially behind it
-                    // this must be in sync with the switch/case in gameMouseRefresh
+                    // if the targetObj is OBJ_TYPE_SCENERY/OBJ_TYPE_WALL/OBJ_TYPE_MISC object then it allows interaction with outlined items or lootable corpses behind it
+                    // this must be in sync with gameMouseResolveObscuredObject
                     Object* itemObj = gameMouseGetObjectUnderCursor(OBJ_TYPE_ITEM, true, gElevation);
-                    if (!objectHasVisibleOutline(itemObj)) {
+                    Object* critterObj = gameMouseGetLootableCorpseUnderCursor();
+                    bool itemIsOutlined = objectHasVisibleOutline(itemObj);
+                    bool critterIsOutlined = gameMouseShouldHighlightCritter(true) && objectHasVisibleOutline(critterObj);
+                    if (!itemIsOutlined && !critterIsOutlined) {
                         if (objectType == OBJ_TYPE_SCENERY && _obj_action_can_use(targetObj)) {
                             _action_use_an_object(gDude, targetObj);
                             break;
@@ -1105,7 +1199,12 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
                         break;
                     }
 
-                    // intentionally fall through the OBJ_TYPE_ITEM to enforce actionPickUp
+                    if (critterIsOutlined && !itemIsOutlined) {
+                        gameMouseHandleCritterClick(critterObj);
+                        break;
+                    }
+
+                    // intentionally fall through to OBJ_TYPE_ITEM to enforce actionPickUp
                     targetObj = itemObj;
                 }
                 // FALLTHROUGH
@@ -1113,26 +1212,7 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
                     actionPickUp(gDude, targetObj);
                     break;
                 case OBJ_TYPE_CRITTER:
-                    if (targetObj == gDude) {
-                        if (FrmId(gDude).animationType() == ANIM_STAND) {
-                            Rect dudeRect;
-                            if (objectRotateClockwise(targetObj, &dudeRect) == 0) {
-                                tileWindowRefreshRect(&dudeRect, targetObj->elevation);
-                            }
-                        }
-                    } else {
-                        if (_obj_action_can_talk_to(targetObj)) {
-                            if (isInCombat()) {
-                                if (objectExamine(gDude, targetObj) == -1) {
-                                    objectLookAt(gDude, targetObj);
-                                }
-                            } else {
-                                actionTalk(gDude, targetObj);
-                            }
-                        } else {
-                            actionLootCritter(gDude, targetObj);
-                        }
-                    }
+                    gameMouseHandleCritterClick(targetObj);
                     break;
                 default:
                     break;
@@ -2258,9 +2338,10 @@ static void gameMouseDrawHexLabel(unsigned char* buffer, int width, int height, 
 }
 
 // 0x44D954 gmouse_3d_synch_item_highlight
-void gameMouseLoadItemHighlight()
+void gameMouseLoadHighlightSettings()
 {
     gGameMouseItemHighlightEnabled = settings.preferences.item_highlight;
+    gGameMouseCritterHighlightMode = settings.preferences.critter_highlight;
 }
 
 // 0x44D984 gmouse_3d_init
@@ -2311,7 +2392,7 @@ int gameMouseObjectsInit()
 
     gGameMouseObjectsInitialized = true;
 
-    gameMouseLoadItemHighlight();
+    gameMouseLoadHighlightSettings();
 
     return 0;
 }
@@ -2338,7 +2419,7 @@ int gameMouseObjectsReset()
     gGameMouseLastY = -1;
     _gmouse_3d_hover_test = false;
     _gmouse_3d_last_move_time = getTicks();
-    gameMouseLoadItemHighlight();
+    gameMouseLoadHighlightSettings();
 
     return 0;
 }
@@ -2841,14 +2922,14 @@ int gameMouseHandleScrolling(int x, int y, MouseCursorType cursor)
 }
 
 // 0x44E544 gmouse_remove_item_outline
-void _gmouse_remove_item_outline(Object* object)
+void gameMouseRemoveObjectOutline(Object* object)
 {
-    if (gGameMouseHighlightedItem != nullptr && gGameMouseHighlightedItem == object) {
+    if (gGameMouseHighlightedObject != nullptr && gGameMouseHighlightedObject == object) {
         Rect rect;
         if (objectClearOutline(object, &rect) == 0) {
             tileWindowRefreshRect(&rect, gElevation);
         }
-        gGameMouseHighlightedItem = nullptr;
+        gGameMouseHighlightedObject = nullptr;
     }
 }
 
@@ -2887,7 +2968,7 @@ void gameMouseRefreshImmediately()
 
 Object* gmouse_get_outlined_object()
 {
-    return gGameMouseHighlightedItem;
+    return gGameMouseHighlightedObject;
 }
 
 } // namespace fallout
