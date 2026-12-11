@@ -366,36 +366,71 @@ int elevatorSelectLevel(int elevator, Map* mapPtr, int* elevationPtr, int* tileP
     const ElevatorDescription* elevatorDescription = gElevatorDescriptions[elevator];
     touch_set_touchscreen_mode(true);
 
-    int index;
-    for (index = 0; index < ELEVATOR_LEVEL_MAX; index++) {
-        if (elevatorDescription[index].map == *mapPtr) {
-            break;
+    // For custom elevators, use the destination order for the elevator needle position:
+    //    - for 3-button elevators: ID1 points left, ID2 points middle, ID3 points right
+    //    - for 2-button elevators: ID1 points left, ID2 points right
+    // The current map and elevation identify the matching entry.
+    // If no entry matches, the needle starts at the first button.
+    if (elevator >= ELEVATOR_COUNT) {
+        int matchingLevel = -1;
+        int mapLevel = -1;
+        int mapMatches = 0;
+        for (int level = 0; level < gElevatorLevels[elevator]; level++) {
+            if (elevatorDescription[level].map == *mapPtr) {
+                mapLevel = level;
+                mapMatches++;
+                if (elevatorDescription[level].elevation == gElevation) {
+                    matchingLevel = level;
+                    break;
+                }
+            }
         }
-    }
 
-    if (index < ELEVATOR_LEVEL_MAX) {
-        int adjustedIndex = *elevationPtr + index;
-        if (adjustedIndex >= 0 && adjustedIndex < ELEVATOR_LEVEL_MAX && elevatorDescription[adjustedIndex].tile != -1) {
-            *elevationPtr = adjustedIndex;
+        if (matchingLevel == -1) {
+            if (mapMatches == 1) {
+                matchingLevel = mapLevel;
+            } else {
+                debugPrint("\nElevator select: custom elevator %d has no destination for map=%d elevation=%d; starting at first button",
+                    elevator,
+                    static_cast<int>(*mapPtr),
+                    gElevation);
+                matchingLevel = 0;
+            }
         }
-    }
 
-    if (elevator == ELEVATOR_SIERRA_2) {
-        if (*elevationPtr <= 2) {
+        *elevationPtr = matchingLevel;
+    } else {
+        int index;
+        for (index = 0; index < ELEVATOR_LEVEL_MAX; index++) {
+            if (elevatorDescription[index].map == *mapPtr) {
+                break;
+            }
+        }
+
+        if (index < ELEVATOR_LEVEL_MAX) {
+            int adjustedIndex = *elevationPtr + index;
+            if (adjustedIndex >= 0 && adjustedIndex < ELEVATOR_LEVEL_MAX && elevatorDescription[adjustedIndex].tile != -1) {
+                *elevationPtr = adjustedIndex;
+            }
+        }
+
+        if (elevator == ELEVATOR_SIERRA_2) {
+            if (*elevationPtr <= 2) {
+                *elevationPtr -= 2;
+            } else {
+                *elevationPtr -= 3;
+            }
+        } else if (elevator == ELEVATOR_MILITARY_BASE_LOWER) {
+            if (*elevationPtr >= 2) {
+                *elevationPtr -= 2;
+            }
+        } else if (elevator == ELEVATOR_MILITARY_BASE_UPPER && *elevationPtr == 4) {
             *elevationPtr -= 2;
-        } else {
+        }
+
+        if (*elevationPtr > 3) {
             *elevationPtr -= 3;
         }
-    } else if (elevator == ELEVATOR_MILITARY_BASE_LOWER) {
-        if (*elevationPtr >= 2) {
-            *elevationPtr -= 2;
-        }
-    } else if (elevator == ELEVATOR_MILITARY_BASE_UPPER && *elevationPtr == 4) {
-        *elevationPtr -= 2;
-    }
-
-    if (*elevationPtr > 3) {
-        *elevationPtr -= 3;
     }
 
     int clampedElevation = std::clamp(*elevationPtr, 0, gElevatorLevels[elevator] - 1);
@@ -698,13 +733,15 @@ void elevatorsInit()
 
     char sectionKey[4];
     char key[32];
+    int customButtonCounts[ELEVATORS_MAX] = {};
     for (int index = 0; index < ELEVATORS_MAX; index++) {
         snprintf(sectionKey, sizeof(sectionKey), "%d", index);
 
         if (index >= ELEVATOR_COUNT) {
             int levels = 0;
             if (configGetInt(elevatorsConfig.get(), sectionKey, "ButtonCount", &levels)) {
-                gElevatorLevels[index] = std::clamp(levels, 2, ELEVATOR_LEVEL_MAX);
+                customButtonCounts[index] = std::clamp(levels, 2, ELEVATOR_LEVEL_MAX);
+                gElevatorLevels[index] = customButtonCounts[index];
             }
         }
 
@@ -738,6 +775,12 @@ void elevatorsInit()
                 memcpy(&(gElevatorLevels[index]), &(gElevatorLevels[type]), sizeof(*gElevatorLevels));
                 memcpy(&(gElevatorLevelLabels[index]), &(gElevatorLevelLabels[type]), sizeof(*gElevatorLevelLabels));
             }
+        }
+    }
+
+    for (int index = ELEVATOR_COUNT; index < ELEVATORS_MAX; index++) {
+        if (customButtonCounts[index] != 0) {
+            gElevatorLevels[index] = customButtonCounts[index];
         }
     }
 }
