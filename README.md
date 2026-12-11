@@ -24,6 +24,7 @@ For detailed instructions on how to play on Mac, Linux, iOS, or Android, see the
 ## Quality of life benefits over vanilla Fallout
 
 * High resolution support
+* Optional smooth map scrolling (`smooth_scroll=1` under `[screen]`)
 * Party members can loot and barter in place of PC
 * Directly equip party members instead of convincing them to use the right equipment.
 * Expanded 2-column inventory, loot screens
@@ -79,6 +80,7 @@ resolution_x=1600 ; actual game window size (screen resolution), in pixels
 resolution_y=1080
 windowed=1 ; 0 = fullscreen
 scale=2 ; 1 = original scale, 2 = 2x scale, etc. (e.g. at scale 2 and screen resolution 1920x1080, in-game resolution will be 960x540, thus every pixel is twice as wide and tall)
+smooth_scroll=1 ; glide the map when scrolling instead of jumping 32x24 pixels at a time (default 0, the original behavior)
 
 [ui]
 ; Maximum number of columns shown in the main inventory and loot/steal windows (valid range: 1..2)
