@@ -3236,8 +3236,12 @@ char* _scr_get_msg_str_speech(int messageListId, int messageId, int shouldStartS
             } else {
                 // Outside dialogue (float_msg barks, timed events...), so use
                 // the float channels and let lines from different speakers
-                // overlap.
-                floatSoundPlay(messageListItem.audio, speaker);
+                // overlap. float_msg hides the text of a speaker on another
+                // elevation, so don't voice it either: it would be heard
+                // from upstairs with no text on screen.
+                if (speaker == nullptr || speaker->elevation == gElevation) {
+                    floatSoundPlay(messageListItem.audio, speaker);
+                }
             }
         }
     }
