@@ -2108,19 +2108,6 @@ static int lsgLoadGameInSlot(int slot)
         }
     }
 
-    snprintf(_gmpath, sizeof(_gmpath), "SAVEGAME\\SLOT%.2d\\sfalldb.sav", _slot_cursor + 1);
-    _flptr = fileOpen(_gmpath, "rb");
-    if (_flptr != nullptr) {
-        bool restLoaded = wmRestOverridesLoad(_flptr);
-        fileClose(_flptr);
-        if (!restLoaded) {
-            debugPrint("LOADSAVE (SFALL): ** Error loading rest overrides **\n");
-            gameReset();
-            _loadingGame = false;
-            return -1;
-        }
-    }
-
     // SFALL: The drug pids of the loaded drug effects (from sfallgv.sav, else
     // found by the effects).
     drugEffectEventsRestorePids();
@@ -2670,6 +2657,21 @@ static int _DummyFunc(File* stream)
 static int _PrepLoad(File* stream)
 {
     gameReset();
+
+    // Restore after reset and before _SlotMap2Game executes map scripts, so
+    // they see the saved overrides and their changes are not overwritten.
+    char path[COMPAT_MAX_PATH];
+    snprintf(path, sizeof(path), "SAVEGAME\\SLOT%.2d\\sfalldb.sav", _slot_cursor + 1);
+    File* restStream = fileOpen(path, "rb");
+    if (restStream != nullptr) {
+        bool loaded = wmRestOverridesLoad(restStream);
+        fileClose(restStream);
+        if (!loaded) {
+            debugPrint("LOADSAVE (SFALL): ** Error loading rest overrides **\n");
+            return -1;
+        }
+    }
+
     gameMouseSetCursor(MOUSE_CURSOR_WAIT_PLANET);
     gMapHeader.name[0] = '\0';
     gameTimeSetTime(_LSData[_slot_cursor].gameTime);
