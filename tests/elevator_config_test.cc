@@ -32,7 +32,7 @@ static void expectPresentation(int elevator, int mainFrm, int buttonsFrm, int co
     assert(gElevatorLevels[elevator] == count);
     assert(strncmp(gElevatorLevelLabels[elevator].data(), hotkeys, ELEVATOR_LEVEL_MAX) == 0);
 }
-}
+} // namespace fallout
 
 int main()
 {

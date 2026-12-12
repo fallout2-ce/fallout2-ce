@@ -69,7 +69,7 @@ static constexpr InterfaceFrmId kElevatorFrmIds[ELEVATOR_FRM_COUNT] = {
 };
 
 // 0x43E95C intotal
-static constexpr std::array<ElevatorBackground, ELEVATORS_MAX> defaultElevatorBackgrounds = {{
+static constexpr std::array<ElevatorBackground, ELEVATORS_MAX> defaultElevatorBackgrounds = { {
     { InterfaceFrameId::MapElevatorBos, InterfaceFrameId::Invalid },
     { InterfaceFrameId::MapElevatorBos, InterfaceFrameId::MapElevatorBos2 },
     { InterfaceFrameId::MapElevatorMast1, InterfaceFrameId::Invalid },
@@ -94,12 +94,12 @@ static constexpr std::array<ElevatorBackground, ELEVATORS_MAX> defaultElevatorBa
     { InterfaceFrameId::MapElevatorBos, InterfaceFrameId::MapElevatorBos2 },
     { InterfaceFrameId::MapElevatorBos, InterfaceFrameId::MapElevatorBos2 },
     { InterfaceFrameId::MapElevatorBos, InterfaceFrameId::MapElevatorBos2 },
-}};
+} };
 
 // Number of levels for eleveators.
 //
 // 0x43EA1C btncnt
-static constexpr std::array<int, ELEVATORS_MAX> defaultElevatorLevels = {{
+static constexpr std::array<int, ELEVATORS_MAX> defaultElevatorLevels = { {
     4,
     2,
     3,
@@ -124,160 +124,160 @@ static constexpr std::array<int, ELEVATORS_MAX> defaultElevatorLevels = {{
     2,
     2,
     2,
-}};
+} };
 
 // 0x43EA7C retvals
-static constexpr std::array<std::array<ElevatorDescription, ELEVATOR_LEVEL_MAX>, ELEVATORS_MAX> defaultElevatorDescriptions = {{
-    {{
+static constexpr std::array<std::array<ElevatorDescription, ELEVATOR_LEVEL_MAX>, ELEVATORS_MAX> defaultElevatorDescriptions = { {
+    { {
         { MAP_KLAMATH_GRAZE, ELEVATION_FIRST, 18940 },
         { MAP_KLAMATH_GRAZE, ELEVATION_SECOND, 18936 },
         { MAP_VAULTCITY_COURTYARD, ELEVATION_FIRST, 21340 },
         { MAP_VAULTCITY_COURTYARD, ELEVATION_SECOND, 21340 },
-    }},
-    {{
+    } },
+    { {
         { MAP_KLAMATH_TRAPCAVES, ELEVATION_FIRST, 20502 },
         { MAP_KLAMATH_GRAZE, ELEVATION_FIRST, 14912 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_GECKO_JUNKYARD, ELEVATION_FIRST, 12498 },
         { MAP_GECKO_JUNKYARD, ELEVATION_SECOND, 20094 },
         { MAP_GECKO_ACCESS_TUNNELS, ELEVATION_FIRST, 17312 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_GECKO_ACCESS_TUNNELS, ELEVATION_FIRST, 16140 },
         { MAP_GECKO_ACCESS_TUNNELS, ELEVATION_SECOND, 16140 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_MILITARY_BASE_12, ELEVATION_FIRST, 14920 },
         { MAP_MILITARY_BASE_12, ELEVATION_SECOND, 15120 },
         { MAP_MILITARY_BASE_34, ELEVATION_FIRST, 12944 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_MILITARY_BASE_34, ELEVATION_FIRST, 24520 },
         { MAP_MILITARY_BASE_34, ELEVATION_SECOND, 25316 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_NCR_DOWNTOWN, ELEVATION_FIRST, 22526 },
         { MAP_NCR_DOWNTOWN, ELEVATION_SECOND, 22526 },
         { MAP_NCR_DOWNTOWN, ELEVATION_THIRD, 22526 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_NCR_DOWNTOWN, ELEVATION_THIRD, 14086 },
         { MAP_NCR_COUNCIL_1, ELEVATION_FIRST, 14086 },
         { MAP_NCR_COUNCIL_1, ELEVATION_THIRD, 14086 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_VAULT_13, ELEVATION_FIRST, 14104 },
         { MAP_VAULT_13, ELEVATION_SECOND, 22504 },
         { MAP_VAULT_13, ELEVATION_THIRD, 17312 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_KLAMATH_1, ELEVATION_FIRST, 13704 },
         { MAP_KLAMATH_1, ELEVATION_SECOND, 23302 },
         { MAP_KLAMATH_1, ELEVATION_THIRD, 17308 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_SIERRA_123, ELEVATION_FIRST, 19300 },
         { MAP_SIERRA_123, ELEVATION_SECOND, 19300 },
         { MAP_SIERRA_123, ELEVATION_THIRD, 20110 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_SIERRA_123, ELEVATION_THIRD, 20118 },
         { MAP_SIERRA_4, ELEVATION_FIRST, 21710 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_SIERRA_123, ELEVATION_FIRST, 20122 },
         { MAP_SIERRA_123, ELEVATION_SECOND, 20124 },
         { MAP_SIERRA_123, ELEVATION_THIRD, 20940 },
         { MAP_SIERRA_4, ELEVATION_FIRST, 22540 },
-    }},
-    {{
+    } },
+    { {
         { MAP_KLAMATH_TOXICCAVES, ELEVATION_SECOND, 16052 },
         { MAP_KLAMATH_TOXICCAVES, ELEVATION_THIRD, 14480 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_DEN_ENTRANCE, ELEVATION_FIRST, 14104 },
         { MAP_DEN_ENTRANCE, ELEVATION_SECOND, 22504 },
         { MAP_DEN_ENTRANCE, ELEVATION_THIRD, 17312 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_VAULT_CITY_VAULT, ELEVATION_FIRST, 14104 },
         { MAP_VAULT_CITY_VAULT, ELEVATION_SECOND, 22504 },
         { MAP_VAULT_CITY_VAULT, ELEVATION_THIRD, 17312 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_VAULT_15, ELEVATION_FIRST, 13704 },
         { MAP_VAULT_15, ELEVATION_SECOND, 23302 },
         { MAP_VAULT_15, ELEVATION_THIRD, 17308 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_VAULT_15_EAST_ENTRANCE, ELEVATION_FIRST, 17285 },
         { MAP_VAULT_15, ELEVATION_FIRST, 19472 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_NAVARRO_ENTRANCE, ELEVATION_THIRD, 10701 },
         { MAP_NAVARRO_ENTRANCE, ELEVATION_SECOND, 10705 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_NAVARRO_ENTRANCE, ELEVATION_THIRD, 14697 },
         { MAP_NAVARRO_ENTRANCE, ELEVATION_SECOND, 15099 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_NAVARRO_ENTRANCE, ELEVATION_THIRD, 23877 },
         { MAP_NAVARRO_ENTRANCE, ELEVATION_SECOND, 25481 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_NAVARRO_ENTRANCE, ELEVATION_THIRD, 26130 },
         { MAP_NAVARRO_ENTRANCE, ELEVATION_SECOND, 24721 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_SAN_FRAN_CHINATOWN, ELEVATION_FIRST, 23953 },
         { MAP_SHI_TEMPLE, ELEVATION_SECOND, 16526 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-    {{
+    } },
+    { {
         { MAP_REDDING_WANAMINGO_ENT, ELEVATION_FIRST, 13901 },
         { MAP_REDDING_WANAMINGO_12, ELEVATION_SECOND, 17923 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    }},
-}};
+    } },
+} };
 
 // NOTE: These values are also used as key bindings.
 //
 // 0x43EEFC keytable
-static constexpr std::array<std::array<char, ELEVATOR_LEVEL_MAX>, ELEVATORS_MAX> defaultElevatorLevelLabels = {{
+static constexpr std::array<std::array<char, ELEVATOR_LEVEL_MAX>, ELEVATORS_MAX> defaultElevatorLevelLabels = { {
     { '1', '2', '3', '4' },
     { 'G', '1', '\0', '\0' },
     { '1', '2', '3', '\0' },
@@ -302,7 +302,7 @@ static constexpr std::array<std::array<char, ELEVATOR_LEVEL_MAX>, ELEVATORS_MAX>
     { '1', '2', '\0', '\0' },
     { '1', '2', '\0', '\0' },
     { '1', '2', '\0', '\0' },
-}};
+} };
 
 static auto gElevatorBackgrounds = defaultElevatorBackgrounds;
 static auto gElevatorLevels = defaultElevatorLevels;
