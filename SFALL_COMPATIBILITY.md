@@ -16,6 +16,14 @@ CE supports the `.edg` file format from the HRP (High Resolution Patch), which d
 - v2 EDG files also contain a `SquareRect` that defines "Angled edges", or square-grid stencil. This is also supported.
 
 
+## Custom elevators
+
+CE reads the file selected by `[Misc] ElevatorsFile` in `ddraw.ini`. Elevator sections are zero-based: `0`–`23` are the original definitions and `24`–`49` are custom definitions.
+
+`Image` selects another definition's own artwork, button count, and keyboard shortcuts. It does not follow that definition's `Image` reference. Destinations (`IDn`, `Elevationn`, and `Tilen`) always belong to the requested elevator. An omitted `Image` defaults to the definition's own index for original elevators and to `0` for custom elevators.
+
+To use a custom definition's `MainFrm`, `ButtonsFrm`, and `ButtonCount`, set `Image` to its own section number. A new presentation defaults to two buttons; specifying `ButtonCount` permits two to four. When `Image` selects another presentation, that presentation's count takes precedence over the requested elevator's `ButtonCount`.
+
 ## Settings (ddraw.ini → fallout2.cfg / game.cfg)
 
 Settings previously read from `ddraw.ini` have been moved into standard CE config files.
