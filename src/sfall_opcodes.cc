@@ -2110,6 +2110,16 @@ static void op_charcode(Program* program)
     }
 }
 
+static void op_set_fake_perk(Program* program)
+{
+    char* desc = programStackPopString(program);
+    int image = programStackPopInteger(program);
+    int level = programStackPopInteger(program);
+    char* name = programStackPopString(program);
+
+    programPrintError("set_fake_perk: not implemented!");
+}
+
 static void op_set_fake_trait(Program* program)
 {
     char* desc = programStackPopString(program);
@@ -2621,6 +2631,7 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x81B6, op_set_car_current_town);
 
     // 0x81bb - void set_fake_perk(string name, int level, int image, string desc)
+    interpreterRegisterOpcode(0x81BB, op_set_fake_perk);
     // 0x81bc - void set_fake_trait(string name, int active, int image, string desc)
     interpreterRegisterOpcode(0x81BC, op_set_fake_trait);
     // 0x81bd - void set_selectable_perk(string name, int active, int image, string desc)
