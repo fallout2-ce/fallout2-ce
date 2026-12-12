@@ -36,6 +36,7 @@
 #include "proto_instance.h"
 #include "queue.h"
 #include "random.h"
+#include "scheduler.h"
 #include "script_sound.h"
 #include "scripts.h"
 #include "settings.h"
@@ -932,7 +933,10 @@ static int mapLoad(File* stream)
         savedMouseCursorId = MOUSE_CURSOR_ARROW; // reset if it was in view scrolling mode
     }
     gameMouseSetCursor(MOUSE_CURSOR_WAIT_PLANET);
-    fileSetReadProgressHandler(gameMouseRefreshImmediately, 32768);
+    fileSetReadProgressHandler([]() {
+        scheduler.presentIfDue(gameMouseRefresh);
+    },
+        32768);
     tileDisable();
 
     int rc = 0;

@@ -4,6 +4,10 @@
 #include <string.h>
 
 #include <limits>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 #include "art.h"
 #include "character_editor.h"
@@ -120,6 +124,10 @@ static CritterProto gDudeProto = {
 // 0x51C534 proto_path_base
 static char* _proto_path_base = _aProto_0;
 
+// Filename lists outlive the per-map prototype cache. Mapper edits must remain
+// visible immediately, so the mapper bypasses this cache.
+static std::unordered_map<std::string, std::vector<std::string>> protoFileNameLists;
+
 // 0x51C538 init_true
 static int _init_true = 0;
 
@@ -208,11 +216,7 @@ void proto_make_path(char* path, const ProtoId& protoId)
 // 0x49E758 proto_list_str
 int _proto_list_str(const ProtoId& protoId, char* proto_path)
 {
-    if (!protoId.valid()) {
-        return -1;
-    }
-
-    if (proto_path == nullptr) {
+    if (!protoId.valid() || protoId.protoId() == 0 || proto_path == nullptr) {
         return -1;
     }
 
@@ -222,22 +226,53 @@ int _proto_list_str(const ProtoId& protoId, char* proto_path)
     strcat(path, artGetObjectTypeName(protoId.objectType()));
     strcat(path, ".lst");
 
-    File* stream = fileOpen(path, "rt");
-
-    int i = 1;
     char string[256];
-    while (fileReadString(string, sizeof(string), stream)) {
-        if (i == protoId.protoId()) {
-            break;
+    if (settings.system.executableIsMapper()) {
+        File* stream = fileOpen(path, "rt");
+        if (stream == nullptr) {
+            return -1;
         }
 
-        i++;
-    }
+        bool found = false;
+        for (int index = 1; fileReadString(string, sizeof(string), stream) != nullptr; index++) {
+            if (index == protoId.protoId()) {
+                found = true;
+                break;
+            }
+        }
+        fileClose(stream);
 
-    fileClose(stream);
+        if (!found) {
+            return -1;
+        }
+    } else {
+        auto it = protoFileNameLists.find(path);
+        if (it == protoFileNameLists.end()) {
+            File* stream = fileOpen(path, "rt");
+            if (stream == nullptr) {
+                return -1;
+            }
 
-    if (i != protoId.protoId()) {
-        return -1;
+            std::vector<std::string> names;
+            while (fileReadString(string, sizeof(string), stream) != nullptr) {
+                names.emplace_back(string);
+            }
+            // Archive text reads can exhaust the entry without setting EOF.
+            bool complete = fileEof(stream) != 0
+                || (stream->type == XFileType::DFile && fileTell(stream) == fileGetSize(stream));
+            fileClose(stream);
+            if (!complete) {
+                return -1;
+            }
+
+            it = protoFileNameLists.emplace(path, std::move(names)).first;
+        }
+
+        size_t index = static_cast<size_t>(protoId.protoId() - 1);
+        if (index >= it->second.size()) {
+            return -1;
+        }
+        strcpy(string, it->second[index].c_str());
     }
 
     char* pch = strchr(string, ' ');
@@ -1350,6 +1385,8 @@ ProtoDataMemberType protoGetMiscDataMember(Proto* proto, MiscDataMember member, 
 // 0x4A0390 proto_init
 int protoInit()
 {
+    protoFileNameLists.clear();
+
     size_t len;
     MessageListItem messageListItem;
     char path[COMPAT_MAX_PATH];
@@ -1483,6 +1520,8 @@ int protoInit()
 // 0x4A0814 proto_reset
 void protoReset()
 {
+    protoFileNameLists.clear();
+
     constexpr ProtoId kDudeProtoId = ProtoId(CritterProtoTypeId::Dude);
     // TODO: Get rid of cast.
     proto_critter_init((Proto*)&gDudeProto, kDudeProtoId);
@@ -1506,6 +1545,8 @@ void protoReset()
 // 0x4A0898 proto_exit
 void protoExit()
 {
+    protoFileNameLists.clear();
+
     for (ObjectType i = OBJ_TYPE_FIRST; i < OBJ_TYPE_PROTO_COUNT; i++) {
         _proto_remove_list(i);
     }
