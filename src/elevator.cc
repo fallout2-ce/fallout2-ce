@@ -733,15 +733,13 @@ void elevatorsInit()
 
     char sectionKey[4];
     char key[32];
-    int customButtonCounts[ELEVATORS_MAX] = {};
     for (int index = 0; index < ELEVATORS_MAX; index++) {
         snprintf(sectionKey, sizeof(sectionKey), "%d", index);
 
         if (index >= ELEVATOR_COUNT) {
             int levels = 0;
             if (configGetInt(elevatorsConfig.get(), sectionKey, "ButtonCount", &levels)) {
-                customButtonCounts[index] = std::clamp(levels, 2, ELEVATOR_LEVEL_MAX);
-                gElevatorLevels[index] = customButtonCounts[index];
+                gElevatorLevels[index] = std::clamp(levels, 2, ELEVATOR_LEVEL_MAX);
             }
         }
 
@@ -775,12 +773,6 @@ void elevatorsInit()
                 memcpy(&(gElevatorLevels[index]), &(gElevatorLevels[type]), sizeof(*gElevatorLevels));
                 memcpy(&(gElevatorLevelLabels[index]), &(gElevatorLevelLabels[type]), sizeof(*gElevatorLevelLabels));
             }
-        }
-    }
-
-    for (int index = ELEVATOR_COUNT; index < ELEVATORS_MAX; index++) {
-        if (customButtonCounts[index] != 0) {
-            gElevatorLevels[index] = customButtonCounts[index];
         }
     }
 }
