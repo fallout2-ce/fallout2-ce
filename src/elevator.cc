@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 
 #include "art.h"
@@ -68,7 +69,7 @@ static constexpr InterfaceFrmId kElevatorFrmIds[ELEVATOR_FRM_COUNT] = {
 };
 
 // 0x43E95C intotal
-static ElevatorBackground gElevatorBackgrounds[ELEVATORS_MAX] = {
+static constexpr std::array<ElevatorBackground, ELEVATORS_MAX> defaultElevatorBackgrounds = {{
     { InterfaceFrameId::MapElevatorBos, InterfaceFrameId::Invalid },
     { InterfaceFrameId::MapElevatorBos, InterfaceFrameId::MapElevatorBos2 },
     { InterfaceFrameId::MapElevatorMast1, InterfaceFrameId::Invalid },
@@ -93,12 +94,12 @@ static ElevatorBackground gElevatorBackgrounds[ELEVATORS_MAX] = {
     { InterfaceFrameId::MapElevatorBos, InterfaceFrameId::MapElevatorBos2 },
     { InterfaceFrameId::MapElevatorBos, InterfaceFrameId::MapElevatorBos2 },
     { InterfaceFrameId::MapElevatorBos, InterfaceFrameId::MapElevatorBos2 },
-};
+}};
 
 // Number of levels for eleveators.
 //
 // 0x43EA1C btncnt
-static int gElevatorLevels[ELEVATORS_MAX] = {
+static constexpr std::array<int, ELEVATORS_MAX> defaultElevatorLevels = {{
     4,
     2,
     3,
@@ -123,160 +124,160 @@ static int gElevatorLevels[ELEVATORS_MAX] = {
     2,
     2,
     2,
-};
+}};
 
 // 0x43EA7C retvals
-static ElevatorDescription gElevatorDescriptions[ELEVATORS_MAX][ELEVATOR_LEVEL_MAX] = {
-    {
+static constexpr std::array<std::array<ElevatorDescription, ELEVATOR_LEVEL_MAX>, ELEVATORS_MAX> defaultElevatorDescriptions = {{
+    {{
         { MAP_KLAMATH_GRAZE, ELEVATION_FIRST, 18940 },
         { MAP_KLAMATH_GRAZE, ELEVATION_SECOND, 18936 },
         { MAP_VAULTCITY_COURTYARD, ELEVATION_FIRST, 21340 },
         { MAP_VAULTCITY_COURTYARD, ELEVATION_SECOND, 21340 },
-    },
-    {
+    }},
+    {{
         { MAP_KLAMATH_TRAPCAVES, ELEVATION_FIRST, 20502 },
         { MAP_KLAMATH_GRAZE, ELEVATION_FIRST, 14912 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_GECKO_JUNKYARD, ELEVATION_FIRST, 12498 },
         { MAP_GECKO_JUNKYARD, ELEVATION_SECOND, 20094 },
         { MAP_GECKO_ACCESS_TUNNELS, ELEVATION_FIRST, 17312 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_GECKO_ACCESS_TUNNELS, ELEVATION_FIRST, 16140 },
         { MAP_GECKO_ACCESS_TUNNELS, ELEVATION_SECOND, 16140 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_MILITARY_BASE_12, ELEVATION_FIRST, 14920 },
         { MAP_MILITARY_BASE_12, ELEVATION_SECOND, 15120 },
         { MAP_MILITARY_BASE_34, ELEVATION_FIRST, 12944 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_MILITARY_BASE_34, ELEVATION_FIRST, 24520 },
         { MAP_MILITARY_BASE_34, ELEVATION_SECOND, 25316 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_NCR_DOWNTOWN, ELEVATION_FIRST, 22526 },
         { MAP_NCR_DOWNTOWN, ELEVATION_SECOND, 22526 },
         { MAP_NCR_DOWNTOWN, ELEVATION_THIRD, 22526 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_NCR_DOWNTOWN, ELEVATION_THIRD, 14086 },
         { MAP_NCR_COUNCIL_1, ELEVATION_FIRST, 14086 },
         { MAP_NCR_COUNCIL_1, ELEVATION_THIRD, 14086 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_VAULT_13, ELEVATION_FIRST, 14104 },
         { MAP_VAULT_13, ELEVATION_SECOND, 22504 },
         { MAP_VAULT_13, ELEVATION_THIRD, 17312 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_KLAMATH_1, ELEVATION_FIRST, 13704 },
         { MAP_KLAMATH_1, ELEVATION_SECOND, 23302 },
         { MAP_KLAMATH_1, ELEVATION_THIRD, 17308 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_SIERRA_123, ELEVATION_FIRST, 19300 },
         { MAP_SIERRA_123, ELEVATION_SECOND, 19300 },
         { MAP_SIERRA_123, ELEVATION_THIRD, 20110 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_SIERRA_123, ELEVATION_THIRD, 20118 },
         { MAP_SIERRA_4, ELEVATION_FIRST, 21710 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_SIERRA_123, ELEVATION_FIRST, 20122 },
         { MAP_SIERRA_123, ELEVATION_SECOND, 20124 },
         { MAP_SIERRA_123, ELEVATION_THIRD, 20940 },
         { MAP_SIERRA_4, ELEVATION_FIRST, 22540 },
-    },
-    {
+    }},
+    {{
         { MAP_KLAMATH_TOXICCAVES, ELEVATION_SECOND, 16052 },
         { MAP_KLAMATH_TOXICCAVES, ELEVATION_THIRD, 14480 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_DEN_ENTRANCE, ELEVATION_FIRST, 14104 },
         { MAP_DEN_ENTRANCE, ELEVATION_SECOND, 22504 },
         { MAP_DEN_ENTRANCE, ELEVATION_THIRD, 17312 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_VAULT_CITY_VAULT, ELEVATION_FIRST, 14104 },
         { MAP_VAULT_CITY_VAULT, ELEVATION_SECOND, 22504 },
         { MAP_VAULT_CITY_VAULT, ELEVATION_THIRD, 17312 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_VAULT_15, ELEVATION_FIRST, 13704 },
         { MAP_VAULT_15, ELEVATION_SECOND, 23302 },
         { MAP_VAULT_15, ELEVATION_THIRD, 17308 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_VAULT_15_EAST_ENTRANCE, ELEVATION_FIRST, 17285 },
         { MAP_VAULT_15, ELEVATION_FIRST, 19472 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_NAVARRO_ENTRANCE, ELEVATION_THIRD, 10701 },
         { MAP_NAVARRO_ENTRANCE, ELEVATION_SECOND, 10705 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_NAVARRO_ENTRANCE, ELEVATION_THIRD, 14697 },
         { MAP_NAVARRO_ENTRANCE, ELEVATION_SECOND, 15099 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_NAVARRO_ENTRANCE, ELEVATION_THIRD, 23877 },
         { MAP_NAVARRO_ENTRANCE, ELEVATION_SECOND, 25481 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_NAVARRO_ENTRANCE, ELEVATION_THIRD, 26130 },
         { MAP_NAVARRO_ENTRANCE, ELEVATION_SECOND, 24721 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_SAN_FRAN_CHINATOWN, ELEVATION_FIRST, 23953 },
         { MAP_SHI_TEMPLE, ELEVATION_SECOND, 16526 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-    {
+    }},
+    {{
         { MAP_REDDING_WANAMINGO_ENT, ELEVATION_FIRST, 13901 },
         { MAP_REDDING_WANAMINGO_12, ELEVATION_SECOND, 17923 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
         { MAP_RND_DESERT_1, ELEVATION_FIRST, -1 },
-    },
-};
+    }},
+}};
 
 // NOTE: These values are also used as key bindings.
 //
 // 0x43EEFC keytable
-static char gElevatorLevelLabels[ELEVATORS_MAX][ELEVATOR_LEVEL_MAX] = {
+static constexpr std::array<std::array<char, ELEVATOR_LEVEL_MAX>, ELEVATORS_MAX> defaultElevatorLevelLabels = {{
     { '1', '2', '3', '4' },
     { 'G', '1', '\0', '\0' },
     { '1', '2', '3', '\0' },
@@ -301,7 +302,12 @@ static char gElevatorLevelLabels[ELEVATORS_MAX][ELEVATOR_LEVEL_MAX] = {
     { '1', '2', '\0', '\0' },
     { '1', '2', '\0', '\0' },
     { '1', '2', '\0', '\0' },
-};
+}};
+
+static auto gElevatorBackgrounds = defaultElevatorBackgrounds;
+static auto gElevatorLevels = defaultElevatorLevels;
+static auto gElevatorDescriptions = defaultElevatorDescriptions;
+static auto gElevatorLevelLabels = defaultElevatorLevelLabels;
 
 // 0x51862C sfxtable
 static const char* gElevatorSoundEffects[ELEVATOR_LEVEL_MAX - 1][ELEVATOR_LEVEL_MAX] = {
@@ -338,6 +344,37 @@ static FrmImage _elevatorFrmImages[ELEVATOR_FRM_COUNT];
 static FrmImage _elevatorBackgroundFrmImage;
 static FrmImage _elevatorPanelFrmImage;
 
+// Custom elevators identify the starting button by map and elevation. A unique
+// map match is the fallback; ambiguous or absent matches use the first button.
+static int elevatorFindStartingLevel(int elevator, Map map, int elevation)
+{
+    int mapLevel = 0;
+    int mapMatches = 0;
+    for (int level = 0; level < gElevatorLevels[elevator]; level++) {
+        const auto& destination = gElevatorDescriptions[elevator][level];
+        if (destination.map != map) {
+            continue;
+        }
+        if (destination.elevation == elevation) {
+            return level;
+        }
+        mapLevel = level;
+        mapMatches++;
+    }
+    if (mapMatches == 1) {
+        return mapLevel;
+    }
+    debugPrint("\nElevator select: custom elevator %d has no destination for map=%d elevation=%d; starting at first button",
+        elevator, static_cast<int>(map), elevation);
+    return 0;
+}
+
+static float elevatorAdvanceGauge(float position, float target, float step)
+{
+    // Snap to the destination before drawing when the final step crosses it.
+    return step < 0.0f ? std::max(position + step, target) : std::min(position + step, target);
+}
+
 // Presents elevator dialog for player to pick a desired level.
 //
 // 0x43EF5C elevator_select
@@ -363,42 +400,11 @@ int elevatorSelectLevel(int elevator, Map* mapPtr, int* elevationPtr, int* tileP
         return -1;
     }
 
-    const ElevatorDescription* elevatorDescription = gElevatorDescriptions[elevator];
+    const auto& elevatorDescription = gElevatorDescriptions[elevator];
     touch_set_touchscreen_mode(true);
 
-    // For custom elevators, use the destination order for the elevator needle position:
-    //    - for 3-button elevators: ID1 points left, ID2 points middle, ID3 points right
-    //    - for 2-button elevators: ID1 points left, ID2 points right
-    // The current map and elevation identify the matching entry.
-    // If no entry matches, the needle starts at the first button.
     if (elevator >= ELEVATOR_COUNT) {
-        int matchingLevel = -1;
-        int mapLevel = -1;
-        int mapMatches = 0;
-        for (int level = 0; level < gElevatorLevels[elevator]; level++) {
-            if (elevatorDescription[level].map == *mapPtr) {
-                mapLevel = level;
-                mapMatches++;
-                if (elevatorDescription[level].elevation == gElevation) {
-                    matchingLevel = level;
-                    break;
-                }
-            }
-        }
-
-        if (matchingLevel == -1) {
-            if (mapMatches == 1) {
-                matchingLevel = mapLevel;
-            } else {
-                debugPrint("\nElevator select: custom elevator %d has no destination for map=%d elevation=%d; starting at first button",
-                    elevator,
-                    static_cast<int>(*mapPtr),
-                    gElevation);
-                matchingLevel = 0;
-            }
-        }
-
-        *elevationPtr = matchingLevel;
+        *elevationPtr = elevatorFindStartingLevel(elevator, *mapPtr, gElevation);
     } else {
         int index;
         for (index = 0; index < ELEVATOR_LEVEL_MAX; index++) {
@@ -500,7 +506,7 @@ int elevatorSelectLevel(int elevator, Map* mapPtr, int* elevationPtr, int* tileP
             float currentGaugePosition = (float)(*elevationPtr) * gaugeUnitsPerLevel;
             do {
                 unsigned int tick = getTicks();
-                currentGaugePosition += levelStep;
+                currentGaugePosition = elevatorAdvanceGauge(currentGaugePosition, targetGaugePosition, levelStep);
                 blitBufferToBuffer(
                     _elevatorFrmImages[ELEVATOR_FRM_GAUGE].getData() + gaugeSliceSize * (int)currentGaugePosition,
                     _elevatorFrmImages[ELEVATOR_FRM_GAUGE].getWidth(),
@@ -519,7 +525,7 @@ int elevatorSelectLevel(int elevator, Map* mapPtr, int* elevationPtr, int* tileP
                 _GNW95_process_message();
 
                 scheduler.finishUpdate();
-            } while ((levelStep <= 0.0 || currentGaugePosition < targetGaugePosition) && (levelStep > 0.0 || currentGaugePosition > targetGaugePosition));
+            } while (currentGaugePosition != targetGaugePosition);
 
             inputPauseForTocks(200);
         }
@@ -707,7 +713,7 @@ static int elevatorGetLevelFromKeyCode(int elevator, int keyCode)
 
 static int elevatorGetLevelFromEscKey(int elevator, int map)
 {
-    const ElevatorDescription* exits = gElevatorDescriptions[elevator];
+    const auto& exits = gElevatorDescriptions[elevator];
     for (int index = 0; index < ELEVATOR_LEVEL_MAX; index++) {
         if (exits[index].map == map && exits[index].elevation == gElevation) {
             return index;
@@ -716,65 +722,79 @@ static int elevatorGetLevelFromEscKey(int elevator, int map)
     return -1;
 }
 
+static void elevatorsLoadConfig(Config* elevatorsConfig)
+{
+    gElevatorBackgrounds = defaultElevatorBackgrounds;
+    gElevatorLevels = defaultElevatorLevels;
+    gElevatorDescriptions = defaultElevatorDescriptions;
+    gElevatorLevelLabels = defaultElevatorLevelLabels;
+    if (elevatorsConfig == nullptr) {
+        return;
+    }
+
+    auto configuredBackgrounds = defaultElevatorBackgrounds;
+    auto configuredLevels = defaultElevatorLevels;
+    char sectionKey[4];
+    char key[32];
+    int imageTypes[ELEVATORS_MAX];
+    for (int index = 0; index < ELEVATORS_MAX; index++) {
+        snprintf(sectionKey, sizeof(sectionKey), "%d", index);
+
+        int type = index < ELEVATOR_COUNT ? index : 0;
+        configGetInt(elevatorsConfig, sectionKey, "Image", &type);
+        type = std::clamp(type, 0, ELEVATORS_MAX - 1);
+        imageTypes[index] = type;
+
+        if (index >= ELEVATOR_COUNT) {
+            // Match sfall's ascending load order: inherit the target's configured
+            // count if already processed, otherwise its default (including self).
+            int levels = configuredLevels[type];
+            configGetInt(elevatorsConfig, sectionKey, "ButtonCount", &levels);
+            configuredLevels[index] = std::clamp(levels, 2, ELEVATOR_LEVEL_MAX);
+        }
+
+        configGetEnum<InterfaceFrameId>(elevatorsConfig, sectionKey, "MainFrm", &(configuredBackgrounds[index].backgroundFrmId));
+        configGetEnum<InterfaceFrameId>(elevatorsConfig, sectionKey, "ButtonsFrm", &(configuredBackgrounds[index].panelFrmId));
+
+        for (int level = 0; level < ELEVATOR_LEVEL_MAX; level++) {
+            snprintf(key, sizeof(key), "ID%d", level + 1);
+            configGetEnum<Map>(elevatorsConfig, sectionKey, key, &(gElevatorDescriptions[index][level].map));
+
+            snprintf(key, sizeof(key), "Elevation%d", level + 1);
+            configGetInt(elevatorsConfig, sectionKey, key, &(gElevatorDescriptions[index][level].elevation));
+
+            snprintf(key, sizeof(key), "Tile%d", level + 1);
+            configGetInt(elevatorsConfig, sectionKey, key, &(gElevatorDescriptions[index][level].tile));
+        }
+    }
+
+    // Resolve Image from definitions, without following the target's Image.
+    for (int index = 0; index < ELEVATORS_MAX; index++) {
+        int type = imageTypes[index];
+        gElevatorBackgrounds[index] = configuredBackgrounds[type];
+        gElevatorLevels[index] = configuredLevels[type];
+        gElevatorLevelLabels[index] = defaultElevatorLevelLabels[type];
+    }
+}
+
 void elevatorsInit()
 {
-    char* elevatorsFileName;
+    char* elevatorsFileName = nullptr;
     configGetString(&gSfallConfig, SFALL_CONFIG_MISC_KEY, SFALL_CONFIG_ELEVATORS_FILE_KEY, &elevatorsFileName);
     if (elevatorsFileName == nullptr || *elevatorsFileName == '\0') {
         debugPrint("\nElevators init: no ElevatorsFile configured, custom elevators disabled");
+        elevatorsLoadConfig(nullptr);
         return;
     }
 
     ScopedConfig elevatorsConfig(elevatorsFileName, false);
     if (!elevatorsConfig) {
         debugPrint("\nElevators init: failed to load %s", elevatorsFileName);
+        elevatorsLoadConfig(nullptr);
         return;
     }
 
-    char sectionKey[4];
-    char key[32];
-    for (int index = 0; index < ELEVATORS_MAX; index++) {
-        snprintf(sectionKey, sizeof(sectionKey), "%d", index);
-
-        if (index >= ELEVATOR_COUNT) {
-            int levels = 0;
-            if (configGetInt(elevatorsConfig.get(), sectionKey, "ButtonCount", &levels)) {
-                gElevatorLevels[index] = std::clamp(levels, 2, ELEVATOR_LEVEL_MAX);
-            }
-        }
-
-        configGetEnum<InterfaceFrameId>(elevatorsConfig.get(), sectionKey, "MainFrm", &(gElevatorBackgrounds[index].backgroundFrmId));
-        configGetEnum<InterfaceFrameId>(elevatorsConfig.get(), sectionKey, "ButtonsFrm", &(gElevatorBackgrounds[index].panelFrmId));
-
-        for (int level = 0; level < ELEVATOR_LEVEL_MAX; level++) {
-            snprintf(key, sizeof(key), "ID%d", level + 1);
-            configGetEnum<Map>(elevatorsConfig.get(), sectionKey, key, &(gElevatorDescriptions[index][level].map));
-
-            snprintf(key, sizeof(key), "Elevation%d", level + 1);
-            configGetInt(elevatorsConfig.get(), sectionKey, key, &(gElevatorDescriptions[index][level].elevation));
-
-            snprintf(key, sizeof(key), "Tile%d", level + 1);
-            configGetInt(elevatorsConfig.get(), sectionKey, key, &(gElevatorDescriptions[index][level].tile));
-        }
-    }
-
-    // NOTE: Sfall implementation is slightly different. It uses one
-    // loop and stores `type` value in a separate lookup table. This
-    // value is then used in the certain places to remap from
-    // requested elevator to the new one.
-    for (int index = 0; index < ELEVATORS_MAX; index++) {
-        snprintf(sectionKey, sizeof(sectionKey), "%d", index);
-
-        int type;
-        if (configGetInt(elevatorsConfig.get(), sectionKey, "Image", &type)) {
-            type = std::clamp(type, 0, ELEVATORS_MAX - 1);
-            if (index != type) {
-                memcpy(&(gElevatorBackgrounds[index]), &(gElevatorBackgrounds[type]), sizeof(*gElevatorBackgrounds));
-                memcpy(&(gElevatorLevels[index]), &(gElevatorLevels[type]), sizeof(*gElevatorLevels));
-                memcpy(&(gElevatorLevelLabels[index]), &(gElevatorLevelLabels[type]), sizeof(*gElevatorLevelLabels));
-            }
-        }
-    }
+    elevatorsLoadConfig(elevatorsConfig.get());
 }
 
 } // namespace fallout
