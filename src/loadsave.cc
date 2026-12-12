@@ -1968,6 +1968,26 @@ static int lsgPerformSaveGame()
         }
     }
 
+    // SFALL: Rest overrides are the first section of sfalldb.sav.
+    snprintf(_gmpath, sizeof(_gmpath), "SAVEGAME\\SLOT%.2d\\sfalldb.sav", _slot_cursor + 1);
+    _flptr = fileOpen(_gmpath, "wb");
+    if (_flptr == nullptr) {
+        debugPrint("LOADSAVE (SFALL): ** Error opening rest overrides for writing **\n");
+        _RestoreSave();
+        backgroundSoundResume();
+        return -1;
+    }
+    bool restSaved = wmRestOverridesSave(_flptr);
+    // Empty sfall critter base/bonus stat sections.
+    restSaved = restSaved && fileWriteInt32(_flptr, 0) != -1 && fileWriteInt32(_flptr, 0) != -1;
+    fileClose(_flptr);
+    if (!restSaved) {
+        debugPrint("LOADSAVE (SFALL): ** Error saving rest overrides **\n");
+        _RestoreSave();
+        backgroundSoundResume();
+        return -1;
+    }
+
     char ceSavePath[COMPAT_MAX_PATH];
     snprintf(ceSavePath, sizeof(ceSavePath), "%s\\SAVEGAME\\SLOT%.2d\\ce.sav", _patches, _slot_cursor + 1);
     if (!ceSaveGameData(ceSavePath)) {
@@ -2084,6 +2104,19 @@ static int lsgLoadGameInSlot(int slot)
         bool loaded = sfallLoadGameData(_flptr);
         fileClose(_flptr);
         if (!loaded) {
+            return -1;
+        }
+    }
+
+    snprintf(_gmpath, sizeof(_gmpath), "SAVEGAME\\SLOT%.2d\\sfalldb.sav", _slot_cursor + 1);
+    _flptr = fileOpen(_gmpath, "rb");
+    if (_flptr != nullptr) {
+        bool restLoaded = wmRestOverridesLoad(_flptr);
+        fileClose(_flptr);
+        if (!restLoaded) {
+            debugPrint("LOADSAVE (SFALL): ** Error loading rest overrides **\n");
+            gameReset();
+            _loadingGame = false;
             return -1;
         }
     }

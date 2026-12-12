@@ -8,6 +8,8 @@
 #include <string.h>
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -619,6 +621,7 @@ static const MapFlags _can_rest_here[ELEVATION_COUNT] = {
 };
 
 static RestModeFlag wmRestMode = RestModeFlag::None;
+static std::unordered_map<int, std::array<int8_t, 4>> wmRestOverrides;
 
 // 0x4BC86C
 static const int dayPartEncounterFrequencyModifiers[DAY_PART_COUNT] = {
@@ -1539,6 +1542,7 @@ static int wmGenDataInit()
     wmTownNamesHidden = false;
     carInterfaceArtFrmId = kDefaultCarInterfaceArtFrmId;
     wmRestMode = RestModeFlag::None;
+    wmRestOverrides.clear();
 
     return 0;
 }
@@ -1597,6 +1601,7 @@ static int wmGenDataReset()
     wmResetTrailMarkers();
     carInterfaceArtFrmId = kDefaultCarInterfaceArtFrmId;
     wmRestMode = RestModeFlag::None;
+    wmRestOverrides.clear();
 
     return 0;
 }
@@ -1678,6 +1683,7 @@ static void wmSetStartWorldView()
 void wmWorldMap_exit()
 {
     wmTerrainNameOverrides.clear();
+    wmRestOverrides.clear();
     wmTownTitleOverrides.clear();
     wmResetTerrainInfo();
 
@@ -3263,6 +3269,15 @@ bool wmMapDeadBodiesAge()
 // 0x4BFABC wmMapCanRestHere
 bool wmMapCanRestHere(int elevation)
 {
+    if (elevation < 0 || elevation >= ELEVATION_COUNT) {
+        return false;
+    }
+
+    int overrideValue = wmGetRestOverride(gMapHeader.index, elevation);
+    if (overrideValue != -1) {
+        return overrideValue != 0;
+    }
+
     MapFlags flags[3];
 
     // NOTE: I'm not sure why they're copied.
@@ -3271,6 +3286,101 @@ bool wmMapCanRestHere(int elevation)
     MapInfo* map = &(wmMapInfoList[gMapHeader.index]);
 
     return (map->flags & flags[elevation]) != MAP_NONE;
+}
+
+void wmSetRestOverride(int map, int elevation, bool canRest)
+{
+    assert(map >= 0);
+    assert(elevation >= -1 && elevation < ELEVATION_COUNT);
+
+    auto result = wmRestOverrides.try_emplace(map, std::array<int8_t, 4> { -1, -1, -1, -1 });
+    auto& levels = result.first->second;
+    if (elevation == -1) {
+        std::fill_n(levels.begin(), ELEVATION_COUNT, canRest);
+    } else {
+        levels[elevation] = canRest;
+    }
+}
+
+int wmGetRestOverride(int map, int elevation)
+{
+    if (elevation < 0 || elevation >= ELEVATION_COUNT) {
+        return -1;
+    }
+    auto it = wmRestOverrides.find(map);
+    return it != wmRestOverrides.end() ? it->second[elevation] : -1;
+}
+
+// sfalldb.sav starts with a little-endian count, followed by map IDs and
+// four signed bytes per map (three elevations and an unused byte).
+static bool wmWriteRestMapInt(File* stream, uint32_t value)
+{
+    unsigned char bytes[4] = {
+        static_cast<unsigned char>(value),
+        static_cast<unsigned char>(value >> 8),
+        static_cast<unsigned char>(value >> 16),
+        static_cast<unsigned char>(value >> 24),
+    };
+    return fileWrite(bytes, sizeof(bytes), 1, stream) == 1;
+}
+
+static bool wmReadRestMapInt(File* stream, uint32_t& value)
+{
+    unsigned char bytes[4];
+    if (fileRead(bytes, sizeof(bytes), 1, stream) != 1) {
+        return false;
+    }
+    value = static_cast<uint32_t>(bytes[0])
+        | (static_cast<uint32_t>(bytes[1]) << 8)
+        | (static_cast<uint32_t>(bytes[2]) << 16)
+        | (static_cast<uint32_t>(bytes[3]) << 24);
+    return true;
+}
+
+bool wmRestOverridesSave(File* stream)
+{
+    if (!wmWriteRestMapInt(stream, wmRestOverrides.size())) {
+        return false;
+    }
+    for (const auto& entry : wmRestOverrides) {
+        if (!wmWriteRestMapInt(stream, entry.first)
+            || fileWrite(entry.second.data(), entry.second.size(), 1, stream) != 1) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool wmRestOverridesLoad(File* stream)
+{
+    wmRestOverrides.clear();
+    uint32_t count;
+    if (!wmReadRestMapInt(stream, count)) {
+        return false;
+    }
+    long remaining = fileGetSize(stream) - fileTell(stream);
+    if (remaining < 0 || count > static_cast<unsigned long>(remaining) / 8) {
+        return false;
+    }
+
+    decltype(wmRestOverrides) overrides;
+    for (uint32_t index = 0; index < count; index++) {
+        uint32_t map;
+        std::array<int8_t, 4> levels;
+        if (!wmReadRestMapInt(stream, map)
+            || map > INT_MAX
+            || fileRead(levels.data(), levels.size(), 1, stream) != 1) {
+            return false;
+        }
+        for (int elevation = 0; elevation < ELEVATION_COUNT; elevation++) {
+            if (levels[elevation] < -1 || levels[elevation] > 1) {
+                return false;
+            }
+        }
+        overrides.emplace(static_cast<int>(map), levels);
+    }
+    wmRestOverrides.swap(overrides);
+    return true;
 }
 
 void wmSetRestMode(RestModeFlag mode)
