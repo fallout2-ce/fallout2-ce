@@ -1545,16 +1545,30 @@ static void showSplash()
     fileRead(data, 1, width * height, stream);
     fileClose(stream);
 
-    // Fix of wrong Palette, without it this makes background bright
-    // Basically just swapping first and last colors, this problem presented ONLY in F2, F1 has right palette in every splash
-    memcpy(palette + (255 * 3), palette, 3);
-    memset(palette, 0, 3);
+    // The surrounding screen uses index 0. Move the darkest color there,
+    // preserving every image color instead of assuming index 255 is black.
+    int darkestIndex = 0;
+    int darkestBrightness = palette[0] + palette[1] + palette[2];
+    for (int index = 1; index < 256; index++) {
+        int brightness = palette[index * 3] + palette[index * 3 + 1] + palette[index * 3 + 2];
+        if (brightness < darkestBrightness) {
+            darkestIndex = index;
+            darkestBrightness = brightness;
+        }
+    }
 
-    for (int i = 0; i < width * height; i++) {
-        if (data[i] == 0) {
-            data[i] = 255;
-        } else if (data[i] == 255) {
-            data[i] = 0;
+    if (darkestIndex != 0) {
+        unsigned char darkestColor[3];
+        memcpy(darkestColor, palette + darkestIndex * 3, 3);
+        memcpy(palette + darkestIndex * 3, palette, 3);
+        memcpy(palette, darkestColor, 3);
+
+        for (int i = 0; i < width * height; i++) {
+            if (data[i] == 0) {
+                data[i] = darkestIndex;
+            } else if (data[i] == darkestIndex) {
+                data[i] = 0;
+            }
         }
     }
 
