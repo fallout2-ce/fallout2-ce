@@ -1968,6 +1968,26 @@ static int lsgPerformSaveGame()
         }
     }
 
+    // SFALL: Rest overrides are the first section of sfalldb.sav.
+    snprintf(_gmpath, sizeof(_gmpath), "SAVEGAME\\SLOT%.2d\\sfalldb.sav", _slot_cursor + 1);
+    _flptr = fileOpen(_gmpath, "wb");
+    if (_flptr == nullptr) {
+        debugPrint("LOADSAVE (SFALL): ** Error opening rest overrides for writing **\n");
+        _RestoreSave();
+        backgroundSoundResume();
+        return -1;
+    }
+    bool restSaved = wmRestOverridesSave(_flptr);
+    // Empty sfall critter base/bonus stat sections.
+    restSaved = restSaved && fileWriteInt32(_flptr, 0) != -1 && fileWriteInt32(_flptr, 0) != -1;
+    fileClose(_flptr);
+    if (!restSaved) {
+        debugPrint("LOADSAVE (SFALL): ** Error saving rest overrides **\n");
+        _RestoreSave();
+        backgroundSoundResume();
+        return -1;
+    }
+
     char ceSavePath[COMPAT_MAX_PATH];
     snprintf(ceSavePath, sizeof(ceSavePath), "%s\\SAVEGAME\\SLOT%.2d\\ce.sav", _patches, _slot_cursor + 1);
     if (!ceSaveGameData(ceSavePath)) {
@@ -2637,6 +2657,21 @@ static int _DummyFunc(File* stream)
 static int _PrepLoad(File* stream)
 {
     gameReset();
+
+    // Restore after reset and before _SlotMap2Game executes map scripts, so
+    // they see the saved overrides and their changes are not overwritten.
+    char path[COMPAT_MAX_PATH];
+    snprintf(path, sizeof(path), "SAVEGAME\\SLOT%.2d\\sfalldb.sav", _slot_cursor + 1);
+    File* restStream = fileOpen(path, "rb");
+    if (restStream != nullptr) {
+        bool loaded = wmRestOverridesLoad(restStream);
+        fileClose(restStream);
+        if (!loaded) {
+            debugPrint("LOADSAVE (SFALL): ** Error loading rest overrides **\n");
+            return -1;
+        }
+    }
+
     gameMouseSetCursor(MOUSE_CURSOR_WAIT_PLANET);
     gMapHeader.name[0] = '\0';
     gameTimeSetTime(_LSData[_slot_cursor].gameTime);
