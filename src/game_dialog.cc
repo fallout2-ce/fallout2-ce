@@ -2787,22 +2787,32 @@ void _gdSetupFidget(const HeadFrmId& headFrmId, HeadFidget reaction)
 
 static void gameDialogBlitIsoWindowToDisplayBuffer()
 {
-    unsigned char* src = windowGetBuffer(gIsoWindow);
+    ConstBuffer2D src { windowGetBuffer(gIsoWindow), windowGetWidth(gIsoWindow), windowGetHeight(gIsoWindow) };
+    Buffer2D dest { gameDialogDisplayBuffer, GAME_DIALOG_WINDOW_WIDTH, 200 };
+    if (!src || !dest) {
+        return;
+    }
 
-    // Usually rendering functions use `screenGetWidth`/`screenGetHeight` to
-    // determine rendering position. However in this case `windowGetHeight`
-    // is a must because isometric window's height can either include
-    // interface bar or not. Offset is updated accordingly (332 -> 232, the
-    // missing 100 is interface bar height, which is already accounted for
-    // when we're using `windowGetHeight`). `windowGetWidth` is used for
-    // consistency.
-    blitBufferToBuffer(
-        src + ((windowGetHeight(gIsoWindow) - 232) / 2) * windowGetWidth(gIsoWindow) + (windowGetWidth(gIsoWindow) - 388) / 2,
-        388,
-        200,
-        windowGetWidth(gIsoWindow),
-        gameDialogDisplayBuffer,
-        GAME_DIALOG_WINDOW_WIDTH);
+    int captureX = (src.width - 388) / 2;
+    int captureY = (src.height - 232) / 2;
+    if (gGameDialogSpeaker != nullptr
+        && ProtoId(gGameDialogSpeaker).objectType() != OBJ_TYPE_ITEM
+        && gGameDialogSpeaker->elevation == gElevation
+        && tileIsValid(gGameDialogSpeaker->tile)) {
+        // Map boundaries can clamp the camera away from the speaker. Frame the
+        // rendered sprite instead of assuming it is at the isometric window's center.
+        Rect speakerRect;
+        objectGetRect(gGameDialogSpeaker, &speakerRect);
+        // A zero rectangle means the sprite art could not be loaded.
+        if (speakerRect.right > speakerRect.left && speakerRect.bottom > speakerRect.top) {
+            captureX = (speakerRect.left + speakerRect.right + 1 - 388) / 2;
+            captureY = (speakerRect.top + speakerRect.bottom + 1 - 200) / 2;
+            captureX = std::clamp(captureX, 0, std::max(0, src.width - 388));
+            captureY = std::clamp(captureY, 0, std::max(0, src.height - 200));
+        }
+    }
+
+    blitBuffer2D(src, captureX, captureY, 388, 200, dest);
 }
 
 static void gameDialogRenderMapInDisplayBuffer()
