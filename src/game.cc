@@ -285,6 +285,9 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
 
     debugPrint(">gmouse_init\t");
 
+    pipboyInit();
+    debugPrint(">pip_init\t\t");
+
     if (protoInit() != 0) {
         debugPrint("Failed on proto_init\n");
         return -1;
@@ -325,9 +328,6 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
 
     characterEditorInit();
     debugPrint(">CharEditInit\t");
-
-    pipboyInit();
-    debugPrint(">pip_init\t\t");
 
     _InitLoadSave();
     lsgInit();
@@ -460,6 +460,8 @@ void gameReset()
     gameMoviesReset();
     isoReset();
     gameMouseReset();
+    // Restore Pip-Boy/appearance overrides before rebuilding the player proto.
+    pipboyReset();
     protoReset();
     _scr_reset();
     gameFreeGlobalVars();
@@ -468,7 +470,6 @@ void gameReset()
     wmWorldMap_reset();
     partyMembersReset();
     characterEditorInit();
-    pipboyReset();
     _ResetLoadSave();
     gameDialogReset();
     combatReset();

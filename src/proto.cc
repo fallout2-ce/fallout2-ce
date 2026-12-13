@@ -23,6 +23,7 @@
 #include "memory.h"
 #include "object.h"
 #include "perk.h"
+#include "pipboy.h"
 #include "settings.h"
 #include "skill.h"
 #include "stat.h"
@@ -915,7 +916,7 @@ int _proto_dude_update_gender()
     }
 
     DudeNativeLook nativeLook = DUDE_NATIVE_LOOK_TRIBAL;
-    if (gameMovieIsSeen(MOVIE_VSUIT)) {
+    if (gameMovieIsSeen(MOVIE_VSUIT) || pipboyIsVaultSuitAvailable()) {
         nativeLook = DUDE_NATIVE_LOOK_JUMPSUIT;
     }
 
