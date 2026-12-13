@@ -1545,8 +1545,7 @@ static void showSplash()
     fileRead(data, 1, width * height, stream);
     fileClose(stream);
 
-    // The surrounding screen uses index 0. Move the darkest color there,
-    // preserving every image color instead of assuming index 255 is black.
+    // Use the darkest palette color for the border without changing the artwork.
     int darkestIndex = 0;
     int darkestBrightness = palette[0] + palette[1] + palette[2];
     for (int index = 1; index < 256; index++) {
@@ -1557,20 +1556,7 @@ static void showSplash()
         }
     }
 
-    if (darkestIndex != 0) {
-        unsigned char darkestColor[3];
-        memcpy(darkestColor, palette + darkestIndex * 3, 3);
-        memcpy(palette + darkestIndex * 3, palette, 3);
-        memcpy(palette, darkestColor, 3);
-
-        for (int i = 0; i < width * height; i++) {
-            if (data[i] == 0) {
-                data[i] = darkestIndex;
-            } else if (data[i] == darkestIndex) {
-                data[i] = 0;
-            }
-        }
-    }
+    screenClear(darkestIndex);
 
     int size = settings.ui.splash_screen_size;
 
