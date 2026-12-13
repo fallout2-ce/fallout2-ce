@@ -318,6 +318,8 @@ set(FALLOUT_PLATFORM_SOURCES
     "src/sfall_object_name.h"
     "src/sfall_opcodes.cc"
     "src/sfall_opcodes.h"
+    "src/sfall_perks.cc"
+    "src/sfall_perks.h"
     "src/sfall_script_hooks.cc"
     "src/script_sound.cc"
     "src/script_sound.h"
