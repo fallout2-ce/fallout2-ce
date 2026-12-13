@@ -42,6 +42,7 @@
 #include "scheduler.h"
 #include "scripts.h"
 #include "settings.h"
+#include "sfall_perks.h"
 #include "skill.h"
 #include "stat.h"
 #include "string_utils.h"
@@ -638,7 +639,7 @@ static void characterEditorMessageListReset()
 }
 
 // 0x5700F8 old_str1
-static char gCharacterEditorCardTitle[48];
+static char gCharacterEditorCardTitle[64];
 
 // 0x570128 old_str2
 static char gPerkDialogCardTitle[48];
@@ -2080,6 +2081,8 @@ static void characterEditorDrawFolders()
 // 0x434238 list_perks
 static void characterEditorDrawPerksFolder()
 {
+    static char fakePerkCardName[64];
+    static char fakePerkCardDescription[512];
     const char* string;
     char perkName[80];
     int perkLevel;
@@ -2131,7 +2134,11 @@ static void characterEditorDrawPerksFolder()
         }
     }
 
-    if (perk != PERK_COUNT) {
+    const auto& fakePerks = sfallPerksGetFakePerks();
+    bool hasFakePerks = std::any_of(fakePerks.begin(), fakePerks.end(), [](const SfallFakePerk& fakePerk) {
+        return fakePerk.ownerId == 0 && fakePerk.rank != 0;
+    });
+    if (perk != PERK_COUNT || hasFakePerks) {
         // PERKS
         string = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 109);
         characterEditorFolderViewDrawHeading(string);
@@ -2172,6 +2179,26 @@ static void characterEditorDrawPerksFolder()
                 characterEditorDrawPerkProgressBar(
                     currentY, perkLevel, maxRank, isHighlighted ? COLOR_LIGHT_YELLOW : COLOR_GREEN);
             }
+        }
+    }
+
+    for (const auto& fakePerk : fakePerks) {
+        if (fakePerk.ownerId != 0 || fakePerk.rank == 0) {
+            continue;
+        }
+        if (fakePerk.rank == 1) {
+            snprintf(perkName, sizeof(perkName), "%s", fakePerk.name.data());
+        } else {
+            snprintf(perkName, sizeof(perkName), "%s (%d)", fakePerk.name.data(), fakePerk.rank);
+        }
+        if (characterEditorFolderViewDrawString(perkName)) {
+            memcpy(fakePerkCardName, fakePerk.name.data(), sizeof(fakePerkCardName));
+            memcpy(fakePerkCardDescription, fakePerk.description.data(), sizeof(fakePerkCardDescription));
+            gCharacterEditorFolderCardFrmId = static_cast<SkillDexFrameId>(fakePerk.image);
+            gCharacterEditorFolderCardTitle = fakePerkCardName;
+            gCharacterEditorFolderCardSubtitle = nullptr;
+            gCharacterEditorFolderCardDescription = fakePerkCardDescription;
+            hasContent = true;
         }
     }
 
@@ -4835,14 +4862,20 @@ static int characterEditorDrawCardWithOptions(const SkillDexFrmId& frmId, const 
 
     fontSetCurrent(102);
 
-    fontDrawText(gCharacterEditorWindowBuffer + 640 * 272 + 348, name, 640, 640, COLOR_BLACK);
+    Buffer2D editorBuffer(gCharacterEditorWindowBuffer, EDITOR_WINDOW_WIDTH, EDITOR_WINDOW_HEIGHT);
+    constexpr int cardTextWidth = 265;
+    fontDrawText2D(editorBuffer, 348, 272, name, cardTextWidth, COLOR_BLACK);
     int nameFontLineHeight = fontGetLineHeight();
     if (attributes != nullptr) {
         int nameWidth = fontGetStringWidth(name);
 
         fontSetCurrent(101);
         int attributesFontLineHeight = fontGetLineHeight();
-        fontDrawText(gCharacterEditorWindowBuffer + 640 * (268 + nameFontLineHeight - attributesFontLineHeight) + 348 + nameWidth + 8, attributes, 640, 640, COLOR_BLACK);
+        int attributesX = 348 + nameWidth + 8;
+        int attributesWidth = cardTextWidth - nameWidth - 8;
+        if (attributesWidth > 0) {
+            fontDrawText2D(editorBuffer, attributesX, 268 + nameFontLineHeight - attributesFontLineHeight, attributes, attributesWidth, COLOR_BLACK);
+        }
     }
 
     windowDrawLine(gCharacterEditorWindow, 348, nameFontLineHeight + 272, 613, nameFontLineHeight + 272, COLOR_BLACK);
@@ -4854,18 +4887,20 @@ static int characterEditorDrawCardWithOptions(const SkillDexFrmId& frmId, const 
 
     short beginnings[WORD_WRAP_MAX_COUNT];
     short beginningsCount;
-    if (wordWrap(description, extraDescriptionWidth + 136, beginnings, &beginningsCount) != 0) {
+    if (wordWrap(description, std::min(extraDescriptionWidth + 136, cardTextWidth), beginnings, &beginningsCount) != 0) {
         // TODO: Leaking graphic handle.
         return -1;
     }
 
+    int descriptionLength = static_cast<int>(strlen(description));
     int y = 315;
-    for (short i = 0; i < beginningsCount - 1; i++) {
+    for (short i = 0; i < beginningsCount - 1 && y + descriptionFontLineHeight <= editorBuffer.height; i++) {
         short beginning = beginnings[i];
-        short ending = beginnings[i + 1];
+        // wordWrap can return strlen + 1 for the final breakpoint.
+        int ending = std::min<int>(beginnings[i + 1], descriptionLength);
         char c = description[ending];
         description[ending] = '\0';
-        fontDrawText(gCharacterEditorWindowBuffer + 640 * y + 348, description + beginning, 640, 640, COLOR_BLACK);
+        fontDrawText2D(editorBuffer, 348, y, description + beginning, cardTextWidth, COLOR_BLACK);
         description[ending] = c;
         y += descriptionFontLineHeight;
     }
@@ -4876,7 +4911,7 @@ static int characterEditorDrawCardWithOptions(const SkillDexFrmId& frmId, const 
         }
     }
 
-    strcpy(gCharacterEditorCardTitle, name);
+    snprintf(gCharacterEditorCardTitle, sizeof(gCharacterEditorCardTitle), "%s", name);
     gCharacterEditorCardFrmId = frmId;
     gCharacterEditorCardDrawn = true;
 
@@ -7073,7 +7108,8 @@ static bool characterEditorFolderViewDrawString(const char* string)
                 color = COLOR_GREEN;
             }
 
-            fontDrawText(gCharacterEditorWindowBuffer + 640 * gCharacterEditorFolderViewNextY + 34, string, 640, 640, color);
+            fontDrawText2D(Buffer2D(gCharacterEditorWindowBuffer, EDITOR_WINDOW_WIDTH, EDITOR_WINDOW_HEIGHT),
+                34, gCharacterEditorFolderViewNextY, string, 280, color);
             gCharacterEditorFolderViewNextY += gCharacterEditorFolderViewOffsetY;
         }
 

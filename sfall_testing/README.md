@@ -36,4 +36,43 @@ compile.exe -q -p -l -O2 -d -s -n -I<sfall_headers_id> <script_name.ssl>
 
 2. Run game, check that game displays message about tests
 
+## Owned fake perks
+
+`gl_test_fake_perks.ssl` tests named player perk creation, queries, updates,
+removal, case sensitivity, and rank bounds. Compile it with the modderspack
+headers, install the `.int` as `scripts/gl_test_fake_perks.int` in
+`/Applications/Fallout2Codex`, and run:
+
+```sh
+# Refresh the installed executable before running the test.
+make
+cd /Applications/Fallout2Codex
+cp ~/game/fallout2-ce/out/build/local-debug-arm64/Fallout\ II\ Community\ Edition.app/Contents/MacOS/Fallout\ II\ Community\ Edition ./Fallout\ II\ Community\ Edition.app/Contents/MacOS/Fallout\ II\ Community\ Edition
+./Fallout\ II\ Community\ Edition.app/Contents/MacOS/Fallout\ II\ Community\ Edition '[debug]mode=log' '[debug]show_script_messages=1' --dev-load-game=1
+```
+
+The test reports `DONE fake perks 8/8` in `debug.log` and exits without saving.
+Remove its installed `.int` afterward.
+
+The asset-independent C++ test exercises the production storage and serializer:
+
+```sh
+clang++ -std=c++17 -Isrc tests/sfall_perks_test.cc src/sfall_perks.cc -o /tmp/sfall_perks_test
+/tmp/sfall_perks_test
+```
+
+It covers sfall record offsets and byte order, preservation of unsupported
+collections and owners, following-section alignment, malformed input, string
+limits, empty CE save sections, and reset behavior.
+
+`python3 tests/character_card_test.py` checks maximum-length descriptions and
+names against the production card/list rendering functions with sanitizer-enabled
+font stubs. It covers the final word-wrap breakpoint and drawing bounds.
+
+For a manual Restoration Project check, earn Slot Jinxer from the EPA toaster.
+Open the character screen's Perks folder and select the entry: verify its name,
+description, and skilldex image 154. Save and reload to verify it persists;
+load a save from before the reward to verify it does not leak between saves.
+Selectable fake perks and fake traits are outside this milestone.
+
 

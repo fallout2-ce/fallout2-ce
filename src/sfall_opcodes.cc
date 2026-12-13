@@ -46,6 +46,7 @@
 #include "sfall_kb_helpers.h"
 #include "sfall_lists.h"
 #include "sfall_metarules.h"
+#include "sfall_perks.h"
 #include "sfall_script_hooks.h"
 #include "skill.h"
 #include "stat.h"
@@ -2123,7 +2124,18 @@ static void op_set_fake_perk(Program* program)
     int level = programStackPopInteger(program);
     char* name = programStackPopString(program);
 
-    programPrintError("set_fake_perk: not implemented!");
+    sfallPerksSetFakePerk(name, level, image, desc);
+}
+
+static void op_has_fake_perk(Program* program)
+{
+    ProgramValue value = programStackPopValue(program);
+    if (value.isString()) {
+        programStackPushInteger(program, sfallPerksGetFakePerkRank(value.asString(program)));
+    } else {
+        // Integer extra-perk IDs require the extended Perks.ini subsystem.
+        programStackPushInteger(program, 0);
+    }
 }
 
 static void op_set_fake_trait(Program* program)
@@ -2646,6 +2658,7 @@ void sfallOpcodesInit()
     // 0x81bf - void hide_real_perks()
     // 0x81c0 - void show_real_perks()
     // 0x81c1 - int has_fake_perk(string name/int extraPerkID)
+    interpreterRegisterOpcode(0x81C1, op_has_fake_perk);
     // 0x81c2 - int has_fake_trait(string name)
     // 0x81c3 - void perk_add_mode(int type)
     // 0x81c4 - void clear_selectable_perks()

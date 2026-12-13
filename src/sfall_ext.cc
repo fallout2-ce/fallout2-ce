@@ -13,6 +13,7 @@
 #include "scripts.h"
 #include "sfall_arrays.h"
 #include "sfall_global_vars.h"
+#include "sfall_perks.h"
 
 namespace fallout {
 
@@ -141,10 +142,9 @@ static bool sfallReadInt32LE(File* stream, int32_t* valuePtr)
 }
 
 // Binary layout of sfallgv.sav (must match sfall's SaveGame2 / LoadGame_Before order):
-//   global vars | nextObjectId(4) | addedYears(4) | fakeTraitsCount(4) |
-//   fakePerksCount(4) | fakeSelectablePerksCount(4) | arrays | drugPidsCount(4)
-//
-// Sections that CE doesn't implement are written/read as zero.
+//   global vars | nextObjectId(4) | addedYears(4) |
+//   fake traits | fake perks | selectable perks | arrays | drugPidsCount(4)
+// Each perk collection is a little-endian count followed by 1096-byte records.
 
 bool sfallSaveGameData(File* stream)
 {
@@ -158,14 +158,10 @@ bool sfallSaveGameData(File* stream)
         return false;
     }
 
-    // Write zeros for CE-unimplemented fields: addedYears, fakeTraitsCount,
-    // fakePerksCount, fakeSelectablePerksCount
-    int32_t zero = 0;
-    for (int32_t i = 0; i < 4; i++) {
-        if (fileWrite(&zero, sizeof(zero), 1, stream) != 1) {
-            debugPrint("LOADSAVE (SFALL): ** Error saving stub fields **\n");
-            return false;
-        }
+    // addedYears is not implemented in CE.
+    if (!sfallWriteInt32LE(stream, 0) || !sfallPerksSave(stream)) {
+        debugPrint("LOADSAVE (SFALL): ** Error saving fake perks **\n");
+        return false;
     }
 
     if (!sfallArraysSave(stream)) {
@@ -193,6 +189,7 @@ bool sfallSaveGameData(File* stream)
 
 bool sfallLoadGameData(File* stream)
 {
+    sfallPerksReset();
     if (!sfall_gl_vars_load(stream)) {
         debugPrint("LOADSAVE (SFALL): ** Error loading global vars **\n");
         return false;
@@ -204,14 +201,21 @@ bool sfallLoadGameData(File* stream)
         return true; // old save, stop gracefully
     }
 
-    // Skip sections CE doesn't implement: addedYears, fakeTraitsCount,
-    // fakePerksCount, fakeSelectablePerksCount
-    int32_t ignored;
-    for (int32_t i = 0; i < 4; i++) {
-        if (fileRead(&ignored, sizeof(ignored), 1, stream) != 1) {
-            scriptsRestoreUniqueObjectIdCounter(nextObjectId);
-            return true; // old save, stop gracefully
-        }
+    scriptsRestoreUniqueObjectIdCounter(nextObjectId);
+    // Older saves can end before addedYears or the perk collections.
+    if (fileTell(stream) == fileGetSize(stream)) {
+        return true;
+    }
+    int32_t addedYears;
+    if (!sfallReadInt32LE(stream, &addedYears)) {
+        return false;
+    }
+    if (fileTell(stream) == fileGetSize(stream)) {
+        return true;
+    }
+    if (!sfallPerksLoad(stream)) {
+        debugPrint("LOADSAVE (SFALL): ** Error loading fake perks **\n");
+        return false;
     }
 
     if (!sfallArraysLoad(stream)) {
@@ -219,8 +223,6 @@ bool sfallLoadGameData(File* stream)
         debugPrint("LOADSAVE (SFALL): ** Error loading arrays **\n");
         return false;
     }
-
-    scriptsRestoreUniqueObjectIdCounter(nextObjectId);
 
     // SFALL: The drug pids of the drug effect events (see
     // `drugEffectEventsRestorePids`). Older saves don't have them. A list
