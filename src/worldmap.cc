@@ -4532,6 +4532,11 @@ static int wmSetupCritterObjs(int encounterIndex, Object** critterPtr, int critt
                     }
                 }
             }
+
+            if ((encounterEntry->flags & ENCOUNTER_SUBINFO_DEAD) != 0
+                && ProtoId(object).objectType() == OBJ_TYPE_CRITTER) {
+                critterKill(object, ANIM_INVALID, false);
+            }
         }
     }
 
