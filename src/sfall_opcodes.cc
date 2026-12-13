@@ -32,6 +32,7 @@
 #include "object.h"
 #include "party_member.h"
 #include "perk.h"
+#include "pipboy.h"
 #include "proto.h"
 #include "proto_instance.h"
 #include "script_sound.h"
@@ -70,6 +71,11 @@ typedef enum ExplosionMetarule {
 static constexpr int kVersionMajor = 4;
 static constexpr int kVersionMinor = 3;
 static constexpr int kVersionPatch = 4;
+
+static void op_set_pipboy_available(Program* program)
+{
+    pipboySetAvailable(programStackPopInteger(program));
+}
 
 static void op_art_exists(Program* program)
 {
@@ -2521,6 +2527,7 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8247, op_set_perk_freq);
 
     // 0x818b - void set_pipboy_available(int available)
+    interpreterRegisterOpcode(0x818B, op_set_pipboy_available);
 
     // 0x818c - int get_kill_counter(int critterType)
     // 0x818d - void mod_kill_counter(int critterType, int amount)

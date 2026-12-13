@@ -468,7 +468,14 @@ static int totalPages; // for tracking between pipboyWindowHandleAutomaps and _P
 
 static int gPipboyWindowQuestsCurrentPageCount; // kludge for tracking number of buttons for 'status' page entries
 
-static bool pipboy_available_at_game_start = false;
+enum class PipboyAvailability {
+    Default,
+    Disabled,
+    Enabled,
+};
+
+static PipboyAvailability pipboyAvailability = PipboyAvailability::Default;
+static bool vaultSuitAvailable = false;
 
 static FrmImage _pipboyFrmImages[PIPBOY_FRM_COUNT];
 
@@ -523,7 +530,7 @@ static void renderNavigationButtons(int _view_page, int totalPages, bool isSubPa
 // 0x497004
 int pipboyOpen(PipboyOpenIntent intent)
 {
-    if (!wmMapPipboyActive() && !pipboy_available_at_game_start) {
+    if (!pipboyIsAvailable()) {
         // You aren't wearing the pipboy!
         const char* text = getmsg(&gMiscMessageList, &gPipboyMessageListItem, 7000);
         showDialogBox(text, nullptr, 0, 192, 135, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
@@ -886,18 +893,48 @@ static void pipboyWindowFree()
 // 0x497918
 static void _pip_init_()
 {
-    // SFALL: Make the pipboy available at the start of the game.
-    // CE: The implementation is slightly different. SFALL has two values for
-    // making the pipboy available at the start of the game. When the option is
-    // set to (1), the `MOVIE_VSUIT` is automatically marked as viewed (the suit
-    // grants the pipboy, see `wmMapPipboyActive`). Doing so exposes that movie
-    // in the "Video Archives" section of the pipboy, which is likely an
-    // undesired side effect. When the option is set to (2), the check is simply
-    // bypassed. CE implements only the latter approach, as it does not have any
-    // side effects.
+    pipboyAvailability = PipboyAvailability::Default;
+    vaultSuitAvailable = false;
+
     int value = 0;
     configGetInt(&gContentConfig, CONTENT_CONFIG_START_SECTION, "pipboy", &value, 0);
-    pipboy_available_at_game_start = value == 1 || value == 2;
+    if (value == 1 || value == 2) {
+        pipboySetAvailable(value);
+    }
+}
+
+bool pipboyIsAvailable()
+{
+    switch (pipboyAvailability) {
+    case PipboyAvailability::Disabled:
+        return false;
+    case PipboyAvailability::Enabled:
+        return true;
+    default:
+        return wmMapPipboyActive();
+    }
+}
+
+bool pipboyIsVaultSuitAvailable()
+{
+    return vaultSuitAvailable;
+}
+
+void pipboySetAvailable(int value)
+{
+    switch (value) {
+    case 0:
+        pipboyAvailability = PipboyAvailability::Disabled;
+        break;
+    case 1:
+        // Like sfall, keep the appearance override until reset, even if a later
+        // call disables the Pip-Boy or enables it with value 2.
+        vaultSuitAvailable = true;
+        [[fallthrough]];
+    case 2:
+        pipboyAvailability = PipboyAvailability::Enabled;
+        break;
+    }
 }
 
 // NOTE: Uncollapsed 0x497918.
