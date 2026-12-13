@@ -31,7 +31,6 @@
 #include "kb.h"
 #include "lips.h"
 #include "map.h"
-#include "map_edge.h"
 #include "memory.h"
 #include "mouse.h"
 #include "object.h"
@@ -2811,13 +2810,6 @@ static void gameDialogBlitIsoWindowToDisplayBuffer()
             captureX = std::clamp(captureX, 0, std::max(0, src.width - 388));
             captureY = std::clamp(captureY, 0, std::max(0, src.height - 200));
         }
-
-        bool intersects = speakerRect.right >= captureX && speakerRect.left < captureX + 388
-            && speakerRect.bottom >= captureY && speakerRect.top < captureY + 200;
-        debugPrint("[DialogCapture] capture: speaker=%s tile=%d elevation=%d rect=(%d,%d,%d,%d) source=(%d,%d,388,200) intersects=%d center=%d\n",
-            objectGetName(gGameDialogSpeaker), gGameDialogSpeaker->tile, gGameDialogSpeaker->elevation,
-            speakerRect.left, speakerRect.top, speakerRect.right, speakerRect.bottom,
-            captureX, captureY, intersects, gCenterTile);
     }
 
     blitBuffer2D(src, captureX, captureY, 388, 200, dest);
@@ -2829,27 +2821,19 @@ static void gameDialogRenderMapInDisplayBuffer()
     bool changedCenter = false;
     bool mapRefreshed = false;
 
-    debugPrint("\n[DialogCapture] begin: center=%d elevation=%d iso=%dx%d edg=%d zone=%d alignment=(%d,%d) blocking=%d limiting=%d\n",
-        oldCenterTile, gElevation, windowGetWidth(gIsoWindow), windowGetHeight(gIsoWindow),
-        mapEdgeIsEnabled(), mapEdgeZoneIsSelected(), mapEdgeGetTileXAlignment(), mapEdgeGetTileYAlignment(),
-        tileScrollBlockingIsEnabled(), tileScrollLimitingIsEnabled());
-
     if (gGameDialogSpeaker != nullptr
         && ProtoId(gGameDialogSpeaker).objectType() != OBJ_TYPE_ITEM
         && gGameDialogSpeaker->elevation == gElevation
         && gGameDialogSpeaker->tile != oldCenterTile) {
-        int rc = tileSetCenter(gGameDialogSpeaker->tile,
-            TILE_SET_CENTER_REFRESH_WINDOW | TILE_SET_CENTER_FLAG_IGNORE_SCROLL_RESTRICTIONS);
-        debugPrint("[DialogCapture] position: requested=%d actual=%d rc=%d alignment=(%d,%d)\n",
-            gGameDialogSpeaker->tile, gCenterTile, rc, mapEdgeGetTileXAlignment(), mapEdgeGetTileYAlignment());
-        if (rc == 0) {
+        if (tileSetCenter(gGameDialogSpeaker->tile,
+                TILE_SET_CENTER_REFRESH_WINDOW | TILE_SET_CENTER_FLAG_IGNORE_SCROLL_RESTRICTIONS)
+            == 0) {
             mapRefreshed = true;
             changedCenter = gCenterTile != oldCenterTile;
         } else {
             // Legacy map borders cannot be bypassed. Preserve the old
             // progressive behavior and capture from the closest valid center.
             _tile_scroll_to(gGameDialogSpeaker->tile, 2);
-            debugPrint("[DialogCapture] fallback: actual=%d\n", gCenterTile);
             changedCenter = gCenterTile != oldCenterTile;
             mapRefreshed = changedCenter;
         }
@@ -2862,10 +2846,8 @@ static void gameDialogRenderMapInDisplayBuffer()
     gameDialogBlitIsoWindowToDisplayBuffer();
 
     if (changedCenter) {
-        int rc = tileSetCenter(oldCenterTile,
+        tileSetCenter(oldCenterTile,
             TILE_SET_CENTER_REFRESH_WINDOW | TILE_SET_CENTER_FLAG_IGNORE_SCROLL_RESTRICTIONS);
-        debugPrint("[DialogCapture] restore: requested=%d actual=%d rc=%d alignment=(%d,%d)\n",
-            oldCenterTile, gCenterTile, rc, mapEdgeGetTileXAlignment(), mapEdgeGetTileYAlignment());
     }
 }
 
