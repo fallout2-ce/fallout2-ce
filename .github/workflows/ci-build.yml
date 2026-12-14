@@ -489,6 +489,13 @@ jobs:
           prepare: |
             set -eu
             echo "=== Dependencies ==="
+            # SDL2 depends on libxkbcommon, which links against the base X11
+            # libraries. The minimal VM image has no X sets, so install xbase.
+            if [ ! -e /usr/X11R7/lib/libXau.so.7 ]; then
+              ftp -o /tmp/xbase.tar.xz http://archive.netbsd.org/pub/NetBSD-archive/NetBSD-10.0/amd64/binary/sets/xbase.tar.xz
+              xz -dc /tmp/xbase.tar.xz | tar -xf - -C / ./usr/X11R7
+              rm -f /tmp/xbase.tar.xz
+            fi
             # pkg_add on NetBSD can segfault intermittently while fetching a
             # batch of packages (base libfetch cache race). Retry each package;
             # packages already registered by the previous attempt are skipped.
