@@ -415,8 +415,12 @@ jobs:
           release: "14.0"
           usesh: true
           sync: nfs
-          prepare: |
-            pkg install -y cmake ninja git sdl2
+
+      - name: Dependencies
+        shell: freebsd {0}
+        run: |
+          set -eu
+          pkg install -y cmake ninja git sdl2
 
       - name: Trust checkout
         shell: freebsd {0}
@@ -486,47 +490,49 @@ jobs:
           release: "10.0"
           usesh: true
           sync: nfs
-          prepare: |
-            set -eu
-            echo "=== Dependencies ==="
-            # SDL2 depends on libxkbcommon, which links against the base X11
-            # libraries. The minimal VM image has no X sets, so install xbase.
-            if [ ! -e /usr/X11R7/lib/libXau.so.7 ]; then
-              ftp -o /tmp/xbase.tar.xz http://archive.netbsd.org/pub/NetBSD-archive/NetBSD-10.0/amd64/binary/sets/xbase.tar.xz
-              xz -dc /tmp/xbase.tar.xz | tar -xf - -C / ./usr/X11R7
-              rm -f /tmp/xbase.tar.xz
-            fi
-            # pkg_add on NetBSD can segfault intermittently while fetching a
-            # batch of packages (base libfetch cache race). Retry each package;
-            # packages already registered by the previous attempt are skipped.
-            pkg_add_retry() {
-              tries=0
-              while :; do
-                if "$@"; then
-                  return 0
-                fi
-                tries=$((tries + 1))
-                if [ "$tries" -ge 5 ]; then
-                  echo "pkg_add failed after $tries attempts: $*" >&2
-                  return 1
-                fi
-                echo "pkg_add failed for $*; retrying ($tries/5)" >&2
-              done
-            }
-            pkg_add=/usr/sbin/pkg_add
-            # Update pkg_install first; NetBSD 10.0's base pkg_add can
-            # segfault while fetching a batch of packages.
-            pkg_add_retry "$pkg_add" -u pkg_install
-            if [ -x /usr/pkg/sbin/pkg_add ]; then
-              pkg_add=/usr/pkg/sbin/pkg_add
-            fi
-            pkg_path=$(sed -n 's/^PKG_PATH=//p' /etc/pkg_install.conf 2>/dev/null || true)
-            if [ -n "$pkg_path" ]; then
-              export PKG_PATH="$pkg_path"
-            fi
-            for package in cmake ninja-build git SDL2; do
-              pkg_add_retry "$pkg_add" -u "$package"
+
+      - name: Dependencies
+        shell: netbsd {0}
+        run: |
+          set -eu
+          # SDL2 depends on libxkbcommon, which links against the base X11
+          # libraries. The minimal VM image has no X sets, so install xbase.
+          if [ ! -e /usr/X11R7/lib/libXau.so.7 ]; then
+            ftp -o /tmp/xbase.tar.xz http://archive.netbsd.org/pub/NetBSD-archive/NetBSD-10.0/amd64/binary/sets/xbase.tar.xz
+            xz -dc /tmp/xbase.tar.xz | tar -xf - -C / ./usr/X11R7
+            rm -f /tmp/xbase.tar.xz
+          fi
+          # pkg_add on NetBSD can segfault intermittently while fetching a
+          # batch of packages (base libfetch cache race). Retry each package;
+          # packages already registered by the previous attempt are skipped.
+          pkg_add_retry() {
+            tries=0
+            while :; do
+              if "$@"; then
+                return 0
+              fi
+              tries=$((tries + 1))
+              if [ "$tries" -ge 5 ]; then
+                echo "pkg_add failed after $tries attempts: $*" >&2
+                return 1
+              fi
+              echo "pkg_add failed for $*; retrying ($tries/5)" >&2
             done
+          }
+          pkg_add=/usr/sbin/pkg_add
+          # Update pkg_install first; NetBSD 10.0's base pkg_add can
+          # segfault while fetching a batch of packages.
+          pkg_add_retry "$pkg_add" -u pkg_install
+          if [ -x /usr/pkg/sbin/pkg_add ]; then
+            pkg_add=/usr/pkg/sbin/pkg_add
+          fi
+          pkg_path=$(sed -n 's/^PKG_PATH=//p' /etc/pkg_install.conf 2>/dev/null || true)
+          if [ -n "$pkg_path" ]; then
+            export PKG_PATH="$pkg_path"
+          fi
+          for package in cmake ninja-build git SDL2; do
+            pkg_add_retry "$pkg_add" -u "$package"
+          done
 
       - name: Trust checkout
         shell: netbsd {0}
@@ -596,8 +602,12 @@ jobs:
           release: "8.0"
           usesh: true
           sync: nfs
-          prepare: |
-            pkg_add cmake ninja git sdl2
+
+      - name: Dependencies
+        shell: openbsd {0}
+        run: |
+          set -eu
+          pkg_add cmake ninja git sdl2
 
       - name: Trust checkout
         shell: openbsd {0}
@@ -667,8 +677,12 @@ jobs:
           release: "6.4.2"
           usesh: true
           sync: nfs
-          prepare: |
-            pkg install -y cmake ninja git sdl2
+
+      - name: Dependencies
+        shell: dragonflybsd {0}
+        run: |
+          set -eu
+          pkg install -y cmake ninja git sdl2
 
       - name: Trust checkout
         shell: dragonflybsd {0}
