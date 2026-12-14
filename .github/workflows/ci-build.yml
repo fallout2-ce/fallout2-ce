@@ -487,9 +487,39 @@ jobs:
           usesh: true
           sync: nfs
           prepare: |
-            # The image already points pkg_install at the matching quarterly repo;
-            # leave repositories.conf alone and use pkg_add directly.
-            /usr/sbin/pkg_add -u cmake ninja-build git SDL2
+            set -eu
+            echo "=== Dependencies ==="
+            # pkg_add on NetBSD can segfault intermittently while fetching a
+            # batch of packages (base libfetch cache race). Retry each package;
+            # packages already registered by the previous attempt are skipped.
+            pkg_add_retry() {
+              tries=0
+              while :; do
+                if "$@"; then
+                  return 0
+                fi
+                tries=$((tries + 1))
+                if [ "$tries" -ge 5 ]; then
+                  echo "pkg_add failed after $tries attempts: $*" >&2
+                  return 1
+                fi
+                echo "pkg_add failed for $*; retrying ($tries/5)" >&2
+              done
+            }
+            pkg_add=/usr/sbin/pkg_add
+            # Update pkg_install first; NetBSD 10.0's base pkg_add can
+            # segfault while fetching a batch of packages.
+            pkg_add_retry "$pkg_add" -u pkg_install
+            if [ -x /usr/pkg/sbin/pkg_add ]; then
+              pkg_add=/usr/pkg/sbin/pkg_add
+            fi
+            pkg_path=$(sed -n 's/^PKG_PATH=//p' /etc/pkg_install.conf 2>/dev/null || true)
+            if [ -n "$pkg_path" ]; then
+              export PKG_PATH="$pkg_path"
+            fi
+            for package in cmake ninja-build git SDL2; do
+              pkg_add_retry "$pkg_add" -u "$package"
+            done
 
       - name: Trust checkout
         shell: netbsd {0}
