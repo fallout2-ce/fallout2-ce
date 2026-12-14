@@ -1,0 +1,78 @@
+name: NetBSD CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: NetBSD 10.0
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        buildtype: [Debug, Release]
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Build in NetBSD VM
+        uses: vmactions/netbsd-vm@v1
+        with:
+          release: "10.0"
+          cache-after-prepare: true
+          prepare: |
+            # Update pkgin repositories
+            echo "https://cdn.netbsd.org/pub/pkgsrc/packages/NetBSD/$(uname -m)/10.0/All" > /usr/pkg/etc/pkgin/repositories.conf
+            pkgin -y update
+            pkg_add -u cmake ninja-build pkgconf \
+              sdl2 sdl2-image sdl2-mixer sdl2-ttf \
+              openal-soft \
+              libX11 libXrandr libXinerama libXcursor libXi libXext \
+              wayland libxkbcommon \
+              zlib
+          run: |
+            # NetBSD uses GCC in base; ensure C++17
+            cmake -B build -G Ninja \
+              -DCMAKE_BUILD_TYPE=${{ matrix.buildtype }} \
+              -DCMAKE_CXX_STANDARD=17 \
+              -DCMAKE_CXX_STANDARD_REQUIRED=ON \
+              -DFALLOUT_VENDORED=OFF
+            cmake --build build --parallel
+
+      - name: Upload artifact (Debug)
+        if: matrix.buildtype == 'Debug'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fallout2-ce-netbsd-debug
+          path: |
+            build/fallout2-ce
+            build/ce-dat-tool
+            build/ce-frm2png
+            build/mapper-ce
+          if-no-files-found: warn
+
+      - name: Upload artifact (Release)
+        if: matrix.buildtype == 'Release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fallout2-ce-netbsd-release
+          path: |
+            build/fallout2-ce
+            build/ce-dat-tool
+            build/ce-frm2png
+            build/mapper-ce
+          if-no-files-found: warn
