@@ -156,6 +156,73 @@ int main()
     assert(sfallPerksLoad(&file));
     assert(sfallPerksGetFakePerks().empty());
     fclose(file.file);
+
+    sfallPerksSetSelectablePerk("Wolverine", 1, 185, "Original card");
+    assert(sfallPerksGetFakePerkRank("Wolverine") == 0);
+    assert(sfallPerksGetSelectablePerks().size() == 1);
+    sfallPerksSetSelectablePerk("Wolverine", 5, 184, "Updated card");
+    sfallPerksSetSelectablePerk("Wolverine", -1, 0, "Ignored");
+    assert(sfallPerksGetSelectablePerks().size() == 1);
+    assert(sfallPerksGetSelectablePerks()[0].rank == 1);
+    assert(sfallPerksGetSelectablePerks()[0].image == 184);
+    assert(strcmp(sfallPerksGetSelectablePerks()[0].description.data(), "Updated card") == 0);
+    SfallFakePerk choice = sfallPerksGetSelectablePerks()[0];
+
+    // Cancelling the entire editor undoes every pick, including repeated ranks,
+    // while leaving independently scripted rewards intact.
+    sfallPerksBeginSelection();
+    assert(sfallPerksSelectPerk(choice));
+    assert(sfallPerksSelectPerk(choice));
+    assert(sfallPerksGetFakePerkRank("Wolverine") == 2);
+    sfallPerksSetFakePerk("Scripted reward", 1, 154, "Unrelated");
+    sfallPerksEndSelection(false);
+    assert(sfallPerksGetFakePerkRank("Wolverine") == 0);
+    assert(sfallPerksGetFakePerkRank("Scripted reward") == 1);
+
+    sfallPerksSetFakePerk("Wolverine", 7, 185, "Owned card");
+    sfallPerksBeginSelection();
+    assert(sfallPerksSelectPerk(choice));
+    assert(sfallPerksSelectPerk(choice));
+    sfallPerksEndSelection(false);
+    assert(sfallPerksGetFakePerkRank("Wolverine") == 7);
+    sfallPerksBeginSelection();
+    assert(sfallPerksSelectPerk(choice));
+    sfallPerksEndSelection(true);
+    assert(sfallPerksGetFakePerkRank("Wolverine") == 8);
+    assert(sfallPerksGetSelectablePerks().size() == 1);
+    sfallPerksSetSelectablePerk("Wolverine", 0, 0, "");
+    assert(sfallPerksGetSelectablePerks().empty());
+    assert(sfallPerksGetFakePerkRank("Wolverine") == 8);
+
+    // The picker uses a metadata snapshot, independent of edits to the list.
+    sfallPerksSetSelectablePerk("Low Blood Pressure", 1, 184, "Halves bleeding");
+    choice = sfallPerksGetSelectablePerks()[0];
+    sfallPerksBeginSelection();
+    assert(sfallPerksSelectPerk(choice));
+    sfallPerksSetSelectablePerk("Low Blood Pressure", 0, 0, "");
+    sfallPerksEndSelection(false);
+    assert(sfallPerksGetFakePerkRank("Low Blood Pressure") == 0);
+    choice.ownerId = 123;
+    assert(!sfallPerksSelectPerk(choice));
+    choice.ownerId = 0;
+
+    // Selected ranks and selectable cards survive serialization; the undo
+    // journal does not survive a load or a reset.
+    sfallPerksSetSelectablePerk("Low Blood Pressure", 1, 184, "Halves bleeding");
+    sfallPerksBeginSelection();
+    assert(sfallPerksSelectPerk(choice));
+    file.file = tmpfile();
+    assert(file.file != nullptr && sfallPerksSave(&file));
+    rewind(file.file);
+    sfallPerksReset();
+    assert(sfallPerksGetSelectablePerks().empty());
+    assert(sfallPerksLoad(&file));
+    sfallPerksEndSelection(false);
+    assert(sfallPerksGetFakePerkRank("Low Blood Pressure") == 1);
+    assert(sfallPerksGetSelectablePerks().size() == 1);
+    assert(sfallPerksGetSelectablePerks()[0].image == 184);
+    fclose(file.file);
+
     sfallPerksSetFakePerk("Reset", 1, 154, "");
     sfallPerksReset();
     assert(sfallPerksGetFakePerks().empty());

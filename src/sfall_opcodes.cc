@@ -2138,6 +2138,23 @@ static void op_has_fake_perk(Program* program)
     }
 }
 
+static void op_set_selectable_perk(Program* program)
+{
+    const char* description = programStackPopString(program);
+    int image = programStackPopInteger(program);
+    int active = programStackPopInteger(program);
+    const char* name = programStackPopString(program);
+    sfallPerksSetSelectablePerk(name, active, image, description);
+}
+
+static void op_perk_add_mode(Program* program)
+{
+    int mode = programStackPopInteger(program);
+    if (mode != 2) {
+        programPrintError("perk_add_mode: only mode 2 is supported");
+    }
+}
+
 static void op_set_fake_trait(Program* program)
 {
     char* desc = programStackPopString(program);
@@ -2654,6 +2671,7 @@ void sfallOpcodesInit()
     // 0x81bc - void set_fake_trait(string name, int active, int image, string desc)
     interpreterRegisterOpcode(0x81BC, op_set_fake_trait);
     // 0x81bd - void set_selectable_perk(string name, int active, int image, string desc)
+    interpreterRegisterOpcode(0x81BD, op_set_selectable_perk);
     // 0x81be - void set_perkbox_title(string title)
     // 0x81bf - void hide_real_perks()
     // 0x81c0 - void show_real_perks()
@@ -2661,6 +2679,7 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x81C1, op_has_fake_perk);
     // 0x81c2 - int has_fake_trait(string name)
     // 0x81c3 - void perk_add_mode(int type)
+    interpreterRegisterOpcode(0x81C3, op_perk_add_mode);
     // 0x81c4 - void clear_selectable_perks()
     // 0x8225 - void remove_trait(Trait trait)
 

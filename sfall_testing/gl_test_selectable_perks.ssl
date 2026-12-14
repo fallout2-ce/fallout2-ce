@@ -1,0 +1,77 @@
+#include "sfall.h"
+#include "dik.h"
+#include "test_utils.h"
+
+// Automatic UI test. Load a game; it exits without saving after exercising
+// picker selection, character-screen cancellation, and acceptance.
+// Keep the cursor away from screen edges so scrolling does not block shortcuts.
+#define TEST_PERK "! CE selectable test"
+#define EDITOR_MODE 0x200
+
+variable stage := 0;
+variable next_action := 0;
+variable original_owed := 0;
+
+procedure finish begin
+    set_selectable_perk(TEST_PERK, 0, 154, "");
+    set_fake_perk(TEST_PERK, 0, 154, "");
+    set_perk_owed(original_owed);
+    set_global_script_repeat(0);
+    call report_test_results("selectable perks");
+    signal_close_game;
+end
+
+procedure start begin
+    if (stage == 0) then begin
+        if (not game_loaded) then return;
+        original_owed := get_perk_owed;
+        set_fake_perk(TEST_PERK, 0, 154, "");
+        perk_add_mode(2);
+        set_selectable_perk(TEST_PERK, 1, 154, "A selectable fake perk test card.");
+        set_selectable_perk(TEST_PERK, 2, 154, "Updated selectable card.");
+        call assertEquals("offering a choice does not grant it", has_fake_perk(TEST_PERK), 0);
+        set_perk_owed(1);
+        set_global_script_type(3);
+        set_global_script_repeat(1);
+        stage := 1;
+        next_action := get_uptime + 1500;
+        return;
+    end
+    if (get_uptime < next_action) then return;
+    next_action := get_uptime + 1000;
+
+    if (stage == 1) then begin
+        game_ui_disable;
+        game_ui_enable;
+        tap_key(DIK_C);
+        set_global_script_type(1);
+    end
+    if (stage == 2) then begin
+        call assertTrue("character screen opened", get_game_mode bwand EDITOR_MODE);
+        if (not (get_game_mode bwand EDITOR_MODE)) then begin
+            call finish;
+            return;
+        end
+        tap_key(DIK_RETURN);
+    end
+    if (stage == 3) then begin
+        call assertEquals("selection adds an owned perk", has_fake_perk(TEST_PERK), 1);
+        call assertEquals("selection consumes an owed perk", get_perk_owed, 0);
+        tap_key(DIK_ESCAPE);
+    end
+    if (stage == 4) then begin
+        call assertEquals("editor cancel restores owned perks", has_fake_perk(TEST_PERK), 0);
+        call assertEquals("editor cancel restores owed perks", get_perk_owed, 1);
+        tap_key(DIK_C);
+    end
+    if (stage == 5) then tap_key(DIK_RETURN);
+    if (stage == 6) then tap_key(DIK_RETURN);
+    if (stage == 7) then begin
+        call assertEquals("accept keeps the selected perk", has_fake_perk(TEST_PERK), 1);
+        call assertEquals("accept keeps owed consumption", get_perk_owed, 0);
+        set_selectable_perk(TEST_PERK, 0, 154, "");
+        call assertEquals("removing a choice keeps the owned perk", has_fake_perk(TEST_PERK), 1);
+        call finish;
+    end
+    stage += 1;
+end

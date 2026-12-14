@@ -308,6 +308,7 @@ static void characterEditorToggleOptionalTrait(Trait trait);
 static void characterEditorDrawKarmaFolder();
 static int characterEditorUpdateLevel();
 static void perkDialogRefreshPerks();
+static void perkDialogDrawSelectedPerk();
 static int perkDialogShow();
 static int perkDialogHandleInput(int count, void (*refreshProc)());
 static int perkDialogDrawPerks();
@@ -623,6 +624,9 @@ static MessageList gCharacterEditorMessageList;
 
 // 0x56FCB0 name_sort_list
 static PerkDialogOption gPerkDialogOptionList[DIALOG_PICKER_NUM_OPTIONS];
+static constexpr int firstFakePerkChoice = 256;
+// Snapshot metadata while the dialog is open: scripts can edit the live list.
+static std::vector<SfallFakePerk> perkDialogFakePerks;
 
 // buttons for selecting traits
 //
@@ -642,7 +646,7 @@ static void characterEditorMessageListReset()
 static char gCharacterEditorCardTitle[64];
 
 // 0x570128 old_str2
-static char gPerkDialogCardTitle[48];
+static char gPerkDialogCardTitle[64];
 
 // buttons for tagging skills
 //
@@ -880,6 +884,7 @@ int characterEditorShow(bool isCreationMode)
         return -1;
     }
 
+    sfallPerksBeginSelection();
     touch_set_touchscreen_mode(true);
 
     if (!gCharacterEditorIsCreationMode) {
@@ -1262,6 +1267,7 @@ int characterEditorShow(bool isCreationMode)
     if (rc == 1) {
         characterEditorRestorePlayer();
     }
+    sfallPerksEndSelection(rc == 0);
 
     if (dudeHasState(DUDE_STATE_LEVEL_UP_AVAILABLE)) {
         dudeDisableState(DUDE_STATE_LEVEL_UP_AVAILABLE);
@@ -5759,6 +5765,7 @@ static void characterEditorConsumeOwedPerk()
 // 0x43C20C editor_reset
 void characterEditorReset()
 {
+    perkDialogFakePerks.clear();
     gCharacterEditorRemainingCharacterPoints = 5;
     gCharacterEditorLastLevel = 1;
     gCharacterEditorHasFreePerk = 0;
@@ -5899,6 +5906,40 @@ static int characterEditorUpdateLevel()
     return 1;
 }
 
+static SfallFakePerk* perkDialogGetFakePerk(int choice)
+{
+    if (choice < firstFakePerkChoice || static_cast<size_t>(choice - firstFakePerkChoice) >= perkDialogFakePerks.size()) {
+        return nullptr;
+    }
+    return &perkDialogFakePerks[choice - firstFakePerkChoice];
+}
+
+static void perkDialogDrawSelectedPerk()
+{
+    int choice = gPerkDialogOptionList[gPerkDialogTopLine + gPerkDialogCurrentLine].value;
+    SfallFakePerk* fakePerk = perkDialogGetFakePerk(choice);
+    SkillDexFrmId frmId;
+    char* name;
+    char* description;
+    int rank;
+    if (fakePerk != nullptr) {
+        frmId = static_cast<SkillDexFrameId>(fakePerk->image);
+        name = fakePerk->name.data();
+        description = fakePerk->description.data();
+        rank = sfallPerksGetFakePerkRank(name);
+    } else {
+        Perk perk = static_cast<Perk>(choice);
+        frmId = perkGetFrmId(perk);
+        name = perkGetName(perk);
+        description = perkGetDescription(perk);
+        rank = perkGetRank(gDude, perk);
+    }
+
+    char rankString[32];
+    snprintf(rankString, sizeof(rankString), "(%d)", rank);
+    perkDialogDrawCard(frmId, name, rank != 0 ? rankString : nullptr, description);
+}
+
 // 0x43C398 RedrwDPrks
 static void perkDialogRefreshPerks()
 {
@@ -5912,21 +5953,7 @@ static void perkDialogRefreshPerks()
 
     perkDialogDrawPerks();
 
-    // NOTE: Original code is slightly different, but basically does the same thing.
-    Perk perk = static_cast<Perk>(gPerkDialogOptionList[gPerkDialogTopLine + gPerkDialogCurrentLine].value);
-    const SkillDexFrmId perkFrmId = perkGetFrmId(perk);
-    char* perkName = perkGetName(perk);
-    char* perkDescription = perkGetDescription(perk);
-    char* perkRank = nullptr;
-    char perkRankBuffer[32];
-
-    int rank = perkGetRank(gDude, perk);
-    if (rank != 0) {
-        snprintf(perkRankBuffer, sizeof(perkRankBuffer), "(%d)", rank);
-        perkRank = perkRankBuffer;
-    }
-
-    perkDialogDrawCard(perkFrmId, perkName, perkRank, perkDescription);
+    perkDialogDrawSelectedPerk();
 
     windowRefresh(gPerkDialogWindow);
 }
@@ -5934,6 +5961,7 @@ static void perkDialogRefreshPerks()
 // 0x43C4F0 perks_dialog
 static int perkDialogShow()
 {
+    perkDialogFakePerks = sfallPerksGetSelectablePerks();
     gPerkDialogTopLine = 0;
     gPerkDialogCurrentLine = 0;
     gPerkDialogCardFrmId = SkillDexFrameId::Invalid;
@@ -6074,28 +6102,19 @@ static int perkDialogShow()
         return -1;
     }
 
-    // NOTE: Original code is slightly different, but does the same thing.
-    Perk perk = static_cast<Perk>(gPerkDialogOptionList[gPerkDialogTopLine + gPerkDialogCurrentLine].value);
-    const SkillDexFrmId perkFrmId = perkGetFrmId(perk);
-    char* perkName = perkGetName(perk);
-    char* perkDescription = perkGetDescription(perk);
-    char* perkRank = nullptr;
-    char perkRankBuffer[32];
-
-    int rank = perkGetRank(gDude, perk);
-    if (rank != 0) {
-        snprintf(perkRankBuffer, sizeof(perkRankBuffer), "(%d)", rank);
-        perkRank = perkRankBuffer;
-    }
-
-    perkDialogDrawCard(perkFrmId, perkName, perkRank, perkDescription);
+    perkDialogDrawSelectedPerk();
     windowRefresh(gPerkDialogWindow);
 
     int rc = perkDialogHandleInput(count, perkDialogRefreshPerks);
     int selectionLevel = characterEditorGetPerkSelectionLevel();
 
     if (rc == 1) {
-        if (perkAddAtLevel(gDude, static_cast<Perk>(gPerkDialogOptionList[gPerkDialogTopLine + gPerkDialogCurrentLine].value), selectionLevel) == -1) {
+        int choice = gPerkDialogOptionList[gPerkDialogTopLine + gPerkDialogCurrentLine].value;
+        SfallFakePerk* fakePerk = perkDialogGetFakePerk(choice);
+        bool added = fakePerk != nullptr
+            ? sfallPerksSelectPerk(*fakePerk)
+            : perkAddAtLevel(gDude, static_cast<Perk>(choice), selectionLevel) != -1;
+        if (!added) {
             debugPrint("\n*** Unable to add perk! ***\n");
             rc = 2;
         }
@@ -6430,18 +6449,19 @@ static int perkDialogDrawPerks()
 
     Perk perks[PERK_COUNT];
     int count = perkGetAvailablePerks(gDude, characterEditorGetPerkSelectionLevel(), perks);
-    if (count == 0) {
-        return 0;
-    }
-
-    for (Perk perk = PERK_FIRST; perk < PERK_COUNT; perk++) {
-        gPerkDialogOptionList[perk].value = 0;
-        gPerkDialogOptionList[perk].name = nullptr;
-    }
 
     for (int index = 0; index < count; index++) {
         gPerkDialogOptionList[index].value = perks[index];
         gPerkDialogOptionList[index].name = perkGetName(perks[index]);
+    }
+
+    for (size_t index = 0; index < perkDialogFakePerks.size() && count < DIALOG_PICKER_NUM_OPTIONS; index++) {
+        auto& fakePerk = perkDialogFakePerks[index];
+        if (fakePerk.ownerId == 0) {
+            gPerkDialogOptionList[count].value = firstFakePerkChoice + static_cast<int>(index);
+            gPerkDialogOptionList[count].name = fakePerk.name.data();
+            count++;
+        }
     }
 
     qsort(gPerkDialogOptionList, count, sizeof(*gPerkDialogOptionList), perkDialogOptionCompare);
@@ -6465,11 +6485,13 @@ static int perkDialogDrawPerks()
 
         PerkDialogOption option = gPerkDialogOptionList[index];
 
-        fontDrawText(gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * y + 45, option.name, PERK_WINDOW_WIDTH, PERK_WINDOW_WIDTH, color);
+        fontDrawText2D(Buffer2D(gPerkDialogWindowBuffer, PERK_WINDOW_WIDTH, PERK_WINDOW_HEIGHT),
+            45, y, option.name, 154, color);
 
         Perk perk = static_cast<Perk>(option.value);
+        SfallFakePerk* fakePerk = perkDialogGetFakePerk(option.value);
 
-        int maxRank = perkGetMaxRank(perk);
+        int maxRank = fakePerk != nullptr ? 0 : perkGetMaxRank(perk);
         bool useProgressBar = settings.ui.perks_progress_bar && (maxRank > 1);
 
         if (useProgressBar) {
@@ -6477,9 +6499,10 @@ static int perkDialogDrawPerks()
             if (currentRank > maxRank) currentRank = maxRank;
             perkDialogDrawProgressBar(y, currentRank, maxRank, color);
         } else {
-            if (perkGetRank(gDude, perk) != 0) {
+            int rank = fakePerk != nullptr ? sfallPerksGetFakePerkRank(fakePerk->name.data()) : perkGetRank(gDude, perk);
+            if (rank != 0) {
                 char rankString[256];
-                snprintf(rankString, sizeof(rankString), "(%d)", perkGetRank(gDude, perk));
+                snprintf(rankString, sizeof(rankString), "(%d)", rank);
                 fontDrawText(gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * y + 207, rankString, PERK_WINDOW_WIDTH, PERK_WINDOW_WIDTH, color);
             }
         }
@@ -6807,12 +6830,8 @@ static int perkDialogDrawCard(const SkillDexFrmId& frmId, const char* name, cons
         return -1;
     }
 
-    blitBufferToBuffer(frmImage.getData(),
-        frmImage.getWidth(),
-        frmImage.getHeight(),
-        frmImage.getWidth(),
-        gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * 64 + 413,
-        PERK_WINDOW_WIDTH);
+    Buffer2D dialogBuffer(gPerkDialogWindowBuffer, PERK_WINDOW_WIDTH, PERK_WINDOW_HEIGHT);
+    blitBuffer2D(ConstBuffer2D(frmImage.getData(), frmImage.getWidth(), frmImage.getHeight()), dialogBuffer, 413, 64);
 
     // Calculate width of transparent pixels on the left side of the image. This
     // space will be occupied by description (in addition to fixed width).
@@ -6838,14 +6857,18 @@ static int perkDialogDrawCard(const SkillDexFrmId& frmId, const char* name, cons
     fontSetCurrent(102);
     int nameHeight = fontGetLineHeight();
 
-    fontDrawText(gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * 27 + 280, name, PERK_WINDOW_WIDTH, PERK_WINDOW_WIDTH, COLOR_BLACK);
+    constexpr int cardTextWidth = 265;
+    fontDrawText2D(dialogBuffer, 280, 27, name, cardTextWidth, COLOR_BLACK);
 
     if (rank != nullptr) {
         int rankX = fontGetStringWidth(name) + 280 + 8;
         fontSetCurrent(101);
 
         int rankHeight = fontGetLineHeight();
-        fontDrawText(gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * (23 + nameHeight - rankHeight) + rankX, rank, PERK_WINDOW_WIDTH, PERK_WINDOW_WIDTH, COLOR_BLACK);
+        int rankWidth = 280 + cardTextWidth - rankX;
+        if (rankWidth > 0) {
+            fontDrawText2D(dialogBuffer, rankX, 23 + nameHeight - rankHeight, rank, rankWidth, COLOR_BLACK);
+        }
     }
 
     windowDrawLine(gPerkDialogWindow, 280, 27 + nameHeight, 545, 27 + nameHeight, COLOR_BLACK);
@@ -6853,24 +6876,26 @@ static int perkDialogDrawCard(const SkillDexFrmId& frmId, const char* name, cons
 
     fontSetCurrent(101);
 
-    int yStep = fontGetLineHeight() + 1;
+    int lineHeight = fontGetLineHeight();
+    int yStep = lineHeight + 1;
     int y = 70;
 
     short beginnings[WORD_WRAP_MAX_COUNT];
     short count;
-    if (wordWrap(description, 133 + extraDescriptionWidth, beginnings, &count) != 0) {
+    if (wordWrap(description, std::min(133 + extraDescriptionWidth, cardTextWidth), beginnings, &count) != 0) {
         // FIXME: Leaks handle.
         return -1;
     }
 
-    for (int index = 0; index < count - 1; index++) {
+    int descriptionLength = static_cast<int>(strlen(description));
+    for (int index = 0; index < count - 1 && y + lineHeight <= dialogBuffer.height; index++) {
         char* beginning = description + beginnings[index];
-        char* ending = description + beginnings[index + 1];
+        char* ending = description + std::min<int>(beginnings[index + 1], descriptionLength);
 
         char ch = *ending;
         *ending = '\0';
 
-        fontDrawText(gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * y + 280, beginning, PERK_WINDOW_WIDTH, PERK_WINDOW_WIDTH, COLOR_BLACK);
+        fontDrawText2D(dialogBuffer, 280, y, beginning, cardTextWidth, COLOR_BLACK);
 
         *ending = ch;
 
@@ -6883,7 +6908,7 @@ static int perkDialogDrawCard(const SkillDexFrmId& frmId, const char* name, cons
         }
     }
 
-    strcpy(gPerkDialogCardTitle, name);
+    snprintf(gPerkDialogCardTitle, sizeof(gPerkDialogCardTitle), "%s", name);
     gPerkDialogCardFrmId = frmId;
     gPerkDialogCardDrawn = true;
 

@@ -2,15 +2,19 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
+#include <string>
 #include <utility>
 
 namespace fallout {
 
-// Keep all three collections, including currently unsupported traits and
-// selectable perks, so loading/saving does not discard sfall save data.
+// Keep all three collections, including currently unsupported traits and NPC
+// entries, so loading/saving does not discard sfall save data.
 static std::array<std::vector<SfallFakePerk>, 3> collections;
 static constexpr size_t ownedPerksIndex = 1;
+static constexpr size_t selectablePerksIndex = 2;
 static constexpr size_t fakePerkRecordSize = 1096;
+static std::vector<std::string> selectedPerkNames;
 
 static uint32_t readLittleEndian(const unsigned char* bytes)
 {
@@ -32,15 +36,15 @@ void sfallPerksReset()
     for (auto& collection : collections) {
         collection.clear();
     }
+    selectedPerkNames.clear();
 }
 
-void sfallPerksSetFakePerk(const char* name, int rank, int image, const char* description)
+static void setFakePerk(std::vector<SfallFakePerk>& perks, const char* name, int rank, int image, const char* description)
 {
     if (name == nullptr || description == nullptr || rank < 0) {
         return;
     }
 
-    auto& perks = collections[ownedPerksIndex];
     auto it = std::find_if(perks.begin(), perks.end(), [name](const SfallFakePerk& perk) {
         return perk.ownerId == 0 && strcmp(perk.name.data(), name) == 0;
     });
@@ -57,12 +61,70 @@ void sfallPerksSetFakePerk(const char* name, int rank, int image, const char* de
         it = perks.end() - 1;
         strncpy(it->name.data(), name, it->name.size() - 1);
     }
-    it->rank = std::min(rank, 100);
+    it->rank = rank;
     it->image = image;
     // sfall allows 511 description bytes on creation, 255 on updates.
     size_t descriptionLimit = isNew ? it->description.size() - 1 : 255;
     strncpy(it->description.data(), description, descriptionLimit);
     it->description[descriptionLimit] = '\0';
+}
+
+void sfallPerksSetFakePerk(const char* name, int rank, int image, const char* description)
+{
+    setFakePerk(collections[ownedPerksIndex], name, std::min(rank, 100), image, description);
+}
+
+void sfallPerksSetSelectablePerk(const char* name, int active, int image, const char* description)
+{
+    setFakePerk(collections[selectablePerksIndex], name, std::min(active, 1), image, description);
+}
+
+const std::vector<SfallFakePerk>& sfallPerksGetSelectablePerks()
+{
+    return collections[selectablePerksIndex];
+}
+
+void sfallPerksBeginSelection()
+{
+    selectedPerkNames.clear();
+}
+
+bool sfallPerksSelectPerk(const SfallFakePerk& perk)
+{
+    if (perk.ownerId != 0) {
+        return false;
+    }
+    auto& perks = collections[ownedPerksIndex];
+    auto it = std::find_if(perks.begin(), perks.end(), [&perk](const SfallFakePerk& owned) {
+        return owned.ownerId == perk.ownerId && strcmp(owned.name.data(), perk.name.data()) == 0;
+    });
+    if (it != perks.end() && it->rank == std::numeric_limits<int32_t>::max()) {
+        return false;
+    }
+    selectedPerkNames.emplace_back(perk.name.data());
+    if (it != perks.end()) {
+        it->rank++;
+    } else {
+        perks.push_back(perk);
+        perks.back().rank = 1;
+    }
+    return true;
+}
+
+void sfallPerksEndSelection(bool accepted)
+{
+    if (!accepted) {
+        auto& perks = collections[ownedPerksIndex];
+        for (auto selected = selectedPerkNames.rbegin(); selected != selectedPerkNames.rend(); ++selected) {
+            auto it = std::find_if(perks.begin(), perks.end(), [&selected](const SfallFakePerk& owned) {
+                return owned.ownerId == 0 && *selected == owned.name.data();
+            });
+            if (it != perks.end() && --it->rank == 0) {
+                perks.erase(it);
+            }
+        }
+    }
+    selectedPerkNames.clear();
 }
 
 int sfallPerksGetFakePerkRank(const char* name)
@@ -141,6 +203,7 @@ bool sfallPerksLoad(File* stream)
         }
     }
     collections = std::move(loaded);
+    selectedPerkNames.clear();
     return true;
 }
 

@@ -1,0 +1,61 @@
+#include "sfall.h"
+#include "dik.h"
+#include "define_lite.h"
+
+// Interactive mixed-picker regression. Launch with --dev-load-game=1.
+// Pick Fake Alpha, Tag!, Mutate!, and Fake Beta in one character-screen visit.
+// Cancel the character screen and press Y: ranks, owed picks, tags and traits
+// should match the initial report. Repeat and accept to keep all four picks.
+// This setup changes perk availability and owed picks. Exit without saving.
+#define ALPHA "! CE Fake Alpha"
+#define BETA "! CE Fake Beta"
+
+procedure report_status begin
+    variable index := 0;
+    variable tagged := "Tagged skill IDs:";
+    variable traits := "Trait IDs:";
+
+    display_msg("Mixed perk test: Alpha=" + has_fake_perk(ALPHA)
+        + ", Beta=" + has_fake_perk(BETA)
+        + ", Tag!=" + has_trait(TRAIT_PERK, dude_obj, PERK_tag)
+        + ", Mutate!=" + has_trait(TRAIT_PERK, dude_obj, PERK_mutate)
+        + ", owed=" + get_perk_owed);
+    while (index < 18) do begin
+        if (is_skill_tagged(index)) then tagged := tagged + " " + index;
+        index += 1;
+    end
+    index := 0;
+    while (index < 16) do begin
+        if (has_trait(TRAIT_TRAIT, dude_obj, index)) then traits := traits + " " + index;
+        index += 1;
+    end
+    display_msg(tagged);
+    display_msg(traits);
+end
+
+procedure keypress_handler begin
+    if (get_sfall_arg_at(0) and get_sfall_arg_at(1) == DIK_Y) then call report_status;
+end
+
+procedure start begin
+    if (not game_loaded) then return;
+
+    if (has_trait(TRAIT_PERK, dude_obj, PERK_tag)
+        or has_trait(TRAIT_PERK, dude_obj, PERK_mutate)) then begin
+        display_msg("Mixed perk test needs a save without Tag! or Mutate! already owned.");
+        return;
+    end
+
+    set_perk_level(PERK_tag, 1);
+    set_perk_level(PERK_mutate, 1);
+    perk_add_mode(2);
+    set_selectable_perk(ALPHA, 1, 154, "Fake Alpha: selecting this adds a named fake perk, with no skill or trait effects.");
+    set_selectable_perk(BETA, 1, 155, "Fake Beta: use this alongside Tag! and Mutate! to test mixed selections and cancellation.");
+    set_perk_owed(4);
+
+    display_msg("Mixed perk test ready: C opens four picks; Y prints status.");
+    display_msg("Choose Fake Alpha, Tag!, Mutate!, Fake Beta. Cancel the character screen, then press Y.");
+    display_msg("Repeat and accept. Exit without saving when finished.");
+    call report_status;
+    register_hook_proc(HOOK_KEYPRESS, keypress_handler);
+end
