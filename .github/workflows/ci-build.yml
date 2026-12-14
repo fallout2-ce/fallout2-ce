@@ -385,6 +385,256 @@ jobs:
           retention-days: 7
 
 
+  freebsd:
+    name: FreeBSD (amd64)
+    runs-on: ubuntu-latest
+    needs: [ce-dat]
+    timeout-minutes: 120
+
+    steps:
+      - name: Clone
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache cmake build
+        uses: actions/cache@v5
+        with:
+          path: out
+          key: freebsd-amd64-relwithdebinfo-cmake-v102
+
+      - name: Download ce.dat
+        uses: actions/download-artifact@v8
+        with:
+          name: ce-dat
+          path: out/dist
+
+      - name: Start FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "15.1"
+          usesh: true
+          sync: nfs
+          prepare: |
+            pkg install -y cmake ninja git sdl2
+
+      - name: Configure
+        shell: freebsd {0}
+        run: |
+          cmake --preset bsd-release
+
+      - name: Build
+        shell: freebsd {0}
+        run: |
+          cmake --build --preset bsd-release --parallel
+
+      - name: Package
+        shell: freebsd {0}
+        run: |
+          set -eu
+          dir=out/dist/fallout2-ce-freebsd-amd64
+          mkdir -p "$dir"
+          cp out/build/bsd-release/fallout2-ce "$dir/fallout2-ce"
+          strip "$dir/fallout2-ce"
+          cp out/dist/ce.dat "$dir/ce.dat"
+          cp files/fallout2.cfg "$dir/EXAMPLE_fallout2.cfg"
+          tar -czf "$dir.tar.gz" -C out/dist fallout2-ce-freebsd-amd64
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: fallout2-ce-freebsd-amd64
+          path: out/dist/fallout2-ce-freebsd-amd64.tar.gz
+          retention-days: 7
+
+  netbsd:
+    name: NetBSD (amd64)
+    runs-on: ubuntu-latest
+    needs: [ce-dat]
+    timeout-minutes: 180
+
+    steps:
+      - name: Clone
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache cmake build
+        uses: actions/cache@v5
+        with:
+          path: out
+          key: netbsd-amd64-relwithdebinfo-cmake-v102
+
+      - name: Download ce.dat
+        uses: actions/download-artifact@v8
+        with:
+          name: ce-dat
+          path: out/dist
+
+      - name: Start NetBSD VM
+        uses: vmactions/netbsd-vm@v1
+        with:
+          release: "10.0"
+          usesh: true
+          sync: nfs
+          prepare: |
+            # The image already points pkg_install at the matching quarterly repo;
+            # leave repositories.conf alone and use pkg_add directly.
+            /usr/sbin/pkg_add -u cmake ninja-build git SDL2
+
+      - name: Configure
+        shell: netbsd {0}
+        run: |
+          cmake --preset bsd-release
+
+      - name: Build
+        shell: netbsd {0}
+        run: |
+          cmake --build --preset bsd-release --parallel
+
+      - name: Package
+        shell: netbsd {0}
+        run: |
+          set -eu
+          dir=out/dist/fallout2-ce-netbsd-amd64
+          mkdir -p "$dir"
+          cp out/build/bsd-release/fallout2-ce "$dir/fallout2-ce"
+          strip "$dir/fallout2-ce"
+          cp out/dist/ce.dat "$dir/ce.dat"
+          cp files/fallout2.cfg "$dir/EXAMPLE_fallout2.cfg"
+          tar -czf "$dir.tar.gz" -C out/dist fallout2-ce-netbsd-amd64
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: fallout2-ce-netbsd-amd64
+          path: out/dist/fallout2-ce-netbsd-amd64.tar.gz
+          retention-days: 7
+
+  openbsd:
+    name: OpenBSD (amd64)
+    runs-on: ubuntu-latest
+    needs: [ce-dat]
+    timeout-minutes: 180
+
+    steps:
+      - name: Clone
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache cmake build
+        uses: actions/cache@v5
+        with:
+          path: out
+          key: openbsd-amd64-relwithdebinfo-cmake-v102
+
+      - name: Download ce.dat
+        uses: actions/download-artifact@v8
+        with:
+          name: ce-dat
+          path: out/dist
+
+      - name: Start OpenBSD VM
+        uses: vmactions/openbsd-vm@v1
+        with:
+          release: "8.0"
+          usesh: true
+          sync: nfs
+          prepare: |
+            pkg_add cmake ninja git sdl2
+
+      - name: Configure
+        shell: openbsd {0}
+        run: |
+          cmake --preset bsd-release
+
+      - name: Build
+        shell: openbsd {0}
+        run: |
+          cmake --build --preset bsd-release --parallel
+
+      - name: Package
+        shell: openbsd {0}
+        run: |
+          set -eu
+          dir=out/dist/fallout2-ce-openbsd-amd64
+          mkdir -p "$dir"
+          cp out/build/bsd-release/fallout2-ce "$dir/fallout2-ce"
+          strip "$dir/fallout2-ce"
+          cp out/dist/ce.dat "$dir/ce.dat"
+          cp files/fallout2.cfg "$dir/EXAMPLE_fallout2.cfg"
+          tar -czf "$dir.tar.gz" -C out/dist fallout2-ce-openbsd-amd64
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: fallout2-ce-openbsd-amd64
+          path: out/dist/fallout2-ce-openbsd-amd64.tar.gz
+          retention-days: 7
+
+  dragonflybsd:
+    name: DragonFly BSD (amd64)
+    runs-on: ubuntu-latest
+    needs: [ce-dat]
+    timeout-minutes: 180
+
+    steps:
+      - name: Clone
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache cmake build
+        uses: actions/cache@v5
+        with:
+          path: out
+          key: dragonflybsd-amd64-relwithdebinfo-cmake-v102
+
+      - name: Download ce.dat
+        uses: actions/download-artifact@v8
+        with:
+          name: ce-dat
+          path: out/dist
+
+      - name: Start DragonFly BSD VM
+        uses: vmactions/dragonflybsd-vm@v1
+        with:
+          release: "6.4.2"
+          usesh: true
+          sync: nfs
+          prepare: |
+            pkg install -y cmake ninja git sdl2
+
+      - name: Configure
+        shell: dragonflybsd {0}
+        run: |
+          cmake --preset bsd-release
+
+      - name: Build
+        shell: dragonflybsd {0}
+        run: |
+          cmake --build --preset bsd-release --parallel
+
+      - name: Package
+        shell: dragonflybsd {0}
+        run: |
+          set -eu
+          dir=out/dist/fallout2-ce-dragonflybsd-amd64
+          mkdir -p "$dir"
+          cp out/build/bsd-release/fallout2-ce "$dir/fallout2-ce"
+          strip "$dir/fallout2-ce"
+          cp out/dist/ce.dat "$dir/ce.dat"
+          cp files/fallout2.cfg "$dir/EXAMPLE_fallout2.cfg"
+          tar -czf "$dir.tar.gz" -C out/dist fallout2-ce-dragonflybsd-amd64
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: fallout2-ce-dragonflybsd-amd64
+          path: out/dist/fallout2-ce-dragonflybsd-amd64.tar.gz
+          retention-days: 7
+
   release:
     name: Release Continuous build
     runs-on: ubuntu-latest
