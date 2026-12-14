@@ -141,7 +141,7 @@ $ innoextract ~/Downloads/setup_fallout_2_1.02_gog_v1_\(77792\).exe -d Fallout2
 
 - Download the FreeBSD release archive, extract `fallout2-ce` and `ce.dat`, and copy them into this folder.
 
-- Install the SDL2 runtime library:
+- Install the SDL2 runtime library if you haven't already:
 
 ```console
 $ sudo pkg install sdl2
