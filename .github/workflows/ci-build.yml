@@ -418,6 +418,15 @@ jobs:
           prepare: |
             pkg install -y cmake ninja git sdl2
 
+      - name: Trust checkout
+        shell: freebsd {0}
+        run: |
+          set -eu
+          # The synced source tree is owned by another user inside the VM.
+          # Trust this checkout only, instead of disabling the ownership
+          # check globally in the build scripts.
+          git config --global --add safe.directory "$(pwd -P)"
+
       - name: Configure
         shell: freebsd {0}
         run: |
@@ -482,6 +491,15 @@ jobs:
             # leave repositories.conf alone and use pkg_add directly.
             /usr/sbin/pkg_add -u cmake ninja-build git SDL2
 
+      - name: Trust checkout
+        shell: netbsd {0}
+        run: |
+          set -eu
+          # The synced source tree is owned by another user inside the VM.
+          # Trust this checkout only, instead of disabling the ownership
+          # check globally in the build scripts.
+          git config --global --add safe.directory "$(pwd -P)"
+
       - name: Configure
         shell: netbsd {0}
         run: |
@@ -544,6 +562,15 @@ jobs:
           prepare: |
             pkg_add cmake ninja git sdl2
 
+      - name: Trust checkout
+        shell: openbsd {0}
+        run: |
+          set -eu
+          # The synced source tree is owned by another user inside the VM.
+          # Trust this checkout only, instead of disabling the ownership
+          # check globally in the build scripts.
+          git config --global --add safe.directory "$(pwd -P)"
+
       - name: Configure
         shell: openbsd {0}
         run: |
@@ -605,6 +632,15 @@ jobs:
           sync: nfs
           prepare: |
             pkg install -y cmake ninja git sdl2
+
+      - name: Trust checkout
+        shell: dragonflybsd {0}
+        run: |
+          set -eu
+          # The synced source tree is owned by another user inside the VM.
+          # Trust this checkout only, instead of disabling the ownership
+          # check globally in the build scripts.
+          git config --global --add safe.directory "$(pwd -P)"
 
       - name: Configure
         shell: dragonflybsd {0}
