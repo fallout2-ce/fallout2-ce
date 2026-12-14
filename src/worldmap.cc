@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -3296,7 +3297,7 @@ void wmSetRestOverride(int map, int elevation, bool canRest)
     auto result = wmRestOverrides.try_emplace(map, std::array<int8_t, 4> { -1, -1, -1, -1 });
     auto& levels = result.first->second;
     if (elevation == -1) {
-        std::fill_n(levels.begin(), ELEVATION_COUNT, canRest);
+        std::fill_n(levels.begin(), static_cast<std::size_t>(ELEVATION_COUNT), canRest);
     } else {
         levels[elevation] = canRest;
     }
