@@ -412,7 +412,7 @@ jobs:
       - name: Start FreeBSD VM
         uses: vmactions/freebsd-vm@v1
         with:
-          release: "15.1"
+          release: "14.0"
           usesh: true
           sync: nfs
           prepare: |
