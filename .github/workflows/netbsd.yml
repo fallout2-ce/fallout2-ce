@@ -34,6 +34,12 @@ jobs:
           path: out
           key: netbsd-amd64-relwithdebinfo-cmake-v102
 
+      - name: Download ce.dat
+        uses: actions/download-artifact@v8
+        with:
+          name: ce-dat
+          path: out/dist
+
       - name: Build in NetBSD VM
         uses: vmactions/netbsd-vm@v1
         with:
@@ -41,16 +47,28 @@ jobs:
           cache-after-prepare: true
           copyback: true
           prepare: |
+            set -eu
+            echo "=== Dependencies ==="
+            # NetBSD 10.0 image has /etc/pkg_install.conf pointing to quarterly (redirects to 10.0_2026Q3)
+            # Do NOT overwrite repositories.conf; use pkg_add directly
             /usr/sbin/pkg_add -u cmake git SDL2
           run: |
+            set -eu
+            echo "=== Configure ==="
             cmake --preset bsd-release
+            echo "=== Build ==="
             cmake --build --preset bsd-release --parallel
-            mkdir -p out/dist/fallout2-ce-netbsd-amd64
-            cp out/build/bsd-release/fallout2-ce out/dist/fallout2-ce-netbsd-amd64/fallout2-ce
-            strip -s out/dist/fallout2-ce-netbsd-amd64/fallout2-ce
-            out/build/bsd-release/ce-dat-tool create files/ce.dat out/dist/fallout2-ce-netbsd-amd64/ce.dat
-            cp files/fallout2.cfg out/dist/fallout2-ce-netbsd-amd64/EXAMPLE_fallout2.cfg
-            tar -czf out/dist/fallout2-ce-netbsd-amd64.tar.gz -C out/dist fallout2-ce-netbsd-amd64
+
+      - name: Package
+        run: |
+          set -eu
+          echo "=== Package ==="
+          mkdir -p out/dist/fallout2-ce-netbsd-amd64
+          cp out/build/bsd-release/fallout2-ce out/dist/fallout2-ce-netbsd-amd64/fallout2-ce
+          strip -s out/dist/fallout2-ce-netbsd-amd64/fallout2-ce
+          cp out/dist/ce.dat out/dist/fallout2-ce-netbsd-amd64/ce.dat
+          cp files/fallout2.cfg out/dist/fallout2-ce-netbsd-amd64/EXAMPLE_fallout2.cfg
+          tar -czf out/dist/fallout2-ce-netbsd-amd64.tar.gz -C out/dist fallout2-ce-netbsd-amd64
 
       - name: Upload
         uses: actions/upload-artifact@v7
