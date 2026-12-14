@@ -34,6 +34,12 @@ jobs:
           path: out
           key: freebsd-amd64-relwithdebinfo-cmake-v102
 
+      - name: Download ce.dat
+        uses: actions/download-artifact@v8
+        with:
+          name: ce-dat
+          path: out/dist
+
       - name: Build in FreeBSD VM
         uses: vmactions/freebsd-vm@v1
         with:
@@ -41,19 +47,30 @@ jobs:
           cache-after-prepare: true
           copyback: true
           prepare: |
+            set -eu
+            echo "=== Dependencies ==="
+            # Use quarterly for stability on 14.0; latest may miss some packages
             mkdir -p /etc/pkg
-            printf 'FreeBSD: {\n  url: "pkg+http://pkg.FreeBSD.org/${ABI}/latest",\n  mirror_type: "srv",\n  signature_type: "fingerprints",\n  fingerprints: "/usr/share/keys/pkg",\n  enabled: yes\n}\n' > /etc/pkg/FreeBSD.conf
+            printf 'FreeBSD: {\n  url: "pkg+http://pkg.FreeBSD.org/${ABI}/quarterly",\n  mirror_type: "srv",\n  signature_type: "fingerprints",\n  fingerprints: "/usr/share/keys/pkg",\n  enabled: yes\n}\n' > /etc/pkg/FreeBSD.conf
             pkg update -f
             pkg install -y cmake git sdl2
           run: |
+            set -eu
+            echo "=== Configure ==="
             cmake --preset bsd-release
+            echo "=== Build ==="
             cmake --build --preset bsd-release --parallel
-            mkdir -p out/dist/fallout2-ce-freebsd-amd64
-            cp out/build/bsd-release/fallout2-ce out/dist/fallout2-ce-freebsd-amd64/fallout2-ce
-            strip -s out/dist/fallout2-ce-freebsd-amd64/fallout2-ce
-            out/build/bsd-release/ce-dat-tool create files/ce.dat out/dist/fallout2-ce-freebsd-amd64/ce.dat
-            cp files/fallout2.cfg out/dist/fallout2-ce-freebsd-amd64/EXAMPLE_fallout2.cfg
-            tar -czf out/dist/fallout2-ce-freebsd-amd64.tar.gz -C out/dist fallout2-ce-freebsd-amd64
+
+      - name: Package
+        run: |
+          set -eu
+          echo "=== Package ==="
+          mkdir -p out/dist/fallout2-ce-freebsd-amd64
+          cp out/build/bsd-release/fallout2-ce out/dist/fallout2-ce-freebsd-amd64/fallout2-ce
+          strip -s out/dist/fallout2-ce-freebsd-amd64/fallout2-ce
+          cp out/dist/ce.dat out/dist/fallout2-ce-freebsd-amd64/ce.dat
+          cp files/fallout2.cfg out/dist/fallout2-ce-freebsd-amd64/EXAMPLE_fallout2.cfg
+          tar -czf out/dist/fallout2-ce-freebsd-amd64.tar.gz -C out/dist fallout2-ce-freebsd-amd64
 
       - name: Upload
         uses: actions/upload-artifact@v7

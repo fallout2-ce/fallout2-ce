@@ -34,6 +34,12 @@ jobs:
           path: out
           key: dragonflybsd-amd64-relwithdebinfo-cmake-v102
 
+      - name: Download ce.dat
+        uses: actions/download-artifact@v8
+        with:
+          name: ce-dat
+          path: out/dist
+
       - name: Build in DragonFly BSD VM
         uses: vmactions/dragonflybsd-vm@v1
         with:
@@ -41,16 +47,26 @@ jobs:
           cache-after-prepare: true
           copyback: true
           prepare: |
+            set -eu
+            echo "=== Dependencies ==="
             pkg install -y cmake git sdl2
           run: |
+            set -eu
+            echo "=== Configure ==="
             cmake --preset bsd-release
+            echo "=== Build ==="
             cmake --build --preset bsd-release --parallel
-            mkdir -p out/dist/fallout2-ce-dragonflybsd-amd64
-            cp out/build/bsd-release/fallout2-ce out/dist/fallout2-ce-dragonflybsd-amd64/fallout2-ce
-            strip -s out/dist/fallout2-ce-dragonflybsd-amd64/fallout2-ce
-            out/build/bsd-release/ce-dat-tool create files/ce.dat out/dist/fallout2-ce-dragonflybsd-amd64/ce.dat
-            cp files/fallout2.cfg out/dist/fallout2-ce-dragonflybsd-amd64/EXAMPLE_fallout2.cfg
-            tar -czf out/dist/fallout2-ce-dragonflybsd-amd64.tar.gz -C out/dist fallout2-ce-dragonflybsd-amd64
+
+      - name: Package
+        run: |
+          set -eu
+          echo "=== Package ==="
+          mkdir -p out/dist/fallout2-ce-dragonflybsd-amd64
+          cp out/build/bsd-release/fallout2-ce out/dist/fallout2-ce-dragonflybsd-amd64/fallout2-ce
+          strip -s out/dist/fallout2-ce-dragonflybsd-amd64/fallout2-ce
+          cp out/dist/ce.dat out/dist/fallout2-ce-dragonflybsd-amd64/ce.dat
+          cp files/fallout2.cfg out/dist/fallout2-ce-dragonflybsd-amd64/EXAMPLE_fallout2.cfg
+          tar -czf out/dist/fallout2-ce-dragonflybsd-amd64.tar.gz -C out/dist fallout2-ce-dragonflybsd-amd64
 
       - name: Upload
         uses: actions/upload-artifact@v7
