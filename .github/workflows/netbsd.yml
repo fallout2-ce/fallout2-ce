@@ -1,78 +1,61 @@
 name: NetBSD CI
 
 on:
-  pull_request:
   push:
-    branches: [main]
+    branches:
+      - main
+  pull_request:
+    types:
+      - opened
+      - synchronize
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    name: NetBSD 10.0
+  netbsd:
+    name: NetBSD (amd64)
     runs-on: ubuntu-latest
     timeout-minutes: 180
-    strategy:
-      fail-fast: false
-      matrix:
-        buildtype: [Debug, Release]
 
     steps:
-      - uses: actions/checkout@v7
+      - name: Clone
+        uses: actions/checkout@v7
         with:
-          submodules: recursive
           persist-credentials: false
+
+      - name: Cache cmake build
+        uses: actions/cache@v5
+        with:
+          path: out
+          key: netbsd-amd64-relwithdebinfo-cmake-v102
 
       - name: Build in NetBSD VM
         uses: vmactions/netbsd-vm@v1
         with:
           release: "10.0"
           cache-after-prepare: true
+          copyback: true
           prepare: |
-            # Update pkgin repositories
-            echo "https://cdn.netbsd.org/pub/pkgsrc/packages/NetBSD/$(uname -m)/10.0/All" > /usr/pkg/etc/pkgin/repositories.conf
-            pkgin -y update
-            pkg_add -u cmake ninja-build pkgconf \
-              sdl2 sdl2-image sdl2-mixer sdl2-ttf \
-              openal-soft \
-              libX11 libXrandr libXinerama libXcursor libXi libXext \
-              wayland libxkbcommon \
-              zlib
+            /usr/sbin/pkg_add -u cmake git SDL2
           run: |
-            # NetBSD uses GCC in base; ensure C++17
-            cmake -B build -G Ninja \
-              -DCMAKE_BUILD_TYPE=${{ matrix.buildtype }} \
-              -DCMAKE_CXX_STANDARD=17 \
-              -DCMAKE_CXX_STANDARD_REQUIRED=ON \
-              -DFALLOUT_VENDORED=OFF
-            cmake --build build --parallel
+            cmake --preset bsd-release
+            cmake --build --preset bsd-release --parallel
+            mkdir -p out/dist/fallout2-ce-netbsd-amd64
+            cp out/build/bsd-release/fallout2-ce out/dist/fallout2-ce-netbsd-amd64/fallout2-ce
+            strip -s out/dist/fallout2-ce-netbsd-amd64/fallout2-ce
+            out/build/bsd-release/ce-dat-tool create files/ce.dat out/dist/fallout2-ce-netbsd-amd64/ce.dat
+            cp files/fallout2.cfg out/dist/fallout2-ce-netbsd-amd64/EXAMPLE_fallout2.cfg
+            tar -czf out/dist/fallout2-ce-netbsd-amd64.tar.gz -C out/dist fallout2-ce-netbsd-amd64
 
-      - name: Upload artifact (Debug)
-        if: matrix.buildtype == 'Debug'
-        uses: actions/upload-artifact@v4
+      - name: Upload
+        uses: actions/upload-artifact@v7
         with:
-          name: fallout2-ce-netbsd-debug
-          path: |
-            build/fallout2-ce
-            build/ce-dat-tool
-            build/ce-frm2png
-            build/mapper-ce
-          if-no-files-found: warn
-
-      - name: Upload artifact (Release)
-        if: matrix.buildtype == 'Release'
-        uses: actions/upload-artifact@v4
-        with:
-          name: fallout2-ce-netbsd-release
-          path: |
-            build/fallout2-ce
-            build/ce-dat-tool
-            build/ce-frm2png
-            build/mapper-ce
-          if-no-files-found: warn
+          name: fallout2-ce-netbsd-amd64
+          path: out/dist/fallout2-ce-netbsd-amd64.tar.gz
+          retention-days: 7
