@@ -255,7 +255,6 @@ static void pipboyRestOptionsReset();
 static int pipboyRenderScreensaver();
 static int questInit();
 static void questFree();
-static int questDescriptionCompare(const void* a1, const void* a2);
 static int holodiskInit();
 static void holodiskFree();
 
@@ -1133,12 +1132,6 @@ static void pipboyWindowHandleStatus(int userInput)
         }
 
         pipboyWindowRenderQuestLocationList(-1);
-
-        if (gPipboyQuestLocationsCount == 0) {
-            const char* text = getmsg(&gPipboyMessageList, &gPipboyMessageListItem, 203);
-            pipboyDrawText(text, PipboyTextOptions::None, COLOR_GREEN);
-        }
-
         gPipboyWindowHolodisksCount = pipboyWindowRenderHolodiskList(-1);
 
         windowRefreshRect(gPipboyWindow, &gPipboyWindowContentRect);
@@ -1493,6 +1486,8 @@ static void pipboyWindowRenderQuestLocationList(int selectedQuestLocation)
     totalPages = (gPipboyQuestLocationsCount + maxEntriesPerPage - 1) / maxEntriesPerPage;
     if (gPipboyQuestLocationsCount == 0) {
         gPipboyWindowQuestsCurrentPageCount = 0;
+        const char* text = getmsg(&gPipboyMessageList, &gPipboyMessageListItem, 203);
+        pipboyDrawText(text, PipboyTextOptions::None, COLOR_GREEN);
         renderPagination(_view_page_quest, totalPages);
         renderNavigationButtons(_view_page_quest, totalPages, false);
         return;
@@ -2867,6 +2862,9 @@ static int questInit()
         }
 
         entry.location = atoi(tok);
+        if (entry.location == 0) {
+            continue;
+        }
 
         tok = strtok(nullptr, delim);
         if (tok == nullptr) {
@@ -2907,7 +2905,11 @@ static int questInit()
         gQuestsCount++;
     }
 
-    qsort(gQuestDescriptions, gQuestsCount, sizeof(*gQuestDescriptions), questDescriptionCompare);
+    if (gQuestsCount > 1) {
+        std::stable_sort(gQuestDescriptions, gQuestDescriptions + gQuestsCount, [](const QuestDescription& lhs, const QuestDescription& rhs) {
+            return lhs.location < rhs.location;
+        });
+    }
 
     fileClose(stream);
     messageListRepositorySetStandardMessageList(STANDARD_MESSAGE_LIST_QUESTS, &gQuestsMessageList);
@@ -2934,14 +2936,6 @@ static void questFree()
 
     messageListRepositorySetStandardMessageList(STANDARD_MESSAGE_LIST_QUESTS, nullptr);
     messageListFree(&gQuestsMessageList);
-}
-
-// 0x49A818
-static int questDescriptionCompare(const void* a1, const void* a2)
-{
-    QuestDescription* v1 = (QuestDescription*)a1;
-    QuestDescription* v2 = (QuestDescription*)a2;
-    return v1->location - v2->location;
 }
 
 // 0x49A824
