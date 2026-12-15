@@ -34,6 +34,7 @@ PREAMBLE = r'''
 #include <vector>
 constexpr int EDITOR_WINDOW_WIDTH = 640, EDITOR_WINDOW_HEIGHT = 480;
 constexpr int WORD_WRAP_MAX_COUNT = 64;
+constexpr int PERK_WINDOW_WIDTH = 573, PERK_WINDOW_HEIGHT = 230;
 enum class Color { Black, Green, Yellow };
 constexpr Color COLOR_BLACK = Color::Black, COLOR_GREEN = Color::Green;
 constexpr Color COLOR_LIGHT_YELLOW = Color::Yellow;
@@ -44,6 +45,8 @@ struct Buffer2D {
     Buffer2D(unsigned char* data, int width, int height)
         : data(data), width(width), height(height) {}
 };
+using ConstBuffer2D = Buffer2D;
+void blitBuffer2D(...) {}
 struct FrmImage {
     bool lock(int) { return true; }
     int getWidth() { return 1; }
@@ -64,17 +67,23 @@ int fontGetLetterSpacing() { return 0; }
 int fontGetMonospacedCharacterWidth() { return 10; }
 void fontDrawText2D(const Buffer2D& buffer, int x, int y, const char* text, int width, Color)
 {
-    assert(buffer.data && buffer.width == 640 && buffer.height == 480);
+    assert(buffer.data);
+    assert((buffer.width == 640 && buffer.height == 480) || (buffer.width == 573 && buffer.height == 230));
     assert(x >= 0 && y >= 0 && y + lineHeight <= buffer.height);
     assert(width >= 0 && x + width <= buffer.width);
     assert(width <= (x == 34 ? 280 : 265));
     // Read every byte of the actual line, as the font renderer would.
     assert(strlen(text) <= 511);
-    if (y >= 315) assert(fontGetStringWidth(text) <= width);
+    if (y >= 315 || (buffer.width == 573 && y >= 70)) assert(fontGetStringWidth(text) <= width);
     ++draws;
 }
 unsigned char pixels[640 * 480];
 unsigned char* gCharacterEditorWindowBuffer = pixels;
+unsigned char dialogPixels[573 * 230];
+unsigned char* gPerkDialogWindowBuffer = dialogPixels;
+int gPerkDialogWindow, gPerkDialogCardFrmId;
+bool gPerkDialogCardDrawn;
+char gPerkDialogCardTitle[64];
 int gCharacterEditorWindow;
 int gCharacterEditorCardFrmId;
 bool gCharacterEditorCardDrawn;
@@ -103,6 +112,9 @@ int main()
         assert(strlen(description.data()) == 511);
         assert(std::string(description.data()) == std::string(511, 'W'));
         assert(strcmp(gCharacterEditorCardTitle, name.c_str()) == 0);
+        assert(perkDialogDrawCard(184, name.c_str(), "(100)", description.data()) == 0);
+        assert(std::string(description.data()) == std::string(511, 'W'));
+        assert(strcmp(gPerkDialogCardTitle, name.c_str()) == 0);
       }
     }
     lineHeight = 10;
@@ -121,6 +133,7 @@ def main():
     source += function_body("src/word_wrap.cc", "int wordWrap(const char* string, int width, short* breakpoints, short* breakpointsLengthPtr)")
     source += function_body("src/character_editor.cc", "static int characterEditorDrawCardWithOptions(const SkillDexFrmId& frmId, const char* name, const char* attributes, char* description)")
     source += function_body("src/character_editor.cc", "static bool characterEditorFolderViewDrawString(const char* string)")
+    source += function_body("src/character_editor.cc", "static int perkDialogDrawCard(const SkillDexFrmId& frmId, const char* name, const char* rank, char* description)")
     source += CHECKS
     with tempfile.TemporaryDirectory(prefix="character-card-test-") as directory:
         cpp = Path(directory) / "test.cc"

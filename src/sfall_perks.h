@@ -23,6 +23,12 @@ void sfallPerksReset();
 void sfallPerksSetFakePerk(const char* name, int rank, int image, const char* description);
 int sfallPerksGetFakePerkRank(const char* name);
 const std::vector<SfallFakePerk>& sfallPerksGetFakePerks();
+void sfallPerksSetSelectablePerk(const char* name, int active, int image, const char* description);
+const std::vector<SfallFakePerk>& sfallPerksGetSelectablePerks();
+// Selections remain provisional until the character screen is accepted.
+void sfallPerksBeginSelection();
+bool sfallPerksSelectPerk(const SfallFakePerk& perk);
+void sfallPerksEndSelection(bool accepted);
 bool sfallPerksSave(File* stream);
 bool sfallPerksLoad(File* stream);
 
