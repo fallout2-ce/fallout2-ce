@@ -1579,6 +1579,11 @@ static int aiFindAttackers(Object* critter, Object* (&targets)[4])
         }
     }
 
+    Object* overrideTarget = scriptHooks_FindTarget(critter, targets[0], targets[1], targets[2], targets[3], targets[0]);
+    if (overrideTarget != targets[0]) {
+        targets[0] = overrideTarget;
+    }
+
     return 0;
 }
 

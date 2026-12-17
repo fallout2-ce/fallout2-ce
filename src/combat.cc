@@ -6049,7 +6049,8 @@ bool _combat_to_hit(Object* target, int* accuracy)
         return false;
     }
 
-    if (_combat_check_bad_shot(gDude, target, hitMode, aiming) != COMBAT_BAD_SHOT_OK) {
+    bool valid = _combat_check_bad_shot(gDude, target, hitMode, aiming) == COMBAT_BAD_SHOT_OK;
+    if (!scriptHooks_TargetObject(0, valid, target)) {
         return false;
     }
 
@@ -6081,6 +6082,9 @@ void _combat_attack_this(Object* target)
     const char* sfx;
 
     CombatBadShot rc = _combat_check_bad_shot(gDude, target, hitMode, aiming);
+    if (!scriptHooks_TargetObject(1, rc == COMBAT_BAD_SHOT_OK, target)) {
+        return;
+    }
     switch (rc) {
     case COMBAT_BAD_SHOT_NO_AMMO:
         item = critterGetWeaponForHitMode(gDude, hitMode);

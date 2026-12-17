@@ -36,5 +36,7 @@ Chronological log of all fork-specific changes on `test-agent` above upstream CE
 - `b48d9379` — Tier 3 batch 11: implemented `HOOK_CARTRAVEL` (`28`), `HOOK_SUBCOMBATDAMAGE` (`37`), and `HOOK_BESTWEAPON` (`47`), completing all high-priority missing hooks.
 - `3c897bcf` — Tier 3 batch 12: implemented `HOOK_DEATHANIM1` (`3`), `HOOK_BUILDSFXWEAPON` (`61`), and enabled/added dispatchers for `HOOK_FINDTARGET` (`7`) and `HOOK_TARGETOBJECT` (`42`).
 - `9c5daadf` — Tier 2/3 batch 13: implemented `add_trait`, `set_dude_obj`, `DisableSpecialAreas` config key, and registered `set_quest_failure_value`, `set_worldmap_heal_time`, and `set_unjam_locks_time`.
-- Review fixes — Wired `set_unjam_locks_time` (`map.cc`), `set_quest_failure_value` (`pipboy.cc`), `set_dude_obj` interface bar refresh, and added `sfallMetarulesReset()` + `perkSetPyromaniacBonus(5)` in `sfallOnGameReset()`.
-- Review fixes 2 — Wired `set_hp_per_level_mod` (`stat.cc`, reset to `2` in `statsReset`), `set_worldmap_heal_time` (`worldmap.cc`), and `DisableSpecialAreas` (`worldmap.cc`).
+- `0694c161` — Wired `set_unjam_locks_time` into the map-load lock check.
+- `09176eff` — Wired `set_quest_failure_value` (`pipboy.cc`) and `set_dude_obj` interface-bar refresh; added `sfallMetarulesReset()` and restored the pyromaniac bonus in `sfallOnGameReset()`.
+- `2fd36d0b` — Wired `set_hp_per_level_mod` (`stat.cc`, reset to `2` in `statsReset`), `set_worldmap_heal_time` (`worldmap.cc`), and `DisableSpecialAreas` (`worldmap.cc`).
+- Review fixes 3 — Wired `HOOK_FINDTARGET` (`combat_ai.cc`) and `HOOK_TARGETOBJECT` (`combat.cc`), completing end-to-end wiring for all 13 hooks.
