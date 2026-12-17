@@ -35,3 +35,4 @@ Chronological log of all fork-specific changes on `test-agent` above upstream CE
 - Tier 3 batch 10 — Implemented `HOOK_ONEXPLOSION` (`36`), `HOOK_SETLIGHTING` (`38`), and `HOOK_SNEAK` (`39`).
 - Tier 3 batch 11 — Implemented `HOOK_CARTRAVEL` (`28`), `HOOK_SUBCOMBATDAMAGE` (`37`), and `HOOK_BESTWEAPON` (`47`), completing all high-priority missing hooks.
 - Tier 3 batch 12 — Implemented `HOOK_DEATHANIM1` (`3`), `HOOK_BUILDSFXWEAPON` (`61`), and enabled/added dispatchers for `HOOK_FINDTARGET` (`7`) and `HOOK_TARGETOBJECT` (`42`).
+- Tier 2/3 batch 13 — Implemented `add_trait`, `set_dude_obj`, `DisableSpecialAreas` config key, and registered `set_quest_failure_value`, `set_worldmap_heal_time`, `set_unjam_locks_time`.

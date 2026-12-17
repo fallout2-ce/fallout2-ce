@@ -22,6 +22,7 @@ namespace fallout {
 #define SFALL_CONFIG_CONFIG_FILE "ConfigFile"
 #define SFALL_CONFIG_PATCH_FILE "PatchFile"
 #define SFALL_CONFIG_DISABLE_ARROYO_EVENTS_KEY "DisableArroyoEvents"
+#define SFALL_CONFIG_DISABLE_SPECIAL_AREAS_KEY "DisableSpecialAreas"
 
 extern bool gSfallConfigInitialized;
 extern Config gSfallConfig;

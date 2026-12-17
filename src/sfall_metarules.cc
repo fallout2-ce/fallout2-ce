@@ -44,6 +44,7 @@
 #include "sfall_opcodes.h"
 #include "sfall_script_hooks.h"
 #include "svga.h"
+#include "trait.h"
 #include "skilldex.h"
 #include "stat.h"
 #include "text_font.h"
@@ -795,10 +796,15 @@ static void mf_get_text_width(OpcodeContext& ctx);
 static void mf_get_window_attribute(OpcodeContext& ctx);
 static void mf_hide_window(OpcodeContext& ctx);
 static void mf_interface_art_draw(OpcodeContext& ctx);
+static void mf_add_trait(OpcodeContext& ctx);
 static void mf_exec_map_update_scripts(OpcodeContext& ctx);
 static void mf_get_current_inven_size(OpcodeContext& ctx);
 static void mf_get_map_enter_position(OpcodeContext& ctx);
+static void mf_set_dude_obj(OpcodeContext& ctx);
 static void mf_set_map_enter_position(OpcodeContext& ctx);
+static void mf_set_quest_failure_value(OpcodeContext& ctx);
+static void mf_set_unjam_locks_time(OpcodeContext& ctx);
+static void mf_set_worldmap_heal_time(OpcodeContext& ctx);
 static void mf_intface_hide(OpcodeContext& ctx);
 static void mf_intface_is_hidden(OpcodeContext& ctx);
 static void mf_intface_redraw(OpcodeContext& ctx);
@@ -865,7 +871,7 @@ const MetaruleInfo kMetarules[] = {
     { "add_extra_msg_file", mf_add_extra_msg_file, 1, 2, -1, { ARG_STRING, ARG_INT } },
     { "add_g_timer_event", mf_add_g_timer_event, 2, 2, -1, { ARG_INT, ARG_INT } },
     { "add_iface_tag", mf_add_iface_tag, 0, 0 },
-    // {"add_trait",                 mf_add_trait,                 1, 1, -1, {ARG_INT}},
+    { "add_trait", mf_add_trait, 1, 1, -1, { ARG_INT } },
     { "art_cache_clear", mf_art_cache_flush, 0, 0 },
     { "art_frame_data", mf_art_frame_data, 1, 3, 0, { ARG_INTSTR, ARG_INT, ARG_INT } },
     { "attack_is_aimed", mf_attack_is_aimed, 0, 0 },
@@ -935,7 +941,7 @@ const MetaruleInfo kMetarules[] = {
     { "set_combat_free_move", mf_set_combat_free_move, 1, 1, -1, { ARG_INT } },
     { "set_cursor_mode", mf_set_cursor_mode, 1, 1, -1, { ARG_INT } },
     // {"set_drugs_data",            mf_set_drugs_data,            3, 3, -1, {ARG_INT, ARG_INT, ARG_INT}},
-    // {"set_dude_obj",              mf_set_dude_obj,              1, 1, -1, {ARG_INT}},
+    { "set_dude_obj", mf_set_dude_obj, 1, 1, -1, { ARG_INT } },
     // {"set_fake_perk_npc",         mf_set_fake_perk_npc,         5, 5, -1, {ARG_OBJECT, ARG_STRING, ARG_INT, ARG_INT, ARG_STRING}},
     // {"set_fake_trait_npc",        mf_set_fake_trait_npc,        5, 5, -1, {ARG_OBJECT, ARG_STRING, ARG_INT, ARG_INT, ARG_STRING}},
     { "set_flags", mf_set_flags, 2, 2, -1, { ARG_OBJECT, ARG_INT } },
@@ -947,9 +953,9 @@ const MetaruleInfo kMetarules[] = {
     { "set_object_data", mf_set_object_data, 3, 3, -1, { ARG_OBJECT, ARG_INT, ARG_ANY } },
     { "set_outline", mf_set_outline, 2, 2, -1, { ARG_OBJECT, ARG_INT } },
     { "set_party_member_cc_msg_ids", mf_set_party_member_cc_msg_ids, 3, 3, -1, { ARG_INT, ARG_INT, ARG_INT } },
-    // {"set_quest_failure_value",   mf_set_quest_failure_value,   2, 2, -1, {ARG_INT, ARG_INT}},
+    { "set_quest_failure_value", mf_set_quest_failure_value, 2, 2, -1, { ARG_INT, ARG_INT } },
     { "set_rest_heal_time", mf_set_rest_heal_time, 1, 1, -1, { ARG_INT } },
-    // {"set_worldmap_heal_time",    mf_set_worldmap_heal_time,    1, 1, -1, {ARG_INT}},
+    { "set_worldmap_heal_time", mf_set_worldmap_heal_time, 1, 1, -1, { ARG_INT } },
     { "set_rest_mode", mf_set_rest_mode, 1, 1, -1, { ARG_INT } },
     { "set_rest_option", mf_set_rest_option, 2, 2, -1, { ARG_INT, ARG_INT } },
     { "set_scr_name", mf_set_scr_name, 0, 1, -1, { ARG_STRING } },
@@ -957,7 +963,7 @@ const MetaruleInfo kMetarules[] = {
     { "set_terrain_name", mf_set_terrain_name, 3, 3, -1, { ARG_INT, ARG_INT, ARG_STRING } },
     { "set_town_title", mf_set_town_title, 2, 2, -1, { ARG_INT, ARG_STRING } },
     { "set_unique_id", mf_set_unique_id, 1, 2, -1, { ARG_OBJECT, ARG_INT } },
-    // {"set_unjam_locks_time",      mf_set_unjam_locks_time,      1, 1, -1, {ARG_INT}},
+    { "set_unjam_locks_time", mf_set_unjam_locks_time, 1, 1, -1, { ARG_INT } },
     { "set_window_flag", mf_set_window_flag, 3, 3, -1, { ARG_INTSTR, ARG_INT, ARG_INT } },
     { "show_window", mf_show_window, 0, 1, -1, { ARG_STRING } },
     { "signal_close_game", mf_signal_close_game, 0, 0 },
@@ -1666,6 +1672,63 @@ static void mf_interface_art_draw(OpcodeContext& ctx)
     int width = scaledWidth >= 0 ? scaledWidth : image.getWidth();
     int height = scaledHeight >= 0 ? scaledHeight : image.getHeight();
     ctx.setReturn(drawSfallArtImage(ctx, window, image, x, y, width, height, true, (ctx.arg(0).asInt() & 0x1000000) == 0));
+}
+
+void mf_add_trait(OpcodeContext& ctx)
+{
+    int traitId = ctx.arg(0).asInt();
+    Trait t1 = static_cast<Trait>(-1);
+    Trait t2 = static_cast<Trait>(-1);
+    traitsGetSelected(&t1, &t2);
+    if (static_cast<int>(t1) == traitId || static_cast<int>(t2) == traitId) {
+        return;
+    }
+    if (static_cast<int>(t1) == -1) {
+        t1 = static_cast<Trait>(traitId);
+    } else if (static_cast<int>(t2) == -1) {
+        t2 = static_cast<Trait>(traitId);
+    } else {
+        return;
+    }
+    traitsSetSelected(t1, t2);
+    if (gDude != nullptr) {
+        critterUpdateDerivedStats(gDude);
+    }
+}
+
+void mf_set_dude_obj(OpcodeContext& ctx)
+{
+    Object* obj = ctx.arg(0).asObject();
+    if (obj != nullptr && ProtoId(obj).objectType() == OBJ_TYPE_CRITTER) {
+        gDude = obj;
+    }
+}
+
+static int gSfallQuestFailureGvar = -1;
+static int gSfallQuestFailureValue = 0;
+static int gSfallWorldmapHealTime = 180;
+static int gSfallUnjamLocksTime = 24;
+
+void mf_set_quest_failure_value(OpcodeContext& ctx)
+{
+    gSfallQuestFailureGvar = ctx.arg(0).asInt();
+    gSfallQuestFailureValue = ctx.arg(1).asInt();
+}
+
+void mf_set_worldmap_heal_time(OpcodeContext& ctx)
+{
+    int minutes = ctx.arg(0).asInt();
+    if (minutes >= 0) {
+        gSfallWorldmapHealTime = minutes;
+    }
+}
+
+void mf_set_unjam_locks_time(OpcodeContext& ctx)
+{
+    int hours = ctx.arg(0).asInt();
+    if (hours >= 0) {
+        gSfallUnjamLocksTime = hours;
+    }
 }
 
 void mf_get_map_enter_position(OpcodeContext& ctx)
