@@ -52,7 +52,7 @@ Used by Mutants Rising, Mega-Mod, Restoration Project, Unofficial Patch, or Sono
 | S2-02 | `ddraw.ini` compatibility fallback | Read sfall `ddraw.ini` keys as fallback when not set in `fallout2.cfg` / `game.cfg`, plus `sfall-mods.ini` load order | `gap` | pending | - |
 | S2-03 | Kill counters (Mega-Mod blocker) | `get_kill_counter` (`0x818c`), `mod_kill_counter` | `implemented` | pending | - |
 | S2-04 | Selectable perk reset (Mega-Mod blocker) | `clear_selectable_perks` (`0x81c4`) | `implemented` | pending | - |
-| S2-05 | Mega-Mod hook registration errors | Audit `HOOK_USEOBJ` (`18`) and `HOOK_INVENTORYMOVE` (`24`) failures seen in `_runs/megamod` | `gap` | pending | - |
+| S2-05 | Mega-Mod hook registration errors | Made `scriptHooksRegister` idempotent for re-registration and unregistered `proc == 0` unregisters (fixes spurious `HOOK_USEOBJ`/`HOOK_INVENTORYMOVE` errors) | `implemented` | pending | - |
 | S2-06 | Built-in interface tags 1 & 2 | Support `show_iface_tag` / `hide_iface_tag` for Poisoned (`1`) and Radiated (`2`) | `implemented` | pending | - |
 | S2-07 | Perks & traits completeness | `has_fake_perk` by ID, `set/has_fake_trait`, `hide/show_real_perks`, `set_perkbox_title`, `get_perk_available`, `remove_trait` implemented; `perk_add_mode` != 2, `add_trait`, NPC metarules, `Perks.ini` 119..255 pending | `implemented` | pending | - |
 

@@ -207,23 +207,25 @@ bool scriptHooksRegister(Program* program, const HookType hookType, const int pr
         if (it->program == program) {
             if (isUnregisterRequest) {
                 hooksByType.erase(it);
-                return true; // unregister success
+                return true;
             }
-            // Skip: no more than 1 procedure in a script for a given hook type.
-            return false; // register fail
+            it->procedureIndex = procedureIndex;
+            return true;
         }
     }
     for (auto it = specHooksByType.begin(); it != specHooksByType.end(); ++it) {
         if (it->program == program) {
             if (isUnregisterRequest) {
                 specHooksByType.erase(it);
-                return true; // unregister success
+                return true;
             }
-            return false; // register fail
+            it->procedureIndex = procedureIndex;
+            return true;
         }
     }
     if (isUnregisterRequest) {
-        return false; // unregister fail
+        // Unregistering a hook that is not currently registered is a silent no-op in sfall.
+        return true;
     }
 
     // Normal hooks run LIFO (iterated in reverse); spec hooks run FIFO after normal hooks.
