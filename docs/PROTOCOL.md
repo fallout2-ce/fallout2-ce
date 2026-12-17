@@ -88,3 +88,24 @@ Unknown commands return:
 ## Screen Names (`heartbeat.screen`)
 
 Derived from `GameMode` flags plus explicit overrides: `main-menu`, `movie` (auto-skipped via `KEY_ESCAPE`), `field`, `dialog`, `combat`, `worldmap`, `inventory`, `loot`, `barter`, `pipboy`, `charscreen`, `options`, `loadsave`, `unknown`.
+
+---
+
+## Phase 2 Commands (Protocol v2)
+
+All commands below require `--test-agent=<port>` and are inert during normal gameplay.
+
+| Command | Response | Notes |
+|---|---|---|
+| `{"cmd":"hello"}` | `{"type":"hello","version":2,"capabilities":["gvar","mvar","stat","skill","perk","traits","seed_rng"]}` | Version and capability negotiation |
+| `{"cmd":"get_gvar","id":N}` | `{"type":"gvar","id":N,"value":V}` | Read global variable |
+| `{"cmd":"set_gvar","id":N,"value":V}` | `{"type":"gvar","id":N,"value":V,"ok":bool}` | Write global variable |
+| `{"cmd":"get_mvar","id":N}` | `{"type":"mvar","id":N,"value":V,"ok":bool}` | Read current map variable |
+| `{"cmd":"set_mvar","id":N,"value":V}` | `{"type":"mvar","id":N,"value":V,"ok":bool}` | Write current map variable |
+| `{"cmd":"get_stat","stat":S}` | `{"type":"stat","stat":S,"value":V,"base":B,"ok":bool}` | Read `gDude` effective and base stat |
+| `{"cmd":"set_stat","stat":S,"value":V}` | `{"type":"stat","stat":S,"value":V,"ok":bool}` | Set `gDude` base stat |
+| `{"cmd":"get_skill","skill":S}` | `{"type":"skill","skill":S,"value":V,"ok":bool}` | Read `gDude` skill value |
+| `{"cmd":"get_perk","perk":P}` | `{"type":"perk","perk":P,"rank":R,"ok":bool}` | Read `gDude` perk rank |
+| `{"cmd":"get_traits"}` | `{"type":"traits","trait1":T1,"trait2":T2}` | Read selected player traits |
+| `{"cmd":"set_traits","trait1":T1,"trait2":T2}` | `{"type":"traits","trait1":T1,"trait2":T2,"ok":true}` | Set selected player traits |
+| `{"cmd":"seed_rng","seed":N}` | `{"type":"seed_rng","seed":N,"ok":true}` | Seed engine PRNG (`randomSeedPrerandom`) |

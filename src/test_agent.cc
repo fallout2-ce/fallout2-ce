@@ -41,8 +41,12 @@
 #include "loadsave.h"
 #include "map.h"
 #include "object.h"
+#include "perk.h"
 #include "proto_instance.h"
+#include "random.h"
+#include "skill.h"
 #include "stat.h"
+#include "trait.h"
 #include "scripts.h"
 #include "settings.h"
 #include "svga.h"
@@ -1139,6 +1143,120 @@ static void testAgentHandleCommand(const char* command)
 
     if (strcmp(command, "{\"cmd\":\"crash\"}") == 0) {
         *static_cast<volatile int*>(nullptr) = 0;
+    }
+
+    if (strcmp(command, "{\"cmd\":\"hello\"}") == 0) {
+        testAgentSend("{\"type\":\"hello\",\"version\":2,\"capabilities\":[\"gvar\",\"mvar\",\"stat\",\"skill\",\"perk\",\"traits\",\"seed_rng\"]}\n");
+        return;
+    }
+
+    int varId;
+    int varVal;
+    if (sscanf(command, "{\"cmd\":\"get_gvar\",\"id\":%d}", &varId) == 1) {
+        char out[128];
+        snprintf(out, sizeof(out), "{\"type\":\"gvar\",\"id\":%d,\"value\":%d}\n", varId, gameGetGlobalVar(static_cast<GameGlobalVar>(varId)));
+        testAgentSend(out);
+        return;
+    }
+
+    if (sscanf(command, "{\"cmd\":\"set_gvar\",\"id\":%d,\"value\":%d}", &varId, &varVal) == 2) {
+        bool ok = gameSetGlobalVar(static_cast<GameGlobalVar>(varId), varVal) == 0;
+        char out[128];
+        snprintf(out, sizeof(out), "{\"type\":\"gvar\",\"id\":%d,\"value\":%d,\"ok\":%s}\n", varId, varVal, ok ? "true" : "false");
+        testAgentSend(out);
+        return;
+    }
+
+    if (sscanf(command, "{\"cmd\":\"get_mvar\",\"id\":%d}", &varId) == 1) {
+        ProgramValue pv;
+        pv.opcode = VALUE_TYPE_INT;
+        pv.integerValue = 0;
+        bool ok = gTestAgentInGame && mapGetGlobalVar(varId, pv) == 0;
+        char out[128];
+        snprintf(out, sizeof(out), "{\"type\":\"mvar\",\"id\":%d,\"value\":%d,\"ok\":%s}\n", varId, pv.integerValue, ok ? "true" : "false");
+        testAgentSend(out);
+        return;
+    }
+
+    if (sscanf(command, "{\"cmd\":\"set_mvar\",\"id\":%d,\"value\":%d}", &varId, &varVal) == 2) {
+        ProgramValue pv;
+        pv.opcode = VALUE_TYPE_INT;
+        pv.integerValue = varVal;
+        bool ok = gTestAgentInGame && mapSetGlobalVar(varId, pv) == 0;
+        char out[128];
+        snprintf(out, sizeof(out), "{\"type\":\"mvar\",\"id\":%d,\"value\":%d,\"ok\":%s}\n", varId, varVal, ok ? "true" : "false");
+        testAgentSend(out);
+        return;
+    }
+
+    int statId;
+    int statVal;
+    if (sscanf(command, "{\"cmd\":\"get_stat\",\"stat\":%d}", &statId) == 1) {
+        bool ok = gTestAgentInGame && gDude != nullptr && statId >= 0 && statId < STAT_COUNT;
+        int val = ok ? critterGetStat(gDude, static_cast<Stat>(statId)) : 0;
+        int base = ok ? critterGetBaseStat(gDude, static_cast<Stat>(statId)) : 0;
+        char out[160];
+        snprintf(out, sizeof(out), "{\"type\":\"stat\",\"stat\":%d,\"value\":%d,\"base\":%d,\"ok\":%s}\n", statId, val, base, ok ? "true" : "false");
+        testAgentSend(out);
+        return;
+    }
+
+    if (sscanf(command, "{\"cmd\":\"set_stat\",\"stat\":%d,\"value\":%d}", &statId, &statVal) == 2) {
+        bool ok = gTestAgentInGame && gDude != nullptr && statId >= 0 && statId < STAT_COUNT
+            && critterSetBaseStat(gDude, static_cast<Stat>(statId), statVal) == 0;
+        char out[128];
+        snprintf(out, sizeof(out), "{\"type\":\"stat\",\"stat\":%d,\"value\":%d,\"ok\":%s}\n", statId, statVal, ok ? "true" : "false");
+        testAgentSend(out);
+        return;
+    }
+
+    int skillId;
+    if (sscanf(command, "{\"cmd\":\"get_skill\",\"skill\":%d}", &skillId) == 1) {
+        bool ok = gTestAgentInGame && gDude != nullptr && skillId >= 0 && skillId < SKILL_COUNT;
+        int val = ok ? skillGetValue(gDude, static_cast<Skill>(skillId)) : 0;
+        char out[128];
+        snprintf(out, sizeof(out), "{\"type\":\"skill\",\"skill\":%d,\"value\":%d,\"ok\":%s}\n", skillId, val, ok ? "true" : "false");
+        testAgentSend(out);
+        return;
+    }
+
+    int perkId;
+    if (sscanf(command, "{\"cmd\":\"get_perk\",\"perk\":%d}", &perkId) == 1) {
+        bool ok = gTestAgentInGame && gDude != nullptr && perkId >= 0;
+        int rank = ok ? perkGetRank(gDude, static_cast<Perk>(perkId)) : 0;
+        char out[128];
+        snprintf(out, sizeof(out), "{\"type\":\"perk\",\"perk\":%d,\"rank\":%d,\"ok\":%s}\n", perkId, rank, ok ? "true" : "false");
+        testAgentSend(out);
+        return;
+    }
+
+    if (strcmp(command, "{\"cmd\":\"get_traits\"}") == 0) {
+        Trait t1 = static_cast<Trait>(-1);
+        Trait t2 = static_cast<Trait>(-1);
+        traitsGetSelected(&t1, &t2);
+        char out[128];
+        snprintf(out, sizeof(out), "{\"type\":\"traits\",\"trait1\":%d,\"trait2\":%d}\n", static_cast<int>(t1), static_cast<int>(t2));
+        testAgentSend(out);
+        return;
+    }
+
+    int trait1;
+    int trait2;
+    if (sscanf(command, "{\"cmd\":\"set_traits\",\"trait1\":%d,\"trait2\":%d}", &trait1, &trait2) == 2) {
+        traitsSetSelected(static_cast<Trait>(trait1), static_cast<Trait>(trait2));
+        char out[128];
+        snprintf(out, sizeof(out), "{\"type\":\"traits\",\"trait1\":%d,\"trait2\":%d,\"ok\":true}\n", trait1, trait2);
+        testAgentSend(out);
+        return;
+    }
+
+    int rngSeed;
+    if (sscanf(command, "{\"cmd\":\"seed_rng\",\"seed\":%d}", &rngSeed) == 1) {
+        randomSeedPrerandom(rngSeed);
+        char out[128];
+        snprintf(out, sizeof(out), "{\"type\":\"seed_rng\",\"seed\":%d,\"ok\":true}\n", rngSeed);
+        testAgentSend(out);
+        return;
     }
 
     char file[260];
