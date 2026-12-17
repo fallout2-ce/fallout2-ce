@@ -2216,6 +2216,24 @@ static void op_remove_trait(Program* program)
     }
 }
 
+static void op_set_xp_mod(Program* program)
+{
+    int percentage = programStackPopInteger(program);
+    statSetXpMod(percentage);
+}
+
+static void op_set_swiftlearner_mod(Program* program)
+{
+    int bonus = programStackPopInteger(program);
+    statSetSwiftLearnerMod(bonus);
+}
+
+static void op_block_combat(Program* program)
+{
+    int enable = programStackPopInteger(program);
+    combatSetBlocked(enable != 0);
+}
+
 static void op_force_graphics_refresh(Program* program)
 {
     programStackPopInteger(program);
@@ -2865,6 +2883,7 @@ void sfallOpcodesInit()
     // 0x81a2 - void set_skill_max(int value)
     interpreterRegisterOpcode(0x81A2, op_set_skill_max);
     // 0x81aa - void set_xp_mod(int percentage)
+    interpreterRegisterOpcode(0x81AA, op_set_xp_mod);
     // 0x81ab - void set_perk_level_mod(int levels)
 
     // 0x81c5 - void set_critter_hit_chance_mod(object, int max, int mod)
@@ -2938,6 +2957,7 @@ void sfallOpcodesInit()
     // 0x81cb - void set_pyromaniac_mod(int bonus)
     // 0x81cc - void apply_heaveho_fix()
     // 0x81cd - void set_swiftlearner_mod(int bonus)
+    interpreterRegisterOpcode(0x81CD, op_set_swiftlearner_mod);
     // 0x81ce - void set_hp_per_level_mod(int mod)
 
     // 0x81dc - void show_iface_tag(int tag)
@@ -3161,6 +3181,7 @@ void sfallOpcodesInit()
     // 0x8249 - object get_last_attacker(object critter)
     interpreterRegisterOpcode(0x8249, op_get_last_attacker);
     // 0x824a - void block_combat(int enable)
+    interpreterRegisterOpcode(0x824A, op_block_combat);
 
     // 0x824b - int tile_under_cursor()
     interpreterRegisterOpcode(0x824B, op_tile_under_cursor);

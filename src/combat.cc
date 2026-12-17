@@ -2701,9 +2701,24 @@ static int _combatAIInfoSetLastMove(Object* object, int move)
     return 0;
 }
 
+static bool gCombatBlocked = false;
+
+void combatSetBlocked(bool blocked)
+{
+    gCombatBlocked = blocked;
+}
+
+bool combatIsBlocked()
+{
+    return gCombatBlocked;
+}
+
 // 0x421A34
 static void _combat_begin(Object* attacker)
 {
+    if (gCombatBlocked) {
+        return;
+    }
     _combat_turn_running = 0;
     animationStop();
     tickersRemove(_dude_fidget);
@@ -2767,6 +2782,9 @@ static void _combat_begin(Object* attacker)
 // 0x421C8C
 static void _combat_begin_extra(Object* attacker)
 {
+    if (gCombatBlocked) {
+        return;
+    }
     for (int index = 0; index < _list_total; index++) {
         _combat_update_critter_outline_for_los(_combat_list[index], 0);
     }

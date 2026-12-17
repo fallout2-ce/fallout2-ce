@@ -948,14 +948,31 @@ int pcAddExperience(int xp, int* xpGained)
     return pcAddExperienceWithOptions(xp, true, xpGained);
 }
 
+static int gSfallXpMod = 100;
+static int gSfallSwiftLearnerMod = 5;
+
+void statSetXpMod(int percentage)
+{
+    gSfallXpMod = percentage;
+}
+
+void statSetSwiftLearnerMod(int bonus)
+{
+    gSfallSwiftLearnerMod = bonus;
+}
+
 // 0x4AFAB8
 int pcAddExperienceWithOptions(int xp, bool doParty, int* xpGained)
 {
+    if (gSfallXpMod != 100) {
+        xp = xp * gSfallXpMod / 100;
+    }
+
     int oldXp = gPcStatValues[PC_STAT_EXPERIENCE];
 
     int newXp = gPcStatValues[PC_STAT_EXPERIENCE];
     newXp += xp;
-    newXp += perkGetRank(gDude, PERK_SWIFT_LEARNER) * 5 * xp / 100;
+    newXp += perkGetRank(gDude, PERK_SWIFT_LEARNER) * gSfallSwiftLearnerMod * xp / 100;
 
     if (newXp < gPcStatDescriptions[PC_STAT_EXPERIENCE].minimumValue) {
         newXp = gPcStatDescriptions[PC_STAT_EXPERIENCE].minimumValue;
