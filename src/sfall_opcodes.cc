@@ -2150,9 +2150,13 @@ static void op_set_selectable_perk(Program* program)
 static void op_perk_add_mode(Program* program)
 {
     int mode = programStackPopInteger(program);
-    if (mode != 2) {
-        programPrintError("perk_add_mode: only mode 2 is supported");
-    }
+    sfallPerksSetAddMode(mode);
+}
+
+static void op_set_perk_level_mod(Program* program)
+{
+    int mod = programStackPopInteger(program);
+    perkSetLevelMod(mod);
 }
 
 static void op_set_fake_trait(Program* program)
@@ -2258,6 +2262,60 @@ static void op_get_last_target(Program* program)
     } else {
         programStackPushInteger(program, 0);
     }
+}
+
+static void op_set_object_knockback(Program* program, int mode)
+{
+    ProgramValue valArg = programStackPopValue(program);
+    int type = programStackPopInteger(program);
+    Object* object = static_cast<Object*>(programStackPopPointer(program));
+    if (object == nullptr) {
+        return;
+    }
+    if (mode != 0) {
+        if (ProtoId(object).objectType() != OBJ_TYPE_CRITTER) {
+            return;
+        }
+    } else {
+        if (ProtoId(object).objectType() != OBJ_TYPE_ITEM) {
+            return;
+        }
+    }
+    double val = valArg.isFloat() ? static_cast<double>(valArg.asFloat()) : static_cast<double>(valArg.asInt());
+    combatSetKnockbackMod(object, type, val, mode);
+}
+
+static void op_set_weapon_knockback(Program* program)
+{
+    op_set_object_knockback(program, 0);
+}
+
+static void op_set_target_knockback(Program* program)
+{
+    op_set_object_knockback(program, 1);
+}
+
+static void op_set_attacker_knockback(Program* program)
+{
+    op_set_object_knockback(program, 2);
+}
+
+static void op_remove_weapon_knockback(Program* program)
+{
+    Object* object = static_cast<Object*>(programStackPopPointer(program));
+    combatRemoveKnockbackMod(object, 0);
+}
+
+static void op_remove_target_knockback(Program* program)
+{
+    Object* object = static_cast<Object*>(programStackPopPointer(program));
+    combatRemoveKnockbackMod(object, 1);
+}
+
+static void op_remove_attacker_knockback(Program* program)
+{
+    Object* object = static_cast<Object*>(programStackPopPointer(program));
+    combatRemoveKnockbackMod(object, 2);
 }
 
 static void op_set_hit_chance_max(Program* program)
@@ -2680,16 +2738,35 @@ static void op_fs_read_float(Program* program)
     programStackPushFloat(program, sfallFileSystemReadFloat(id));
 }
 
+static void op_set_dm_model(Program* program)
+{
+    const char* model = programStackPopString(program);
+    artSetDefaultModel(GENDER_MALE, model);
+}
+
+static void op_set_df_model(Program* program)
+{
+    const char* model = programStackPopString(program);
+    artSetDefaultModel(GENDER_FEMALE, model);
+}
+
+static void op_hero_select_win(Program* program)
+{
+    // Hero appearance modal UI requires EnableHeroAppearanceMod and AppHeroWin.frm.
+    (void)programStackPopInteger(program);
+}
+
 static void op_set_hero_style(Program* program)
 {
     int style = programStackPopInteger(program);
-    programPrintError("set_hero_style: not implemented!");
+    sfall_gl_vars_store("HAp_Styl", style);
 }
 
 static void op_set_hero_race(Program* program)
 {
     int race = programStackPopInteger(program);
-    programPrintError("set_hero_race: not implemented!");
+    sfall_gl_vars_store("HAp_Race", race);
+    sfall_gl_vars_store("HAp_Styl", 0);
 }
 
 // Note: opcodes should pop arguments off the stack in reverse order
@@ -2822,7 +2899,9 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8174, op_get_world_map_y_pos);
 
     // 0x8175 - void set_dm_model(string name)
+    interpreterRegisterOpcode(0x8175, op_set_dm_model);
     // 0x8176 - void set_df_model(string name)
+    interpreterRegisterOpcode(0x8176, op_set_df_model);
     // 0x8177 - void set_movie_path(string filename, int movieid)
     interpreterRegisterOpcode(0x8177, op_set_movie_path);
 
@@ -2893,11 +2972,17 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8194, op_toggle_active_hand);
 
     // 0x8195 - void set_weapon_knockback(object weapon, int type, int/float value)
+    interpreterRegisterOpcode(0x8195, op_set_weapon_knockback);
     // 0x8196 - void set_target_knockback(object critter, int type, int/float value)
+    interpreterRegisterOpcode(0x8196, op_set_target_knockback);
     // 0x8197 - void set_attacker_knockback(object critter, int type, int/float value)
+    interpreterRegisterOpcode(0x8197, op_set_attacker_knockback);
     // 0x8198 - void remove_weapon_knockback(object weapon)
+    interpreterRegisterOpcode(0x8198, op_remove_weapon_knockback);
     // 0x8199 - void remove_target_knockback(object critter)
+    interpreterRegisterOpcode(0x8199, op_remove_target_knockback);
     // 0x819a - void remove_attacker_knockback(object critter)
+    interpreterRegisterOpcode(0x819A, op_remove_attacker_knockback);
 
     // 0x819d - void  set_sfall_global(string/int varname, int/float value)
     interpreterRegisterOpcode(0x819D, op_set_sfall_global);
@@ -2941,6 +3026,7 @@ void sfallOpcodesInit()
     // 0x81aa - void set_xp_mod(int percentage)
     interpreterRegisterOpcode(0x81AA, op_set_xp_mod);
     // 0x81ab - void set_perk_level_mod(int levels)
+    interpreterRegisterOpcode(0x81AB, op_set_perk_level_mod);
 
     // 0x81c5 - void set_critter_hit_chance_mod(object, int max, int mod)
     interpreterRegisterOpcode(0x81C5, op_set_critter_hit_chance_mod);
@@ -3165,6 +3251,7 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8212, op_get_version_patch);
 
     // 0x8213 - void hero_select_win(int)
+    interpreterRegisterOpcode(0x8213, op_hero_select_win);
     // 0x8214 - void set_hero_race(int style)
     interpreterRegisterOpcode(0x8214, op_set_hero_race);
     // 0x8215 - void set_hero_style(int style)

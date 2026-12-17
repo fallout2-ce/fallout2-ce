@@ -83,7 +83,7 @@ int _popWindow();
 void windowPrintBuf(int win, char* string, int stringLength, int width, int maxY, int x, int y, ColorWithFlags color, TextAlignment textAlignment);
 char** windowWordWrap(char* string, int maxLength, int indent, int* substringListLengthPtr);
 void windowFreeWordList(char** substringList, int substringListLength);
-void windowWrapLineWithSpacing(int win, char* string, int width, int height, int x, int y, ColorWithFlags color, TextAlignment textAlignment, int spacing);
+int windowWrapLineWithSpacing(int win, char* string, int width, int height, int x, int y, ColorWithFlags color, TextAlignment textAlignment, int spacing);
 void windowWrapLine(int win, char* string, int width, int height, int x, int y, ColorWithFlags color, TextAlignment textAlignment);
 
 bool scriptWindowPrintRect(char* string, int wrapWidth, TextAlignment textAlignment);

@@ -174,6 +174,7 @@ typedef struct Window {
     int tx;
     int ty;
     unsigned char* buffer;
+    unsigned char* overlayBuffer;
     Button* buttonListHead;
     Button* hoveredButton;
     Button* clickedButton;
@@ -358,6 +359,11 @@ public:
 
 using UniqueWindow = UniqueHandle<windowDestroy>;
 using UniqueButton = UniqueHandle<buttonDestroy>;
+
+void windowCreateOverlay(int win);
+void windowDestroyOverlay(int win);
+void windowClearOverlay(int win, const Rect* rect = nullptr);
+unsigned char* windowGetOverlayBuffer(int win);
 
 } // namespace fallout
 

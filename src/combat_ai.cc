@@ -2619,7 +2619,7 @@ static int _ai_move_steps_closer(Object* critter, Object* target, int actionPoin
 
     if (pathfinderFindPath(critter, critter->tile, target->tile, nullptr, 0, _obj_blocking_at) == 0) {
         _moveBlockObj = nullptr;
-        if (pathfinderFindPath(critter, critter->tile, target->tile, nullptr, 0, _obj_ai_blocking_at) == 0
+        if (pathfinderFindPath(critter, critter->tile, target->tile, nullptr, 0, objectAiBlockingAtHooked) == 0
             && _moveBlockObj != nullptr
             && ProtoId(_moveBlockObj).objectType() == OBJ_TYPE_CRITTER) {
             if (shouldUnhide) {
@@ -2844,7 +2844,7 @@ static bool _cai_attackWouldIntersect(Object* attacker, Object* defender, Object
     }
 
     Object* object = nullptr;
-    _make_straight_path_func(attacker, attacker->tile, defender->tile, nullptr, &object, 32, _obj_shoot_blocking_at);
+    _make_straight_path_func(attacker, attacker->tile, defender->tile, nullptr, &object, 32, objectShootBlockingAtHooked);
     if (object != attackerFriend) {
         if (!_combatTestIncidentalHit(attacker, defender, attackerFriend, weapon)) {
             return false;

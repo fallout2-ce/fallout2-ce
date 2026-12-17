@@ -20,16 +20,18 @@ struct SfallFakePerk {
 };
 
 void sfallPerksReset();
-void sfallPerksSetFakePerk(const char* name, int rank, int image, const char* description);
-int sfallPerksGetFakePerkRank(const char* name);
+void sfallPerksSetFakePerk(const char* name, int rank, int image, const char* description, int32_t ownerId = 0);
+int sfallPerksGetFakePerkRank(const char* name, int32_t ownerId = 0);
 int sfallPerksGetFakePerkRankById(int id);
 const std::vector<SfallFakePerk>& sfallPerksGetFakePerks();
-void sfallPerksSetFakeTrait(const char* name, int active, int image, const char* description);
-int sfallPerksGetFakeTraitRank(const char* name);
+void sfallPerksSetFakeTrait(const char* name, int active, int image, const char* description, int32_t ownerId = 0);
+int sfallPerksGetFakeTraitRank(const char* name, int32_t ownerId = 0);
 const std::vector<SfallFakePerk>& sfallPerksGetFakeTraits();
-void sfallPerksSetSelectablePerk(const char* name, int active, int image, const char* description);
+void sfallPerksSetSelectablePerk(const char* name, int active, int image, const char* description, int32_t ownerId = 0);
 void sfallPerksClearSelectablePerks();
 const std::vector<SfallFakePerk>& sfallPerksGetSelectablePerks();
+void sfallPerksSetAddMode(int mode);
+int sfallPerksGetAddMode();
 void sfallPerksSetHideRealPerks(bool hide);
 bool sfallPerksGetHideRealPerks();
 void sfallPerksSetPerkboxTitle(const char* title);

@@ -726,7 +726,7 @@ static int _obj_remove_from_inven(Object* critter, Object* item, bool runInvenWi
         }
     }
 
-    int rc = itemRemove(critter, item, 1);
+    int rc = itemRemoveWithReason(critter, item, 1, RemoveInventoryObjectHookReason::ItemRemovedInventory);
 
     if (appearanceUpdateType >= 2) {
         tileWindowRefreshRect(&updatedRect, critter->elevation);
@@ -1231,7 +1231,7 @@ UseItemResultCode objectUseItem(Object* userObj, Object* item)
         Object* root = objectGetOwner(item);
         if (root != nullptr) {
             ObjectFlags flags = item->flags & OBJECT_IN_ANY_HAND;
-            itemRemoveWithReason(root, item, 1, RemoveInventoryObjectHookReason::UseObj);
+            itemRemoveWithReason(root, item, 1, RemoveInventoryObjectHookReason::UseObjInterface);
             Object* replacementItem = itemReplace(root, item, flags);
             if (root == gDude) {
                 InterfaceItemAction leftItemAction;

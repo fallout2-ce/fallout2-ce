@@ -1,10 +1,13 @@
 #ifndef PERK_H
 #define PERK_H
 
+#include <vector>
+
 #include "art.h"
 #include "db.h"
 #include "obj_types.h"
 #include "perk_defs.h"
+#include "sfall_perks.h"
 #include "skill_defs.h"
 
 namespace fallout {
@@ -40,6 +43,9 @@ int perkAddAtLevel(Object* critter, Perk perk, int level);
 int perkAddForce(Object* critter, Perk perk);
 int perkRemove(Object* critter, Perk perk);
 int perkGetAvailablePerks(Object* critter, int level, Perk* perks);
+void perkGetAvailableExtraPerks(Object* critter, int level, std::vector<SfallFakePerk>& out);
+void perkSetLevelMod(int mod);
+int perkGetLevelMod();
 int perkGetRank(Object* critter, Perk perk);
 // sfall's apply_heaveho_fix, until the next game reset.
 void perkApplyHeaveHoFix();

@@ -932,6 +932,8 @@ private:
     int _yOffset = 0;
 };
 
+void artSetDefaultModel(Gender gender, const char* modelName);
+
 } // namespace fallout
 
 #endif

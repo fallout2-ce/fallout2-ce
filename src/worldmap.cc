@@ -4754,7 +4754,7 @@ bool wmEvalTileNumForPlacement(int tile)
         return false;
     }
 
-    if (pathfinderFindPath(gDude, gDude->tile, tile, nullptr, 0, _obj_shoot_blocking_at) == 0) {
+    if (pathfinderFindPath(gDude, gDude->tile, tile, nullptr, 0, objectShootBlockingAtHooked) == 0) {
         return false;
     }
 

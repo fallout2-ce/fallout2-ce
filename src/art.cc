@@ -158,6 +158,24 @@ constexpr size_t kMaxNamedPngPixels = 16 * 1024 * 1024;
 static unsigned int gNamedArtCacheMruCounter = 0;
 static int gNamedArtCacheCurrentBytes = 0;
 
+void artSetDefaultModel(Gender gender, const char* modelName)
+{
+    if (modelName == nullptr || modelName[0] == '\0' || strlen(modelName) > 64) {
+        return;
+    }
+    char* critterFileNames = gArtListDescriptions[OBJ_TYPE_CRITTER].fileNames;
+    if (critterFileNames == nullptr) {
+        return;
+    }
+    for (int critterIndex = 0; critterIndex < gArtListDescriptions[OBJ_TYPE_CRITTER].fileNamesLength; critterIndex++) {
+        if (compat_stricmp(critterFileNames, modelName) == 0) {
+            _art_vault_person_nums[DUDE_NATIVE_LOOK_JUMPSUIT][gender] = static_cast<CritterFrameId>(critterIndex);
+            break;
+        }
+        critterFileNames += ART_NAME_SIZE;
+    }
+}
+
 // 0x418840
 int artInit()
 {

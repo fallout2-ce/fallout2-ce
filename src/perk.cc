@@ -256,6 +256,70 @@ static PerkTweaks perkTweaks;
 static std::string perkOverrideNames[PERK_COUNT];
 static std::string perkOverrideDescriptions[PERK_COUNT];
 
+struct SfallExtraPerk {
+    int id = -1;
+    PerkDescription data {};
+    std::string name;
+    std::string description;
+    int stat1 = -1;
+    int stat1Mod = 0;
+    int stat2 = -1;
+    int stat2Mod = 0;
+    int skill3 = -1;
+    int skill3Mod = 0;
+    int skill4 = -1;
+    int skill4Mod = 0;
+    int skill5 = -1;
+    int skill5Mod = 0;
+};
+
+static std::vector<SfallExtraPerk> gSfallExtraPerks;
+static int gPerkLevelMod = 0;
+
+static const SfallExtraPerk* findExtraPerk(int id)
+{
+    for (const auto& perk : gSfallExtraPerks) {
+        if (perk.id == id) {
+            return &perk;
+        }
+    }
+    return nullptr;
+}
+
+static void applyExtraPerkSkillMod(Object* critter, int skill, int mod, bool add)
+{
+    if (mod == 0 || skill < 0 || skill >= SKILL_COUNT) {
+        return;
+    }
+    if (mod < 0) {
+        add = !add;
+        mod = -mod;
+    }
+    if (skillIsTagged(static_cast<Skill>(skill))) {
+        mod /= 2;
+    }
+    while (mod > 0) {
+        if (add) {
+            skillAddForce(critter, static_cast<Skill>(skill));
+        } else {
+            skillSubForce(critter, static_cast<Skill>(skill));
+        }
+        mod--;
+    }
+}
+
+static void applyExtraPerkStatMod(Object* critter, int stat, int mod, bool add)
+{
+    if (mod == 0 || stat < 0 || stat > STAT_POISON_RESISTANCE) {
+        return;
+    }
+    if (!add) {
+        mod = -mod;
+    }
+    int value = critterGetBonusStat(critter, static_cast<Stat>(stat));
+    critterSetBonusStat(critter, static_cast<Stat>(stat), value + mod);
+}
+
 // 0x4965A0 perk_init
 int perksInit()
 {
@@ -430,6 +494,63 @@ static void perksLoadSfallData(Config* config)
         perksLoadSfallPerkInt(config, sectionKey, "AGL", &(perkDescription->stats[STAT_AGILITY]));
         perksLoadSfallPerkInt(config, sectionKey, "LCK", &(perkDescription->stats[STAT_LUCK]));
     }
+
+    // Extra perks with IDs 119 to 255
+    gSfallExtraPerks.clear();
+    for (int id = PERK_COUNT; id < 256; id++) {
+        snprintf(sectionKey, sizeof(sectionKey), "%d", id);
+        int ranks = -1;
+        configGetInt(config, sectionKey, "Ranks", &ranks, -1);
+        if (ranks == -1) {
+            continue;
+        }
+
+        SfallExtraPerk ext;
+        ext.id = id;
+        ext.data.maxRank = ranks;
+        int image = -1;
+        configGetInt(config, sectionKey, "Image", &image, -1);
+        ext.data.frmId = static_cast<SkillDexFrameId>(image);
+        configGetInt(config, sectionKey, "Level", &(ext.data.minLevel), -1);
+        int stat = -1;
+        configGetInt(config, sectionKey, "Stat", &stat, -1);
+        ext.data.stat = static_cast<Stat>(stat);
+        configGetInt(config, sectionKey, "StatMag", &(ext.data.statModifier), 0);
+        configGetInt(config, sectionKey, "Skill1", &(ext.data.param1), -1);
+        configGetInt(config, sectionKey, "Skill1Mag", &(ext.data.value1), 0);
+        configGetInt(config, sectionKey, "Type", &(ext.data.paramMode), 0);
+        configGetInt(config, sectionKey, "Skill2", &(ext.data.param2), -1);
+        configGetInt(config, sectionKey, "Skill2Mag", &(ext.data.value2), 0);
+        configGetInt(config, sectionKey, "STR", &(ext.data.stats[STAT_STRENGTH]), 0);
+        configGetInt(config, sectionKey, "PER", &(ext.data.stats[STAT_PERCEPTION]), 0);
+        configGetInt(config, sectionKey, "END", &(ext.data.stats[STAT_ENDURANCE]), 0);
+        configGetInt(config, sectionKey, "CHR", &(ext.data.stats[STAT_CHARISMA]), 0);
+        configGetInt(config, sectionKey, "INT", &(ext.data.stats[STAT_INTELLIGENCE]), 0);
+        configGetInt(config, sectionKey, "AGL", &(ext.data.stats[STAT_AGILITY]), 0);
+        configGetInt(config, sectionKey, "LCK", &(ext.data.stats[STAT_LUCK]), 0);
+
+        char* str = nullptr;
+        ext.name = (configGetString(config, sectionKey, "Name", &str) && str != nullptr) ? str : "Error";
+        str = nullptr;
+        ext.description = (configGetString(config, sectionKey, "Desc", &str) && str != nullptr) ? str : "Error";
+
+        configGetInt(config, sectionKey, "Stat1", &ext.stat1, -1);
+        configGetInt(config, sectionKey, "Stat1Mag", &ext.stat1Mod, 0);
+        configGetInt(config, sectionKey, "Stat2", &ext.stat2, -1);
+        configGetInt(config, sectionKey, "Stat2Mag", &ext.stat2Mod, 0);
+        configGetInt(config, sectionKey, "Skill3", &ext.skill3, -1);
+        configGetInt(config, sectionKey, "Skill3Mod", &ext.skill3Mod, 0);
+        configGetInt(config, sectionKey, "Skill4", &ext.skill4, -1);
+        configGetInt(config, sectionKey, "Skill4Mod", &ext.skill4Mod, 0);
+        configGetInt(config, sectionKey, "Skill5", &ext.skill5, -1);
+        configGetInt(config, sectionKey, "Skill5Mod", &ext.skill5Mod, 0);
+
+        gSfallExtraPerks.push_back(std::move(ext));
+    }
+    for (auto& ext : gSfallExtraPerks) {
+        ext.data.name = ext.name.data();
+        ext.data.description = ext.description.data();
+    }
 }
 
 // 0x4966B0 perk_reset
@@ -451,12 +572,26 @@ bool perkIsHeaveHoFixApplied()
     return gHeaveHoFixApplied;
 }
 
+void perkSetLevelMod(int mod)
+{
+    if (mod < -25 || mod > 25) {
+        return;
+    }
+    gPerkLevelMod = mod;
+}
+
+int perkGetLevelMod()
+{
+    return gPerkLevelMod;
+}
+
 void perksReset()
 {
     if (gHeaveHoFixApplied) {
         gPerkDescriptions[PERK_HEAVE_HO].stats[STAT_STRENGTH] = gHeaveHoStrengthRequirement;
         gHeaveHoFixApplied = false;
     }
+    gPerkLevelMod = 0;
     perkResetRanks();
 }
 
@@ -524,23 +659,38 @@ static PerkRankData* perkGetRankData(Object* critter)
 // 0x49680C perk_can_add
 static bool perkCanAddAtLevel(Object* critter, Perk perk, int level)
 {
-    if (!perkIsValid(perk)) {
+    const PerkDescription* perkDescription = nullptr;
+    int currentRank = 0;
+
+    if (perkIsValid(perk)) {
+        perkDescription = &(gPerkDescriptions[perk]);
+        PerkRankData* ranksData = perkGetRankData(critter);
+        currentRank = ranksData->ranks[perk];
+    } else if (static_cast<int>(perk) >= PERK_COUNT && static_cast<int>(perk) < 256) {
+        const SfallExtraPerk* extra = findExtraPerk(static_cast<int>(perk));
+        if (extra == nullptr || critter != gDude) {
+            return false;
+        }
+        perkDescription = &(extra->data);
+        currentRank = sfallPerksGetFakePerkRankById(extra->id);
+    } else {
         return false;
     }
-
-    PerkDescription* perkDescription = &(gPerkDescriptions[perk]);
 
     if (perkDescription->maxRank == -1) {
         return false;
     }
 
-    PerkRankData* ranksData = perkGetRankData(critter);
-    if (ranksData->ranks[perk] >= perkDescription->maxRank) {
+    if (currentRank >= perkDescription->maxRank) {
         return false;
     }
 
     if (critter == gDude) {
-        if (level < perkDescription->minLevel) {
+        int effectiveLevel = level + gPerkLevelMod;
+        if (effectiveLevel < 0) {
+            effectiveLevel = 0;
+        }
+        if (effectiveLevel < perkDescription->minLevel) {
             return false;
         }
 
@@ -665,7 +815,7 @@ int perkAdd(Object* critter, Perk perk)
 
 bool perkCanAdd(Object* critter, Perk perk)
 {
-    return perkIsValid(perk) && perkCanAddAtLevel(critter, perk, pcGetStat(PC_STAT_LEVEL));
+    return perkCanAddAtLevel(critter, perk, pcGetStat(PC_STAT_LEVEL));
 }
 
 int perkAddAtLevel(Object* critter, Perk perk, int level)
@@ -747,11 +897,33 @@ int perkGetAvailablePerks(Object* critter, int level, Perk* perks)
     return count;
 }
 
+void perkGetAvailableExtraPerks(Object* critter, int level, std::vector<SfallFakePerk>& out)
+{
+    if (critter != gDude) {
+        return;
+    }
+    for (const auto& extra : gSfallExtraPerks) {
+        if (perkCanAddAtLevel(critter, static_cast<Perk>(extra.id), level)) {
+            SfallFakePerk fake;
+            fake.rank = 1;
+            fake.image = static_cast<int32_t>(extra.data.frmId);
+            strncpy(fake.name.data(), extra.name.c_str(), fake.name.size() - 1);
+            strncpy(fake.description.data(), extra.description.c_str(), fake.description.size() - 1);
+            fake.ownerId = 0;
+            fake.id = static_cast<int16_t>(extra.id);
+            out.push_back(fake);
+        }
+    }
+}
+
 // has_perk
 // 0x496B78 perk_level
 int perkGetRank(Object* critter, Perk perk)
 {
     if (!perkIsValid(perk)) {
+        if (critter == gDude && static_cast<int>(perk) >= PERK_COUNT && static_cast<int>(perk) < 256) {
+            return sfallPerksGetFakePerkRankById(static_cast<int>(perk));
+        }
         return 0;
     }
 
@@ -763,7 +935,8 @@ int perkGetRank(Object* critter, Perk perk)
 char* perkGetName(Perk perk)
 {
     if (!perkIsValid(perk)) {
-        return nullptr;
+        const SfallExtraPerk* extra = findExtraPerk(static_cast<int>(perk));
+        return extra != nullptr ? extra->data.name : nullptr;
     }
     return gPerkDescriptions[perk].name;
 }
@@ -771,7 +944,8 @@ char* perkGetName(Perk perk)
 int perkGetMaxRank(Perk perk)
 {
     if (!perkIsValid(perk)) {
-        return 0;
+        const SfallExtraPerk* extra = findExtraPerk(static_cast<int>(perk));
+        return extra != nullptr ? extra->data.maxRank : 0;
     }
     return gPerkDescriptions[perk].maxRank;
 }
@@ -780,7 +954,8 @@ int perkGetMaxRank(Perk perk)
 char* perkGetDescription(Perk perk)
 {
     if (!perkIsValid(perk)) {
-        return nullptr;
+        const SfallExtraPerk* extra = findExtraPerk(static_cast<int>(perk));
+        return extra != nullptr ? extra->data.description : nullptr;
     }
     return gPerkDescriptions[perk].description;
 }
@@ -789,7 +964,8 @@ char* perkGetDescription(Perk perk)
 SkillDexFrmId perkGetFrmId(Perk perk)
 {
     if (!perkIsValid(perk)) {
-        return SkillDexFrameId::Invalid;
+        const SfallExtraPerk* extra = findExtraPerk(static_cast<int>(perk));
+        return extra != nullptr ? extra->data.frmId : SkillDexFrameId::Invalid;
     }
     return gPerkDescriptions[perk].frmId;
 }
@@ -894,6 +1070,18 @@ void perkAddEffect(Object* critter, Perk perk)
     }
 
     if (!perkIsValid(perk)) {
+        const SfallExtraPerk* extra = findExtraPerk(static_cast<int>(perk));
+        if (extra == nullptr) {
+            return;
+        }
+        if (extra->data.stat != -1) {
+            applyExtraPerkStatMod(critter, extra->data.stat, extra->data.statModifier, true);
+        }
+        applyExtraPerkStatMod(critter, extra->stat1, extra->stat1Mod, true);
+        applyExtraPerkStatMod(critter, extra->stat2, extra->stat2Mod, true);
+        applyExtraPerkSkillMod(critter, extra->skill3, extra->skill3Mod, true);
+        applyExtraPerkSkillMod(critter, extra->skill4, extra->skill4Mod, true);
+        applyExtraPerkSkillMod(critter, extra->skill5, extra->skill5Mod, true);
         return;
     }
 
@@ -935,6 +1123,18 @@ void perkRemoveEffect(Object* critter, Perk perk)
     }
 
     if (!perkIsValid(perk)) {
+        const SfallExtraPerk* extra = findExtraPerk(static_cast<int>(perk));
+        if (extra == nullptr) {
+            return;
+        }
+        if (extra->data.stat != -1) {
+            applyExtraPerkStatMod(critter, extra->data.stat, extra->data.statModifier, false);
+        }
+        applyExtraPerkStatMod(critter, extra->stat1, extra->stat1Mod, false);
+        applyExtraPerkStatMod(critter, extra->stat2, extra->stat2Mod, false);
+        applyExtraPerkSkillMod(critter, extra->skill3, extra->skill3Mod, false);
+        applyExtraPerkSkillMod(critter, extra->skill4, extra->skill4Mod, false);
+        applyExtraPerkSkillMod(critter, extra->skill5, extra->skill5Mod, false);
         return;
     }
 

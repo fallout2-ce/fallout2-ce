@@ -1,5 +1,6 @@
 #include "combat.h"
 
+#include <cmath>
 #include <unordered_map>
 
 #include <limits.h>
@@ -2003,10 +2004,15 @@ static const char* gCritDataMemberKeys[CRIT_DATA_MEMBER_COUNT] = {
 };
 
 static bool gBurstModEnabled = false;
+static bool gBurstModScriptOverride = false;
 static int gBurstModCenterMultiplier = 1;
 static int gBurstModCenterDivisor = 3;
 static int gBurstModTargetMultiplier = 1;
 static int gBurstModTargetDivisor = 2;
+static int gBurstModCenterMultiplierDef = 1;
+static int gBurstModCenterDivisorDef = 3;
+static int gBurstModTargetMultiplierDef = 1;
+static int gBurstModTargetDivisorDef = 2;
 static UnarmedHitDescription gUnarmedHitDescriptions[HIT_MODE_COUNT];
 static DamageCalculationType gDamageCalculationType;
 static bool gBonusHthDamageFix;
@@ -2744,11 +2750,129 @@ Object* combatGetLastAttacker(Object* target)
     return it != gLastAttackers.end() ? it->second : nullptr;
 }
 
+struct KnockbackModifier {
+    int type;
+    double value;
+};
+
+static std::unordered_map<Object*, KnockbackModifier> gWeaponKnockbackMods;
+static std::unordered_map<Object*, KnockbackModifier> gTargetKnockbackMods;
+static std::unordered_map<Object*, KnockbackModifier> gAttackerKnockbackMods;
+
+static double applyKnockbackModifier(const std::unordered_map<Object*, KnockbackModifier>& mods, Object* object, double val)
+{
+    auto it = mods.find(object);
+    if (it == mods.end()) {
+        return val;
+    }
+    switch (it->second.type) {
+    case 0:
+        return it->second.value;
+    case 1:
+        return val * it->second.value;
+    default:
+        return val;
+    }
+}
+
+void combatSetKnockbackMod(Object* object, int type, double value, int mode)
+{
+    if (object == nullptr) {
+        return;
+    }
+    switch (mode) {
+    case 0:
+        gWeaponKnockbackMods[object] = { type, value };
+        break;
+    case 1:
+        gTargetKnockbackMods[object] = { type, value };
+        break;
+    case 2:
+        gAttackerKnockbackMods[object] = { type, value };
+        break;
+    }
+}
+
+void combatRemoveKnockbackMod(Object* object, int mode)
+{
+    if (object == nullptr) {
+        return;
+    }
+    switch (mode) {
+    case 0:
+        gWeaponKnockbackMods.erase(object);
+        break;
+    case 1:
+        gTargetKnockbackMods.erase(object);
+        break;
+    case 2:
+        gAttackerKnockbackMods.erase(object);
+        break;
+    }
+}
+
+int combatCalcKnockbackMod(int knockValue, int damage, Object* weapon, Object* attacker, Object* target)
+{
+    double result = static_cast<double>(damage) / static_cast<double>(knockValue);
+    if (weapon != nullptr) {
+        result = applyKnockbackModifier(gWeaponKnockbackMods, weapon, result);
+    }
+    if (attacker != nullptr) {
+        result = applyKnockbackModifier(gAttackerKnockbackMods, attacker, result);
+    }
+    if (target != nullptr) {
+        result = applyKnockbackModifier(gTargetKnockbackMods, target, result);
+    }
+    return static_cast<int>(std::floor(result));
+}
+
+void combatSetSpraySettings(int centerMult, int centerDiv, int targetMult, int targetDiv)
+{
+    if (centerDiv < 1) {
+        centerDiv = 1;
+    }
+    if (centerMult < 1) {
+        centerMult = 1;
+    } else if (centerMult > centerDiv) {
+        centerMult = centerDiv;
+    }
+    if (targetDiv < 1) {
+        targetDiv = 1;
+    }
+    if (targetMult < 1) {
+        targetMult = 1;
+    } else if (targetMult > targetDiv) {
+        targetMult = targetDiv;
+    }
+
+    gBurstModCenterMultiplier = centerMult;
+    gBurstModCenterDivisor = centerDiv;
+    gBurstModTargetMultiplier = targetMult;
+    gBurstModTargetDivisor = targetDiv;
+    gBurstModScriptOverride = true;
+}
+
+void combatResetSpraySettings()
+{
+    if (!gBurstModScriptOverride) {
+        return;
+    }
+    gBurstModCenterMultiplier = gBurstModCenterMultiplierDef;
+    gBurstModCenterDivisor = gBurstModCenterDivisorDef;
+    gBurstModTargetMultiplier = gBurstModTargetMultiplierDef;
+    gBurstModTargetDivisor = gBurstModTargetDivisorDef;
+    gBurstModScriptOverride = false;
+}
+
 static void combatResetHitChanceMods()
 {
     gCombatHitChanceMax = 95;
     gCombatBaseHitChanceMod = 0;
     gCritterHitChanceMods.clear();
+    gWeaponKnockbackMods.clear();
+    gTargetKnockbackMods.clear();
+    gAttackerKnockbackMods.clear();
+    combatResetSpraySettings();
 }
 
 void combatSetBlocked(bool blocked)
@@ -3881,6 +4005,7 @@ int _combat_attack(Object* attacker, Object* defender, HitMode hitMode, HitLocat
 
     // SFALL
     explosionSettingsReset();
+    combatResetSpraySettings();
 
     _combat_call_display = 1;
     _combat_cleanup_enabled = 1;
@@ -3910,7 +4035,7 @@ static bool _check_ranged_miss(Attack* attack)
     if (critter != nullptr) {
         int curr = attack->attacker->tile;
         while (curr != to) {
-            _make_straight_path_func(attack->attacker, curr, to, nullptr, &critter, 32, _obj_shoot_blocking_at);
+            _make_straight_path_func(attack->attacker, curr, to, nullptr, &critter, 32, objectShootBlockingAtHooked);
             if (critter != nullptr) {
                 if ((critter->flags & OBJECT_SHOOT_THRU) == OBJECT_NONE) {
                     if (FrmId(critter).objectType() != OBJ_TYPE_CRITTER) {
@@ -3967,7 +4092,7 @@ static int _shoot_along_path(Attack* attack, int endTile, int rounds, AnimationT
             break;
         }
 
-        _make_straight_path_func(attack->attacker, currentTile, endTile, nullptr, &critter, 32, _obj_shoot_blocking_at);
+        _make_straight_path_func(attack->attacker, currentTile, endTile, nullptr, &critter, 32, objectShootBlockingAtHooked);
 
         if (critter != nullptr) {
             if (FrmId(critter).objectType() != OBJ_TYPE_CRITTER) {
@@ -4074,7 +4199,7 @@ static Roll _compute_spray(Attack* attack, int accuracy, int* roundsHitMainTarge
     int rightRounds;
     if (anim == ANIM_FIRE_BURST) {
         // SFALL: Burst mod.
-        if (gBurstModEnabled) {
+        if (gBurstModEnabled || gBurstModScriptOverride) {
             mainTargetRounds = burstModComputeRounds(ammoQuantity, &centerRounds, &leftRounds, &rightRounds);
         } else {
             centerRounds = ammoQuantity / 3;
@@ -4308,7 +4433,7 @@ static int attackCompute(Attack* attack)
             attack->tile = tile;
 
             Object* accidentalTarget = attack->defender;
-            _make_straight_path_func(accidentalTarget, attack->defender->tile, attack->tile, nullptr, &accidentalTarget, 32, _obj_shoot_blocking_at);
+            _make_straight_path_func(accidentalTarget, attack->defender->tile, attack->tile, nullptr, &accidentalTarget, 32, objectShootBlockingAtHooked);
             if (accidentalTarget != nullptr && accidentalTarget != attack->defender) {
                 attack->tile = accidentalTarget->tile;
             } else {
@@ -5041,7 +5166,7 @@ static void attackComputeDamage(Attack* attack, int numRounds, int baseDamageMul
         if (shouldKnockback) {
             int knockbackDistanceDivisor = weaponGetPerk(attack->weapon) == PERK_WEAPON_KNOCKBACK ? 5 : 10;
 
-            *knockbackDistancePtr = *damagePtr / knockbackDistanceDivisor;
+            *knockbackDistancePtr = combatCalcKnockbackMod(knockbackDistanceDivisor, *damagePtr, attack->weapon, attack->attacker, critter);
 
             if (hasStonewall) {
                 *knockbackDistancePtr /= 2;
@@ -6306,7 +6431,7 @@ bool _combat_is_shot_blocked(Object* sourceObj, int from, int to, Object* target
     Object* obstacle = sourceObj;
     int current = from;
     while (obstacle != nullptr && current != to) {
-        _make_straight_path_func(sourceObj, current, to, nullptr, &obstacle, 32, _obj_shoot_blocking_at);
+        _make_straight_path_func(sourceObj, current, to, nullptr, &obstacle, 32, objectShootBlockingAtHooked);
         if (obstacle != nullptr) {
             if (FrmId(obstacle).objectType() != OBJ_TYPE_CRITTER && obstacle != targetObj) {
                 return true;
@@ -6732,6 +6857,12 @@ static void burstModInit()
     if (gBurstModTargetMultiplier > gBurstModTargetDivisor) {
         gBurstModTargetMultiplier = gBurstModTargetDivisor;
     }
+
+    gBurstModCenterMultiplierDef = gBurstModCenterMultiplier;
+    gBurstModCenterDivisorDef = gBurstModCenterDivisor;
+    gBurstModTargetMultiplierDef = gBurstModTargetMultiplier;
+    gBurstModTargetDivisorDef = gBurstModTargetDivisor;
+    gBurstModScriptOverride = false;
 }
 
 static int burstModComputeRounds(int totalRounds, int* centerRoundsPtr, int* leftRoundsPtr, int* rightRoundsPtr)
@@ -6748,8 +6879,13 @@ static int burstModComputeRounds(int totalRounds, int* centerRoundsPtr, int* lef
     *centerRoundsPtr = centerRounds;
 
     int leftRounds = (totalRounds - centerRounds) / 2;
+    int rightRounds = totalRounds - centerRounds - leftRounds;
+    if (leftRounds != rightRounds && randomBetween(0, 1)) {
+        leftRounds++;
+        rightRounds--;
+    }
     *leftRoundsPtr = leftRounds;
-    *rightRoundsPtr = totalRounds - centerRounds - leftRounds;
+    *rightRoundsPtr = rightRounds;
 
     int centerRoundsMultiplied = centerRounds * gBurstModTargetMultiplier;
     int mainTargetRounds = centerRoundsMultiplied / gBurstModTargetDivisor;

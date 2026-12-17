@@ -771,6 +771,41 @@ int scriptHooks_MoveCost(Object* critter, int distance, int actionPoints)
     return hook.getReturnValueAt(0).asInt();
 }
 
+static Object* runHexBlockingHook(HookType hookType, Object* excludeObj, int tile, MapElevation elevation, Object* blockingObj)
+{
+    if (scriptHooks[hookType].empty() && scriptHooksSpec[hookType].empty()) {
+        return blockingObj;
+    }
+
+    ScriptHookCall hook(hookType, 1, { excludeObj, tile, static_cast<int>(elevation), blockingObj });
+    hook.call();
+
+    if (hook.numReturnValues() <= 0) {
+        return blockingObj;
+    }
+    return hook.getReturnValueAt(0).asObject();
+}
+
+Object* scriptHooks_HexMoveBlocking(Object* excludeObj, int tile, MapElevation elevation, Object* blockingObj)
+{
+    return runHexBlockingHook(HOOK_HEXMOVEBLOCKING, excludeObj, tile, elevation, blockingObj);
+}
+
+Object* scriptHooks_HexAiBlocking(Object* excludeObj, int tile, MapElevation elevation, Object* blockingObj)
+{
+    return runHexBlockingHook(HOOK_HEXAIBLOCKING, excludeObj, tile, elevation, blockingObj);
+}
+
+Object* scriptHooks_HexShootBlocking(Object* excludeObj, int tile, MapElevation elevation, Object* blockingObj)
+{
+    return runHexBlockingHook(HOOK_HEXSHOOTBLOCKING, excludeObj, tile, elevation, blockingObj);
+}
+
+Object* scriptHooks_HexSightBlocking(Object* excludeObj, int tile, MapElevation elevation, Object* blockingObj)
+{
+    return runHexBlockingHook(HOOK_HEXSIGHTBLOCKING, excludeObj, tile, elevation, blockingObj);
+}
+
 /*
 Runs before moving items between inventory slots in dude interface. You can override the action.
 

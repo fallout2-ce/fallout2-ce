@@ -55,11 +55,10 @@ typedef enum {
     // Movement AP cost calculation. For AI triggers for every hex they move.
     HOOK_MOVECOST = 11,
 
-    // obsolete:
-    //    HOOK_HEXMOVEBLOCKING = 12,
-    //    HOOK_HEXAIBLOCKING = 13,
-    //    HOOK_HEXSHOOTBLOCKING = 14,
-    //    HOOK_HEXSIGHTBLOCKING = 15,
+    HOOK_HEXMOVEBLOCKING = 12,
+    HOOK_HEXAIBLOCKING = 13,
+    HOOK_HEXSHOOTBLOCKING = 14,
+    HOOK_HEXSIGHTBLOCKING = 15,
 
     // Weapon min/max damage calculation.
     HOOK_ITEMDAMAGE = 16,
@@ -310,10 +309,12 @@ enum class RemoveInventoryObjectHookReason {
     ItemRemovedMulti = 4563866,
     ItemDestroyed = 4543215,
     ItemDestroyMulti = 4571599,
+    ItemDestroyHidden = 4683743,
     ItemMove = 4683293,
     ItemReplace = 4686256,
     ConsumeDrug = 4666772,
     UseObj = 4666865,
+    UseObjInterface = 4833648,
     EquipArmor = 4658121,
     EquipWeapon = 4658675,
     UnloadWeapon = 4667030,
@@ -329,6 +330,8 @@ enum class RemoveInventoryObjectHookReason {
     BarterArmor = 4675656,
     BarterWeapon = 4675722,
     InventoryDropCaps = 4667295,
+    InvenDropAllCaps = 4683864,
+    InvenDropAllItem = 4684069,
     DropIntoContainer = 4678833,
 };
 
@@ -367,6 +370,10 @@ void scriptHooks_CombatTurnCombatEnd(Object* critter);
 PerceptionResult scriptHooks_WithinPerception(Object* watcher, Object* target, PerceptionType type, PerceptionResult result);
 int scriptHooks_CalcApCost(Object* critter, HitMode hitMode, bool aiming, int actionPoints, Object* weapon);
 int scriptHooks_MoveCost(Object* critter, int distance, int actionPoints);
+Object* scriptHooks_HexMoveBlocking(Object* excludeObj, int tile, MapElevation elevation, Object* blockingObj);
+Object* scriptHooks_HexAiBlocking(Object* excludeObj, int tile, MapElevation elevation, Object* blockingObj);
+Object* scriptHooks_HexShootBlocking(Object* excludeObj, int tile, MapElevation elevation, Object* blockingObj);
+Object* scriptHooks_HexSightBlocking(Object* excludeObj, int tile, MapElevation elevation, Object* blockingObj);
 int scriptHooks_ToHit(Object* attacker, Object* defender, int tile, HitMode hitMode, HitLocation hitLocation, int hitChance, int hitChanceUncapped, bool useDistance);
 Roll scriptHooks_AfterHitRoll(Object* attacker, Object** defenderPtr, HitLocation* hitLocationPtr, int hitChance, Roll roll);
 // HOOK_DEATHANIM1: true if a script picked another weapon for the death animation.

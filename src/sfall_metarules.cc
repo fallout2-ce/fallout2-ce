@@ -35,6 +35,7 @@
 #include "pipboy.h"
 #include "platform_compat.h"
 #include "proto_instance.h"
+#include "queue.h"
 #include "reaction.h"
 #include "scripts.h"
 #include "sfall_animation.h"
@@ -43,7 +44,9 @@
 #include "sfall_ini.h"
 #include "sfall_object_name.h"
 #include "sfall_opcodes.h"
+#include "sfall_perks.h"
 #include "sfall_script_hooks.h"
+#include "skill.h"
 #include "skilldex.h"
 #include "stat.h"
 #include "svga.h"
@@ -800,6 +803,8 @@ static void mf_get_text_width(OpcodeContext& ctx);
 static void mf_get_window_attribute(OpcodeContext& ctx);
 static void mf_hide_window(OpcodeContext& ctx);
 static void mf_interface_art_draw(OpcodeContext& ctx);
+static void mf_interface_overlay(OpcodeContext& ctx);
+static void mf_interface_print(OpcodeContext& ctx);
 static void mf_add_trait(OpcodeContext& ctx);
 static void mf_exec_map_update_scripts(OpcodeContext& ctx);
 static void mf_get_current_inven_size(OpcodeContext& ctx);
@@ -836,6 +841,15 @@ static void mf_remove_timer_event(OpcodeContext& ctx);
 static void mf_remove_wm_town_names(OpcodeContext& ctx);
 static void mf_rest_option_msgs(OpcodeContext& ctx);
 static void mf_set_car_intface_art(OpcodeContext& ctx);
+static void mf_get_metarule_table(OpcodeContext& ctx);
+static void mf_item_make_explosive(OpcodeContext& ctx);
+static void mf_set_drugs_data(OpcodeContext& ctx);
+static void mf_has_fake_perk_npc(OpcodeContext& ctx);
+static void mf_has_fake_trait_npc(OpcodeContext& ctx);
+static void mf_set_fake_perk_npc(OpcodeContext& ctx);
+static void mf_set_fake_trait_npc(OpcodeContext& ctx);
+static void mf_set_selectable_perk_npc(OpcodeContext& ctx);
+static void mf_set_spray_settings(OpcodeContext& ctx);
 static void mf_set_combat_free_move(OpcodeContext& ctx);
 static void mf_set_cursor_mode(OpcodeContext& ctx);
 static void mf_set_fo1_hit_chance(OpcodeContext& ctx);
@@ -901,7 +915,7 @@ const MetaruleInfo kMetarules[] = {
     { "get_ini_sections", mf_get_ini_sections, 1, 1, -1, { ARG_STRING } },
     { "get_inven_ap_cost", mf_get_inven_ap_cost, 0, 0 },
     { "get_map_enter_position", mf_get_map_enter_position, 0, 0 },
-    // {"get_metarule_table",        mf_get_metarule_table,        0, 0},
+    { "get_metarule_table", mf_get_metarule_table, 0, 0 },
     { "get_object_ai_data", mf_get_object_ai_data, 2, 2, -1, { ARG_OBJECT, ARG_INT } },
     { "get_object_data", mf_get_object_data, 2, 2, 0, { ARG_OBJECT, ARG_INT } },
     { "get_outline", mf_get_outline, 1, 1, 0, { ARG_OBJECT } },
@@ -912,18 +926,18 @@ const MetaruleInfo kMetarules[] = {
     { "get_terrain_name", mf_get_terrain_name, 0, 2, -1, { ARG_INT, ARG_INT } },
     { "get_text_width", mf_get_text_width, 1, 1, 0, { ARG_STRING } },
     { "get_window_attribute", mf_get_window_attribute, 1, 2, -1, { ARG_INT, ARG_INT } },
-    // {"has_fake_perk_npc",         mf_has_fake_perk_npc,         2, 2,  0, {ARG_OBJECT, ARG_STRING}},
-    // {"has_fake_trait_npc",        mf_has_fake_trait_npc,        2, 2,  0, {ARG_OBJECT, ARG_STRING}},
+    { "has_fake_perk_npc", mf_has_fake_perk_npc, 2, 2, 0, { ARG_OBJECT, ARG_STRING } },
+    { "has_fake_trait_npc", mf_has_fake_trait_npc, 2, 2, 0, { ARG_OBJECT, ARG_STRING } },
     { "hide_window", mf_hide_window, 0, 1, -1, { ARG_STRING } },
     { "interface_art_draw", mf_interface_art_draw, 4, 6, -1, { ARG_INT, ARG_INTSTR, ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
-    // {"interface_overlay",         mf_interface_overlay,         2, 6, -1, {ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT}},
-    // {"interface_print",           mf_interface_print,           5, 6, -1, {ARG_STRING, ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT}},
+    { "interface_overlay", mf_interface_overlay, 2, 6, -1, { ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
+    { "interface_print", mf_interface_print, 5, 6, -1, { ARG_STRING, ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
     { "intface_hide", mf_intface_hide, 0, 0 },
     { "intface_is_hidden", mf_intface_is_hidden, 0, 0 },
     { "intface_redraw", mf_intface_redraw, 0, 1 },
     { "intface_show", mf_intface_show, 0, 0 },
     { "inventory_redraw", mf_inventory_redraw, 0, 1, -1, { ARG_INT } },
-    // {"item_make_explosive",       mf_item_make_explosive,       3, 4, -1, {ARG_INT, ARG_INT, ARG_INT, ARG_INT}},
+    { "item_make_explosive", mf_item_make_explosive, 3, 4, -1, { ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
     { "item_weight", mf_item_weight, 1, 1, 0, { ARG_OBJECT } },
     { "lock_is_jammed", mf_lock_is_jammed, 1, 1, 0, { ARG_OBJECT } },
     { "loot_obj", mf_loot_obj, 0, 0 },
@@ -939,15 +953,15 @@ const MetaruleInfo kMetarules[] = {
     { "rest_option_msgs", mf_rest_option_msgs, 1, 1, -1, { ARG_INT } },
     { "reg_anim_animate_and_move", mf_reg_anim_animate_and_move, 4, 4, -1, { ARG_OBJECT, ARG_INT, ARG_INT, ARG_INT } },
     { "remove_timer_event", mf_remove_timer_event, 0, 1, -1, { ARG_INT } },
-    // {"set_spray_settings",        mf_set_spray_settings,        4, 4, -1, {ARG_INT, ARG_INT, ARG_INT, ARG_INT}},
+    { "set_spray_settings", mf_set_spray_settings, 4, 4, -1, { ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
     { "set_can_rest_on_map", mf_set_rest_on_map, 3, 3, -1, { ARG_INT, ARG_INT, ARG_INT } },
     { "set_car_intface_art", mf_set_car_intface_art, 1, 1, -1, { ARG_INT } },
     { "set_combat_free_move", mf_set_combat_free_move, 1, 1, -1, { ARG_INT } },
     { "set_cursor_mode", mf_set_cursor_mode, 1, 1, -1, { ARG_INT } },
-    // {"set_drugs_data",            mf_set_drugs_data,            3, 3, -1, {ARG_INT, ARG_INT, ARG_INT}},
+    { "set_drugs_data", mf_set_drugs_data, 3, 3, -1, { ARG_INT, ARG_INT, ARG_INT } },
     { "set_dude_obj", mf_set_dude_obj, 1, 1, -1, { ARG_ANY } },
-    // {"set_fake_perk_npc",         mf_set_fake_perk_npc,         5, 5, -1, {ARG_OBJECT, ARG_STRING, ARG_INT, ARG_INT, ARG_STRING}},
-    // {"set_fake_trait_npc",        mf_set_fake_trait_npc,        5, 5, -1, {ARG_OBJECT, ARG_STRING, ARG_INT, ARG_INT, ARG_STRING}},
+    { "set_fake_perk_npc", mf_set_fake_perk_npc, 5, 5, -1, { ARG_OBJECT, ARG_STRING, ARG_INT, ARG_INT, ARG_STRING } },
+    { "set_fake_trait_npc", mf_set_fake_trait_npc, 5, 5, -1, { ARG_OBJECT, ARG_STRING, ARG_INT, ARG_INT, ARG_STRING } },
     { "set_flags", mf_set_flags, 2, 2, -1, { ARG_OBJECT, ARG_INT } },
     { "set_fo1_hit_chance", mf_set_fo1_hit_chance, 1, 1, -1, { ARG_INT } },
     { "set_iface_tag_text", mf_set_iface_tag_text, 3, 3, -1, { ARG_INT, ARG_STRING, ARG_INT } },
@@ -963,7 +977,7 @@ const MetaruleInfo kMetarules[] = {
     { "set_rest_mode", mf_set_rest_mode, 1, 1, -1, { ARG_INT } },
     { "set_rest_option", mf_set_rest_option, 2, 2, -1, { ARG_INT, ARG_INT } },
     { "set_scr_name", mf_set_scr_name, 0, 1, -1, { ARG_STRING } },
-    // {"set_selectable_perk_npc",   mf_set_selectable_perk_npc,   5, 5, -1, {ARG_OBJECT, ARG_STRING, ARG_INT, ARG_INT, ARG_STRING}},
+    { "set_selectable_perk_npc", mf_set_selectable_perk_npc, 5, 5, -1, { ARG_OBJECT, ARG_STRING, ARG_INT, ARG_INT, ARG_STRING } },
     { "set_terrain_name", mf_set_terrain_name, 3, 3, -1, { ARG_INT, ARG_INT, ARG_STRING } },
     { "set_town_title", mf_set_town_title, 2, 2, -1, { ARG_INT, ARG_STRING } },
     { "set_unique_id", mf_set_unique_id, 1, 2, -1, { ARG_OBJECT, ARG_INT } },
@@ -1675,7 +1689,103 @@ static void mf_interface_art_draw(OpcodeContext& ctx)
 
     int width = scaledWidth >= 0 ? scaledWidth : image.getWidth();
     int height = scaledHeight >= 0 ? scaledHeight : image.getHeight();
-    ctx.setReturn(drawSfallArtImage(ctx, window, image, x, y, width, height, true, (ctx.arg(0).asInt() & 0x1000000) == 0));
+    Window* win = windowGetWindow(window);
+    unsigned char* savedBuffer = nullptr;
+    if (win != nullptr && win->overlayBuffer != nullptr) {
+        savedBuffer = win->buffer;
+        win->buffer = win->overlayBuffer;
+    }
+    int result = drawSfallArtImage(ctx, window, image, x, y, width, height, true, (ctx.arg(0).asInt() & 0x1000000) == 0);
+    if (savedBuffer != nullptr) {
+        win->buffer = savedBuffer;
+        if ((ctx.arg(0).asInt() & 0x1000000) == 0) {
+            windowRefresh(window);
+        }
+    }
+    ctx.setReturn(result);
+}
+
+static void mf_interface_print(OpcodeContext& ctx)
+{
+    int window = -1;
+    InterfaceWindowLookupResult lookup = getInterfaceWindowByType(ctx.arg(1).asInt(), window);
+    Window* win = lookup == InterfaceWindowLookupResult::Found ? windowGetWindow(window) : nullptr;
+    if (win == nullptr) {
+        ctx.printError("%s() - the game interface window is not created or invalid window type number.", ctx.name());
+        ctx.setReturn(-1);
+        return;
+    }
+
+    const char* text = ctx.arg(0).asString();
+    int x = std::max(0, ctx.arg(2).asInt());
+    int y = std::max(0, ctx.arg(3).asInt());
+    int color = ctx.arg(4).asInt();
+    int width = ctx.numArgs() > 5 ? ctx.arg(5).asInt() : 0;
+
+    int maxHeight = win->height - y;
+    int maxWidth = win->width - x;
+    if (width <= 0 || width > maxWidth) {
+        width = maxWidth;
+    }
+
+    color ^= 0x2000000;
+    if ((color & 0xFF) == 0) {
+        color |= static_cast<unsigned char>(scriptWindowGetTextColor());
+    }
+
+    unsigned char* savedBuffer = nullptr;
+    if (win->overlayBuffer != nullptr) {
+        savedBuffer = win->buffer;
+        win->buffer = win->overlayBuffer;
+    }
+
+    std::string mutableText(text != nullptr ? text : "");
+    if ((color & 0x10000) != 0) {
+        windowWrapLineWithSpacing(window, mutableText.data(), width, maxHeight, x, y, static_cast<ColorWithFlags>(0x201000F), TEXT_ALIGNMENT_LEFT, 0);
+        color ^= 0x10000;
+    }
+    int lines = windowWrapLineWithSpacing(window, mutableText.data(), width, maxHeight, x, y, static_cast<ColorWithFlags>(color), TEXT_ALIGNMENT_LEFT, 0);
+
+    if (savedBuffer != nullptr) {
+        win->buffer = savedBuffer;
+    }
+
+    if ((color & 0x1000000) == 0) {
+        windowRefresh(window);
+    }
+    ctx.setReturn(lines);
+}
+
+static void mf_interface_overlay(OpcodeContext& ctx)
+{
+    int window = -1;
+    if (getInterfaceWindowByType(ctx.arg(0).asInt(), window) != InterfaceWindowLookupResult::Found) {
+        return;
+    }
+
+    switch (ctx.arg(1).asInt()) {
+    case 0:
+        windowDestroyOverlay(window);
+        break;
+    case 1:
+        windowCreateOverlay(window);
+        break;
+    case 2:
+        if (ctx.numArgs() > 2) {
+            int w = ctx.arg(4).asInt();
+            int h = ctx.arg(5).asInt();
+            int x = ctx.arg(2).asInt();
+            int y = ctx.arg(3).asInt();
+            if (w <= 0 || h <= 0 || x < 0 || y < 0) {
+                return;
+            }
+            Rect rect = { x, y, w, h };
+            windowClearOverlay(window, &rect);
+        } else {
+            windowClearOverlay(window, nullptr);
+        }
+        break;
+    }
 }
 
 void mf_add_trait(OpcodeContext& ctx)
@@ -1712,8 +1822,63 @@ void mf_add_trait(OpcodeContext& ctx)
 
 // The player object before the first set_dude_obj call, nullptr while not swapped.
 
-// Partial port: swaps gDude only. sfall's PartyControl also moves inventory, sneak and
-// combat state, which CE does not do.
+struct RealDudeSavedState {
+    bool isSaved = false;
+    std::string pcName;
+    Trait traits[2] = { TRAIT_NONE, TRAIT_NONE };
+    Skill tagSkills[NUM_TAGGED_SKILLS] = { SKILL_NONE, SKILL_NONE, SKILL_NONE, SKILL_NONE };
+    int level = 1;
+    int experience = 0;
+    int unspentSkillPoints = 0;
+    bool wasSneaking = false;
+};
+
+static RealDudeSavedState gRealDudeState;
+
+static void saveRealDudeState()
+{
+    gRealDudeState.pcName = critterGetName(gDude);
+    traitsGetSelected(&gRealDudeState.traits[0], &gRealDudeState.traits[1]);
+    skillsGetTagged(gRealDudeState.tagSkills, NUM_TAGGED_SKILLS);
+    gRealDudeState.level = pcGetStat(PC_STAT_LEVEL);
+    gRealDudeState.experience = pcGetStat(PC_STAT_EXPERIENCE);
+    gRealDudeState.unspentSkillPoints = pcGetStat(PC_STAT_UNSPENT_SKILL_POINTS);
+    gRealDudeState.wasSneaking = dudeHasState(DUDE_STATE_SNEAKING);
+    if (gRealDudeState.wasSneaking) {
+        queueRemoveEventsByType(gDude, EVENT_TYPE_SNEAK);
+    }
+    gRealDudeState.isSaved = true;
+}
+
+static void applyControlledNpcState(Object* npc)
+{
+    Skill emptyTags[NUM_TAGGED_SKILLS] = { SKILL_NONE, SKILL_NONE, SKILL_NONE, SKILL_NONE };
+    skillsSetTagged(emptyTags, NUM_TAGGED_SKILLS);
+    traitsSetSelected(TRAIT_NONE, TRAIT_NONE);
+    int level = objectIsPartyMember(npc) ? partyMemberGetCurrentLevel(npc) : 0;
+    pcSetStat(PC_STAT_LEVEL, level);
+    pcSetStat(PC_STAT_EXPERIENCE, 0);
+    pcSetStat(PC_STAT_UNSPENT_SKILL_POINTS, 0);
+    dudeSetName(critterGetName(npc));
+}
+
+static void restoreRealDudeState()
+{
+    if (!gRealDudeState.isSaved) {
+        return;
+    }
+    dudeSetName(gRealDudeState.pcName.c_str());
+    traitsSetSelected(gRealDudeState.traits[0], gRealDudeState.traits[1]);
+    skillsSetTagged(gRealDudeState.tagSkills, NUM_TAGGED_SKILLS);
+    pcSetStat(PC_STAT_LEVEL, gRealDudeState.level);
+    pcSetStat(PC_STAT_EXPERIENCE, gRealDudeState.experience);
+    pcSetStat(PC_STAT_UNSPENT_SKILL_POINTS, gRealDudeState.unspentSkillPoints);
+    if (gRealDudeState.wasSneaking && dudeHasState(DUDE_STATE_SNEAKING)) {
+        sneakEventProcess(gDude, nullptr);
+    }
+    gRealDudeState.isSaved = false;
+}
+
 void mf_set_dude_obj(OpcodeContext& ctx)
 {
     // An object, or 0 to return control. ARG_OBJECT would reject 0.
@@ -1735,14 +1900,18 @@ void mf_set_dude_obj(OpcodeContext& ctx)
         if (gSfallRealDude != nullptr) {
             gDude = gSfallRealDude;
             gSfallRealDude = nullptr;
+            restoreRealDudeState();
         }
     } else {
         if (gSfallRealDude == nullptr) {
+            saveRealDudeState();
             gSfallRealDude = gDude;
         }
         gDude = obj;
+        applyControlledNpcState(obj);
     }
 
+    interfaceUpdateItems(false, INTERFACE_ITEM_ACTION_DEFAULT, INTERFACE_ITEM_ACTION_DEFAULT);
     if (!interfaceBarIsHidden()) {
         interfaceBarRefresh();
     }
@@ -1779,6 +1948,7 @@ void sfallMetarulesReset()
 {
     // gDude is rebuilt by new game or load, so only forget the saved pointer.
     gSfallRealDude = nullptr;
+    gRealDudeState = {};
     gSfallQuestFailures.clear();
     gSfallWorldmapHealTime = 0;
     gSfallUnjamLocksTime = 24;
@@ -2089,6 +2259,124 @@ void mf_outlined_object(OpcodeContext& ctx)
 void mf_real_dude_obj(OpcodeContext& ctx)
 {
     ctx.setReturn(gSfallRealDude != nullptr ? gSfallRealDude : gDude);
+}
+
+static void mf_get_metarule_table(OpcodeContext& ctx)
+{
+    ArrayId arrId = CreateTempArray(static_cast<int>(metaruleTable.size()), 0);
+    int index = 0;
+    for (const auto& entry : metaruleTable) {
+        SetArray(arrId, ProgramValue(index), programMakeString(ctx.program(), entry.first.c_str()), ctx.program(), false);
+        index++;
+    }
+    ctx.setReturn(arrId);
+}
+
+static void mf_item_make_explosive(OpcodeContext& ctx)
+{
+    int pid = ctx.arg(0).asInt();
+    int pidActive = ctx.arg(1).asInt();
+    int minDmg = ctx.arg(2).asInt();
+    int maxDmg = ctx.numArgs() == 4 ? ctx.arg(3).asInt() : minDmg;
+
+    if (minDmg > maxDmg) {
+        maxDmg = minDmg;
+    }
+
+    if (pid > 0 && pidActive > 0) {
+        explosiveAdd(ProtoId(pid), ProtoId(pidActive), minDmg, maxDmg);
+    } else {
+        ctx.printError("%s() - invalid PID number.", ctx.name());
+        ctx.setReturn(-1);
+    }
+}
+
+static void mf_set_drugs_data(OpcodeContext& ctx)
+{
+    int type = ctx.arg(0).asInt();
+    int pid = ctx.arg(1).asInt();
+    int val = ctx.arg(2).asInt();
+    int result = -1;
+    switch (type) {
+    case 0:
+        result = drugSetNumEffects(pid, val);
+        break;
+    case 1:
+        result = drugSetAddictTimeOff(pid, val);
+        break;
+    default:
+        ctx.printError("%s() - invalid type number.", ctx.name());
+        return;
+    }
+    if (result != 0) {
+        ctx.printError("%s() - drug PID not found.", ctx.name());
+        ctx.setReturn(-1);
+    }
+}
+
+static int32_t getNpcFakePerkOwnerId(Object* obj)
+{
+    Object* realDude = gSfallRealDude != nullptr ? gSfallRealDude : gDude;
+    return (obj == realDude || obj->id == 18000) ? 0 : obj->id;
+}
+
+static void mf_set_selectable_perk_npc(OpcodeContext& ctx)
+{
+    Object* obj = ctx.arg(0).asObject();
+    if (obj != nullptr && ProtoId(obj).objectType() == OBJ_TYPE_CRITTER && objectIsPartyMember(obj)) {
+        sfallPerksSetSelectablePerk(ctx.arg(1).asString(), ctx.arg(2).asInt(), ctx.arg(3).asInt(), ctx.arg(4).asString(), getNpcFakePerkOwnerId(obj));
+    } else {
+        ctx.setReturn(-1);
+    }
+}
+
+static void mf_set_fake_perk_npc(OpcodeContext& ctx)
+{
+    Object* obj = ctx.arg(0).asObject();
+    if (obj != nullptr && ProtoId(obj).objectType() == OBJ_TYPE_CRITTER && objectIsPartyMember(obj)) {
+        sfallPerksSetFakePerk(ctx.arg(1).asString(), ctx.arg(2).asInt(), ctx.arg(3).asInt(), ctx.arg(4).asString(), getNpcFakePerkOwnerId(obj));
+    } else {
+        ctx.setReturn(-1);
+    }
+}
+
+static void mf_set_fake_trait_npc(OpcodeContext& ctx)
+{
+    Object* obj = ctx.arg(0).asObject();
+    if (obj != nullptr && ProtoId(obj).objectType() == OBJ_TYPE_CRITTER && objectIsPartyMember(obj)) {
+        sfallPerksSetFakeTrait(ctx.arg(1).asString(), ctx.arg(2).asInt(), ctx.arg(3).asInt(), ctx.arg(4).asString(), getNpcFakePerkOwnerId(obj));
+    } else {
+        ctx.setReturn(-1);
+    }
+}
+
+static void mf_has_fake_perk_npc(OpcodeContext& ctx)
+{
+    int result = 0;
+    Object* obj = ctx.arg(0).asObject();
+    if (obj != nullptr && ProtoId(obj).objectType() == OBJ_TYPE_CRITTER && objectIsPartyMember(obj)) {
+        result = sfallPerksGetFakePerkRank(ctx.arg(1).asString(), getNpcFakePerkOwnerId(obj));
+    }
+    ctx.setReturn(result);
+}
+
+static void mf_has_fake_trait_npc(OpcodeContext& ctx)
+{
+    int result = 0;
+    Object* obj = ctx.arg(0).asObject();
+    if (obj != nullptr && ProtoId(obj).objectType() == OBJ_TYPE_CRITTER && objectIsPartyMember(obj)) {
+        result = sfallPerksGetFakeTraitRank(ctx.arg(1).asString(), getNpcFakePerkOwnerId(obj));
+    }
+    ctx.setReturn(result);
+}
+
+static void mf_set_spray_settings(OpcodeContext& ctx)
+{
+    int centerMult = ctx.arg(0).asInt();
+    int centerDiv = ctx.arg(1).asInt();
+    int targetMult = ctx.arg(2).asInt();
+    int targetDiv = ctx.arg(3).asInt();
+    combatSetSpraySettings(centerMult, centerDiv, targetMult, targetDiv);
 }
 
 void mf_set_combat_free_move(OpcodeContext& ctx)

@@ -2065,7 +2065,7 @@ int _compute_dmg_damage(int min, int max, Object* obj, int* knockbackDistancePtr
 
     if (knockbackDistancePtr != nullptr) {
         if ((obj->flags & OBJECT_MULTIHEX) == OBJECT_NONE && damageType != DAMAGE_TYPE_ELECTRICAL) {
-            *knockbackDistancePtr = damage / 10;
+            *knockbackDistancePtr = combatCalcKnockbackMod(10, damage, nullptr, nullptr, obj);
         }
     }
 
@@ -2195,7 +2195,7 @@ int actionPush(Object* obj, Object* target)
 // 0x413970
 int _action_can_talk_to(Object* obj, Object* target)
 {
-    if (pathfinderFindPath(obj, obj->tile, target->tile, nullptr, 0, _obj_sight_blocking_at) == 0) {
+    if (pathfinderFindPath(obj, obj->tile, target->tile, nullptr, 0, objectSightBlockingAtHooked) == 0) {
         return -1;
     }
 

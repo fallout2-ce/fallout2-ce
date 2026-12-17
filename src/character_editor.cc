@@ -5962,6 +5962,7 @@ static void perkDialogRefreshPerks()
 static int perkDialogShow()
 {
     perkDialogFakePerks = sfallPerksGetSelectablePerks();
+    perkGetAvailableExtraPerks(gDude, characterEditorGetPerkSelectionLevel(), perkDialogFakePerks);
     gPerkDialogTopLine = 0;
     gPerkDialogCurrentLine = 0;
     gPerkDialogCardFrmId = SkillDexFrameId::Invalid;

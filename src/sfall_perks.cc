@@ -6,6 +6,9 @@
 #include <string>
 #include <utility>
 
+#include "object.h"
+#include "perk.h"
+
 namespace fallout {
 
 // Keep all three collections, including currently unsupported traits and NPC
@@ -15,7 +18,17 @@ static constexpr size_t fakeTraitsIndex = 0;
 static constexpr size_t ownedPerksIndex = 1;
 static constexpr size_t selectablePerksIndex = 2;
 static constexpr size_t fakePerkRecordSize = 1096;
-static std::vector<std::string> selectedPerkNames;
+struct SelectedPerkRecord {
+    std::string name;
+    int32_t ownerId = 0;
+    int16_t id = -1;
+    bool addedTrait = false;
+    bool addedPerk = false;
+    bool removeSelectable = false;
+};
+
+static std::vector<SelectedPerkRecord> selectedPerkRecords;
+static int addPerkMode = 2;
 static bool hideRealPerks = false;
 static std::string perkboxTitle;
 
@@ -39,19 +52,20 @@ void sfallPerksReset()
     for (auto& collection : collections) {
         collection.clear();
     }
-    selectedPerkNames.clear();
+    selectedPerkRecords.clear();
+    addPerkMode = 2;
     hideRealPerks = false;
     perkboxTitle.clear();
 }
 
-static void setFakePerk(std::vector<SfallFakePerk>& perks, const char* name, int rank, int image, const char* description)
+static void setFakePerk(std::vector<SfallFakePerk>& perks, const char* name, int rank, int image, const char* description, int32_t ownerId)
 {
     if (name == nullptr || description == nullptr || rank < 0) {
         return;
     }
 
-    auto it = std::find_if(perks.begin(), perks.end(), [name](const SfallFakePerk& perk) {
-        return perk.ownerId == 0 && strcmp(perk.name.data(), name) == 0;
+    auto it = std::find_if(perks.begin(), perks.end(), [name, ownerId](const SfallFakePerk& perk) {
+        return perk.ownerId == ownerId && strcmp(perk.name.data(), name) == 0;
     });
     if (rank == 0) {
         if (it != perks.end()) {
@@ -65,6 +79,7 @@ static void setFakePerk(std::vector<SfallFakePerk>& perks, const char* name, int
         perks.emplace_back();
         it = perks.end() - 1;
         strncpy(it->name.data(), name, it->name.size() - 1);
+        it->ownerId = ownerId;
     }
     it->rank = rank;
     it->image = image;
@@ -74,9 +89,9 @@ static void setFakePerk(std::vector<SfallFakePerk>& perks, const char* name, int
     it->description[descriptionLimit] = '\0';
 }
 
-void sfallPerksSetFakePerk(const char* name, int rank, int image, const char* description)
+void sfallPerksSetFakePerk(const char* name, int rank, int image, const char* description, int32_t ownerId)
 {
-    setFakePerk(collections[ownedPerksIndex], name, std::min(rank, 100), image, description);
+    setFakePerk(collections[ownedPerksIndex], name, std::min(rank, 100), image, description, ownerId);
 }
 
 int sfallPerksGetFakePerkRankById(int id)
@@ -92,18 +107,18 @@ int sfallPerksGetFakePerkRankById(int id)
     return 0;
 }
 
-void sfallPerksSetFakeTrait(const char* name, int active, int image, const char* description)
+void sfallPerksSetFakeTrait(const char* name, int active, int image, const char* description, int32_t ownerId)
 {
-    setFakePerk(collections[fakeTraitsIndex], name, std::min(active, 1), image, description);
+    setFakePerk(collections[fakeTraitsIndex], name, std::min(active, 1), image, description, ownerId);
 }
 
-int sfallPerksGetFakeTraitRank(const char* name)
+int sfallPerksGetFakeTraitRank(const char* name, int32_t ownerId)
 {
     if (name == nullptr) {
         return 0;
     }
     for (const auto& trait : collections[fakeTraitsIndex]) {
-        if (trait.ownerId == 0 && strcmp(trait.name.data(), name) == 0) {
+        if (trait.ownerId == ownerId && strcmp(trait.name.data(), name) == 0) {
             return trait.rank;
         }
     }
@@ -135,9 +150,19 @@ const char* sfallPerksGetPerkboxTitle()
     return perkboxTitle.c_str();
 }
 
-void sfallPerksSetSelectablePerk(const char* name, int active, int image, const char* description)
+void sfallPerksSetSelectablePerk(const char* name, int active, int image, const char* description, int32_t ownerId)
 {
-    setFakePerk(collections[selectablePerksIndex], name, std::min(active, 1), image, description);
+    setFakePerk(collections[selectablePerksIndex], name, std::min(active, 1), image, description, ownerId);
+}
+
+void sfallPerksSetAddMode(int mode)
+{
+    addPerkMode = mode;
+}
+
+int sfallPerksGetAddMode()
+{
+    return addPerkMode;
 }
 
 void sfallPerksClearSelectablePerks()
@@ -152,28 +177,74 @@ const std::vector<SfallFakePerk>& sfallPerksGetSelectablePerks()
 
 void sfallPerksBeginSelection()
 {
-    selectedPerkNames.clear();
+    selectedPerkRecords.clear();
 }
 
 bool sfallPerksSelectPerk(const SfallFakePerk& perk)
 {
-    if (perk.ownerId != 0) {
-        return false;
+    SelectedPerkRecord rec;
+    rec.name = perk.name.data();
+    rec.ownerId = perk.ownerId;
+    rec.id = perk.id;
+
+    // Extra perks from Perks.ini (IDs 119..255) always add to owned perks and apply effects.
+    if (perk.id >= static_cast<int16_t>(PERK_COUNT)) {
+        auto& perks = collections[ownedPerksIndex];
+        auto it = std::find_if(perks.begin(), perks.end(), [&perk](const SfallFakePerk& owned) {
+            return owned.ownerId == 0 && owned.id == perk.id;
+        });
+        if (it != perks.end() && it->rank == std::numeric_limits<int32_t>::max()) {
+            return false;
+        }
+        if (it != perks.end()) {
+            it->rank++;
+        } else {
+            perks.push_back(perk);
+            perks.back().rank = 1;
+            perks.back().ownerId = 0;
+        }
+        rec.addedPerk = true;
+        selectedPerkRecords.push_back(std::move(rec));
+        if (gDude != nullptr) {
+            perkAddEffect(gDude, static_cast<Perk>(perk.id));
+        }
+        return true;
     }
-    auto& perks = collections[ownedPerksIndex];
-    auto it = std::find_if(perks.begin(), perks.end(), [&perk](const SfallFakePerk& owned) {
-        return owned.ownerId == perk.ownerId && strcmp(owned.name.data(), perk.name.data()) == 0;
-    });
-    if (it != perks.end() && it->rank == std::numeric_limits<int32_t>::max()) {
-        return false;
+
+    if (addPerkMode & 1) {
+        auto& traits = collections[fakeTraitsIndex];
+        auto it = std::find_if(traits.begin(), traits.end(), [&perk](const SfallFakePerk& existing) {
+            return existing.ownerId == perk.ownerId && strcmp(existing.name.data(), perk.name.data()) == 0;
+        });
+        if (it == traits.end()) {
+            traits.push_back(perk);
+            traits.back().rank = 1;
+            rec.addedTrait = true;
+        }
     }
-    selectedPerkNames.emplace_back(perk.name.data());
-    if (it != perks.end()) {
-        it->rank++;
-    } else {
-        perks.push_back(perk);
-        perks.back().rank = 1;
+
+    if (addPerkMode & 2) {
+        auto& perks = collections[ownedPerksIndex];
+        auto it = std::find_if(perks.begin(), perks.end(), [&perk](const SfallFakePerk& owned) {
+            return owned.ownerId == perk.ownerId && strcmp(owned.name.data(), perk.name.data()) == 0;
+        });
+        if (it != perks.end() && it->rank == std::numeric_limits<int32_t>::max()) {
+            return false;
+        }
+        if (it != perks.end()) {
+            it->rank++;
+        } else {
+            perks.push_back(perk);
+            perks.back().rank = 1;
+        }
+        rec.addedPerk = true;
     }
+
+    if (addPerkMode & 4) {
+        rec.removeSelectable = true;
+    }
+
+    selectedPerkRecords.push_back(std::move(rec));
     return true;
 }
 
@@ -181,23 +252,58 @@ void sfallPerksEndSelection(bool accepted)
 {
     if (!accepted) {
         auto& perks = collections[ownedPerksIndex];
-        for (auto selected = selectedPerkNames.rbegin(); selected != selectedPerkNames.rend(); ++selected) {
-            auto it = std::find_if(perks.begin(), perks.end(), [&selected](const SfallFakePerk& owned) {
-                return owned.ownerId == 0 && *selected == owned.name.data();
-            });
-            if (it != perks.end() && --it->rank == 0) {
-                perks.erase(it);
+        auto& traits = collections[fakeTraitsIndex];
+        for (auto itRec = selectedPerkRecords.rbegin(); itRec != selectedPerkRecords.rend(); ++itRec) {
+            if (itRec->id >= static_cast<int16_t>(PERK_COUNT)) {
+                auto it = std::find_if(perks.begin(), perks.end(), [&itRec](const SfallFakePerk& owned) {
+                    return owned.ownerId == 0 && owned.id == itRec->id;
+                });
+                if (it != perks.end() && --it->rank == 0) {
+                    perks.erase(it);
+                }
+                if (gDude != nullptr) {
+                    perkRemoveEffect(gDude, static_cast<Perk>(itRec->id));
+                }
+                continue;
+            }
+            if (itRec->addedTrait) {
+                auto it = std::find_if(traits.begin(), traits.end(), [&itRec](const SfallFakePerk& existing) {
+                    return existing.ownerId == itRec->ownerId && itRec->name == existing.name.data();
+                });
+                if (it != traits.end()) {
+                    traits.erase(it);
+                }
+            }
+            if (itRec->addedPerk) {
+                auto it = std::find_if(perks.begin(), perks.end(), [&itRec](const SfallFakePerk& owned) {
+                    return owned.ownerId == itRec->ownerId && itRec->name == owned.name.data();
+                });
+                if (it != perks.end() && --it->rank == 0) {
+                    perks.erase(it);
+                }
+            }
+        }
+    } else {
+        auto& selectable = collections[selectablePerksIndex];
+        for (const auto& rec : selectedPerkRecords) {
+            if (rec.removeSelectable) {
+                auto it = std::find_if(selectable.begin(), selectable.end(), [&rec](const SfallFakePerk& item) {
+                    return item.ownerId == rec.ownerId && rec.name == item.name.data();
+                });
+                if (it != selectable.end()) {
+                    selectable.erase(it);
+                }
             }
         }
     }
-    selectedPerkNames.clear();
+    selectedPerkRecords.clear();
 }
 
-int sfallPerksGetFakePerkRank(const char* name)
+int sfallPerksGetFakePerkRank(const char* name, int32_t ownerId)
 {
     if (name != nullptr && name[0] != '\0') {
         for (const auto& perk : collections[ownedPerksIndex]) {
-            if (perk.ownerId == 0 && strcmp(perk.name.data(), name) == 0) {
+            if (perk.ownerId == ownerId && strcmp(perk.name.data(), name) == 0) {
                 return perk.rank;
             }
         }

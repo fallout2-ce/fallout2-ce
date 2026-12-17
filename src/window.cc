@@ -1216,10 +1216,10 @@ void windowFreeWordList(char** substringList, int substringListLength)
 // Renders multiline string in the specified bounding box.
 //
 // 0x4B8854
-void windowWrapLineWithSpacing(int win, char* string, int width, int height, int x, int y, ColorWithFlags color, TextAlignment textAlignment, int spacing)
+int windowWrapLineWithSpacing(int win, char* string, int width, int height, int x, int y, ColorWithFlags color, TextAlignment textAlignment, int spacing)
 {
     if (string == nullptr) {
-        return;
+        return 0;
     }
 
     int substringListLength;
@@ -1231,6 +1231,7 @@ void windowWrapLineWithSpacing(int win, char* string, int width, int height, int
     }
 
     windowFreeWordList(substringList, substringListLength);
+    return substringListLength;
 }
 
 // Renders multiline string in the specified bounding box.

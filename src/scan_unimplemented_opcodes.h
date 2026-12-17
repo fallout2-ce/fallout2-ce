@@ -42,6 +42,10 @@ bool is_implemented_hook(int hookId)
     case 9: // HOOK_REMOVEINVENOBJ
     case 10: // HOOK_BARTERPRICE
     case 11: // HOOK_MOVECOST
+    case 12: // HOOK_HEXMOVEBLOCKING
+    case 13: // HOOK_HEXAIBLOCKING
+    case 14: // HOOK_HEXSHOOTBLOCKING
+    case 15: // HOOK_HEXSIGHTBLOCKING
     case 16: // HOOK_ITEMDAMAGE
     case 17: // HOOK_AMMOCOST
     case 18: // HOOK_USEOBJ

@@ -166,6 +166,8 @@ bool explosionEmitsLight();
 void weaponSetGrenadeExplosionRadius(int value);
 void weaponSetRocketExplosionRadius(int value);
 void explosiveAdd(const ProtoId& protoId, const ProtoId& activeProtoId, int minDamage, int maxDamage);
+int drugSetNumEffects(int pid, int numEffects);
+int drugSetAddictTimeOff(int pid, int time);
 bool explosiveIsExplosive(const ProtoId& protoId);
 bool explosiveIsActiveExplosive(const ProtoId& protoId);
 bool explosiveActivate(ProtoId& protoId);

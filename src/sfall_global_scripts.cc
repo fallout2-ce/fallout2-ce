@@ -13,6 +13,7 @@
 #include "input.h"
 #include "platform_compat.h"
 #include "scripts.h"
+#include "sfall_arrays.h"
 #include "sfall_config.h"
 #include "sfall_script_hooks.h"
 
@@ -80,6 +81,10 @@ static constexpr struct {
     { "hs_explosivetimer", HOOK_EXPLOSIVETIMER },
     { "hs_findtarget", HOOK_FINDTARGET },
     { "hs_gamemodechange", HOOK_GAMEMODECHANGE },
+    { "hs_hexaiblocking", HOOK_HEXAIBLOCKING },
+    { "hs_hexmoveblocking", HOOK_HEXMOVEBLOCKING },
+    { "hs_hexshootblocking", HOOK_HEXSHOOTBLOCKING },
+    { "hs_hexsightblocking", HOOK_HEXSIGHTBLOCKING },
     { "hs_inventorymove", HOOK_INVENTORYMOVE },
     { "hs_invenwield", HOOK_INVENWIELD },
     { "hs_itemdamage", HOOK_ITEMDAMAGE },
@@ -390,6 +395,7 @@ static void sfall_gl_scr_process_simple(int mode1, int mode2)
     // animation.cc. Resetting it only once after the whole loop means one
     // global script can disable the combat check and leak that setting into
     // later global scripts executed in the same tick. Might be better to save/restore.
+    DeleteAllTempArrays();
     animationResetCombatCheck();
 }
 
