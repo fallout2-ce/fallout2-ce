@@ -2254,7 +2254,7 @@ static void op_get_last_target(Program* program)
 {
     Object* critter = static_cast<Object*>(programStackPopPointer(program));
     if (critter != nullptr && ProtoId(critter).objectType() == OBJ_TYPE_CRITTER) {
-        programStackPushPointer(program, aiInfoGetLastTarget(critter));
+        programStackPushPointer(program, combatGetLastTarget(critter));
     } else {
         programStackPushInteger(program, 0);
     }
@@ -2334,7 +2334,7 @@ static void op_get_last_attacker(Program* program)
 {
     Object* critter = static_cast<Object*>(programStackPopPointer(program));
     if (critter != nullptr && ProtoId(critter).objectType() == OBJ_TYPE_CRITTER) {
-        programStackPushPointer(program, critter->data.critter.combat.whoHitMe);
+        programStackPushPointer(program, combatGetLastAttacker(critter));
     } else {
         programStackPushInteger(program, 0);
     }

@@ -13,12 +13,14 @@ static void* input;
 static void* pushedPointer;
 static int pushedInteger;
 static fallout::Object* lastTarget;
+static fallout::Object* lastAttacker;
 
 namespace fallout {
 void* programStackPopPointer(Program*) { return input; }
 void programStackPushPointer(Program*, void* value) { pushedPointer = value; }
 void programStackPushInteger(Program*, int value) { pushedInteger = value; }
-Object* aiInfoGetLastTarget(Object*) { return lastTarget; }
+Object* combatGetLastTarget(Object*) { return lastTarget; }
+Object* combatGetLastAttacker(Object*) { return lastAttacker; }
 } // namespace fallout
 
 int main()
@@ -28,7 +30,7 @@ int main()
     Object critter {}, other {}, item {};
     critter.pid = OBJ_TYPE_CRITTER << 24;
     item.pid = OBJ_TYPE_ITEM << 24;
-    critter.data.critter.combat.whoHitMe = &other;
+    lastAttacker = &other;
     lastTarget = &other;
 
     for (auto opcode : { op_get_last_attacker, op_get_last_target }) {

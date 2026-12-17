@@ -26,6 +26,8 @@ Object* _combat_whose_turn();
 int combatGetCombatantCount();
 void combatSetBlocked(bool blocked);
 bool combatIsBlocked();
+Object* combatGetLastTarget(Object* attacker);
+Object* combatGetLastAttacker(Object* target);
 void combatSetHitChanceMax(int percentage);
 void combatSetBaseHitChanceMod(int maxPercentage, int mod);
 void combatSetCritterHitChanceMod(Object* critter, int maxPercentage, int mod);

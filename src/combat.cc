@@ -108,6 +108,7 @@ static void _combat_begin_extra(Object* attacker);
 static void _combat_update_critters_in_los(bool enableOutline);
 static void _combat_over();
 static void combatResetHitChanceMods();
+static void combatClearAttackHistory();
 static bool _combat_add_noncoms();
 static int _compare_faster(const void* critter1Ptr, const void* critter2Ptr);
 static void _combat_sequence_init(Object* attacker, Object* defender);
@@ -2720,6 +2721,29 @@ static int gCombatHitChanceMax = 95;
 static int gCombatBaseHitChanceMod = 0;
 static std::unordered_map<Object*, CritterHitChanceMod> gCritterHitChanceMods;
 
+// Who attacked whom last in this combat, for sfall's get_last_target and
+// get_last_attacker.
+static std::unordered_map<Object*, Object*> gLastTargets;
+static std::unordered_map<Object*, Object*> gLastAttackers;
+
+static void combatClearAttackHistory()
+{
+    gLastTargets.clear();
+    gLastAttackers.clear();
+}
+
+Object* combatGetLastTarget(Object* attacker)
+{
+    const auto it = gLastTargets.find(attacker);
+    return it != gLastTargets.end() ? it->second : nullptr;
+}
+
+Object* combatGetLastAttacker(Object* target)
+{
+    const auto it = gLastAttackers.find(target);
+    return it != gLastAttackers.end() ? it->second : nullptr;
+}
+
 static void combatResetHitChanceMods()
 {
     gCombatHitChanceMax = 95;
@@ -2761,9 +2785,7 @@ void combatSetCritterHitChanceMod(Object* critter, int maxPercentage, int mod)
 // 0x421A34
 static void _combat_begin(Object* attacker)
 {
-    if (gCombatBlocked) {
-        return;
-    }
+    combatClearAttackHistory();
     _combat_turn_running = 0;
     animationStop();
     tickersRemove(_dude_fidget);
@@ -2827,9 +2849,6 @@ static void _combat_begin(Object* attacker)
 // 0x421C8C
 static void _combat_begin_extra(Object* attacker)
 {
-    if (gCombatBlocked) {
-        return;
-    }
     for (int index = 0; index < _list_total; index++) {
         _combat_update_critter_outline_for_los(_combat_list[index], 0);
     }
@@ -2939,6 +2958,7 @@ static void _combat_over()
 {
     // Before the fleeing and knocked out states are cleared below.
     testAgentHandleCombat(false, _combat_list, _list_noncom + _list_com);
+    combatClearAttackHistory();
 
     if (_game_user_wants_to_quit == GAME_QUIT_REQUEST_NONE
         || _game_user_wants_to_quit == GAME_QUIT_REQUEST_END_COMBAT) {
@@ -3794,6 +3814,9 @@ void attackInit(Attack* attack, Object* attacker, Object* defender, HitMode hitM
 // 0x422F3C
 int _combat_attack(Object* attacker, Object* defender, HitMode hitMode, HitLocation hitLocation)
 {
+    gLastTargets[attacker] = defender;
+    gLastAttackers[defender] = attacker;
+
     if (attacker != gDude && hitMode == HIT_MODE_PUNCH && randomBetween(1, 4) == 1) {
         const FrmId frmId = FrmId(attacker, ANIM_KICK_LEG);
         if (frmId.exist()) {

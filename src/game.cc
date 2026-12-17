@@ -666,7 +666,12 @@ int gameHandleKey(int eventCode, bool isInCombatMode)
     case KEY_LOWERCASE_A:
         if (interfaceBarEnabled()) {
             if (!isInCombatMode) {
-                _combat(nullptr);
+                if (combatIsBlocked()) {
+                    char message[] = "You cannot enter combat at this time.";
+                    displayMonitorAddMessage(message);
+                } else {
+                    _combat(nullptr);
+                }
             }
         }
         break;

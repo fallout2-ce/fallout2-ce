@@ -121,7 +121,6 @@ Checked against the source, 2026-12-17.
 
 | What | Missing |
 |---|---|
-| `get_last_attacker`, `get_last_target`, `block_combat` | Differ from sfall, see [`SFALL_AUDIT.md`](SFALL_AUDIT.md) |
 | `HOOK_REMOVEINVENOBJ` | Four sfall reason values are never sent |
 | `set_dude_obj` | Inventory, sneak and combat state do not move |
 | `perk_add_mode` | Only mode 2 |

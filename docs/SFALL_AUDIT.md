@@ -40,8 +40,8 @@ Two things made it worse:
 | `HOOK_SETLIGHTING` | Negative values not clamped, no map light call | fixed |
 | `HOOK_ADJUSTPOISON` | No poison damage call, second return ignored | fixed |
 | `adjust_poison` on another critter | Did nothing, sfall changes the level (upstream CE too) | fixed |
-| `get_last_attacker`, `get_last_target` | sfall records every attack, the fork reads AI state | open |
-| `block_combat` | Fork blocks all combat, sfall blocks only the player starting it | open |
+| `get_last_attacker`, `get_last_target` | sfall records every attack, the fork reads AI state | fixed |
+| `block_combat` | Fork blocks all combat, sfall blocks only the player starting it | fixed |
 
 ## Missing
 

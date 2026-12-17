@@ -1664,7 +1664,6 @@ static void testAgentHandlePerformAction(const char* command)
     testAgentSend("{\"type\":\"action_result\",\"ok\":false,\"refused\":true,\"reason\":\"unsupported_verb\"}\n");
 }
 
-
 static void testAgentHandleCommand(const char* command)
 {
     int code;
