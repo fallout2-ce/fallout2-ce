@@ -122,6 +122,10 @@ static SOCKET gTestAgentSocket = INVALID_SOCKET;
 static Uint32 gTestAgentLastHeartbeat;
 static const char* gTestAgentLastScreen;
 static std::string gTestAgentLastDialog;
+static int gTestAgentStateRevision = 0;
+static bool gTestAgentTraceBranches = false;
+static int gTestAgentDroppedEvents = 0;
+static std::map<std::string, std::string> gTestAgentLastSnapshot;
 
 struct TestAgentMouse {
     int x;
@@ -248,18 +252,51 @@ static bool testAgentRunScript(const char* path)
 static void testAgentAppendString(std::string& json, const char* text)
 {
     json += '"';
-    for (const char* ch = text != nullptr ? text : ""; *ch != '\0'; ch++) {
-        unsigned char byte = static_cast<unsigned char>(*ch);
+    const unsigned char* s = reinterpret_cast<const unsigned char*>(text != nullptr ? text : "");
+    while (*s != '\0') {
+        unsigned char byte = *s;
         if (byte == '"' || byte == '\\') {
             json += '\\';
-            json += *ch;
-        } else if (byte < 0x20 || byte >= 0x80) {
-            // Game text is not UTF-8.
+            json += static_cast<char>(byte);
+            s++;
+        } else if (byte == '\n') {
+            json += "\\n";
+            s++;
+        } else if (byte == '\r') {
+            json += "\\r";
+            s++;
+        } else if (byte == '\t') {
+            json += "\\t";
+            s++;
+        } else if (byte < 0x20) {
             char escaped[8];
             snprintf(escaped, sizeof(escaped), "\\u%04x", byte);
             json += escaped;
+            s++;
+        } else if (byte < 0x80) {
+            json += static_cast<char>(byte);
+            s++;
+        } else if ((byte & 0xE0) == 0xC0 && (s[1] & 0xC0) == 0x80) {
+            json += static_cast<char>(s[0]);
+            json += static_cast<char>(s[1]);
+            s += 2;
+        } else if ((byte & 0xF0) == 0xE0 && (s[1] & 0xC0) == 0x80 && (s[2] & 0xC0) == 0x80) {
+            json += static_cast<char>(s[0]);
+            json += static_cast<char>(s[1]);
+            json += static_cast<char>(s[2]);
+            s += 3;
+        } else if ((byte & 0xF8) == 0xF0 && (s[1] & 0xC0) == 0x80 && (s[2] & 0xC0) == 0x80 && (s[3] & 0xC0) == 0x80) {
+            json += static_cast<char>(s[0]);
+            json += static_cast<char>(s[1]);
+            json += static_cast<char>(s[2]);
+            json += static_cast<char>(s[3]);
+            s += 4;
         } else {
-            json += *ch;
+            // Single-byte legacy encoding (CP1252/Latin-1): preserve codepoint without dropping bytes.
+            char escaped[8];
+            snprintf(escaped, sizeof(escaped), "\\u%04x", byte);
+            json += escaped;
+            s++;
         }
     }
     json += '"';
@@ -867,8 +904,9 @@ void testAgentHandleScriptProc(const Object* owner, int proc, int scriptIndex)
 
     std::string line = std::string("{\"type\":\"event\",\"name\":\"script\",\"proc\":\"") + gScriptProcNames[proc] + "\",\"script\":";
     testAgentAppendString(line, script);
+    line += ",\"sid\":" + std::to_string(scriptIndex + 1);
     if (owner != nullptr) {
-        line += ",\"tile\":" + std::to_string(owner->tile) + ",\"target\":";
+        line += ",\"instance\":" + std::to_string(owner->id) + ",\"tile\":" + std::to_string(owner->tile) + ",\"target\":";
         testAgentAppendString(line, objectGetName(const_cast<Object*>(owner)));
     }
     line += "}\n";
@@ -976,6 +1014,7 @@ void testAgentHandleDoor(const Object* door, bool open)
         return;
     }
 
+    gTestAgentStateRevision++;
     std::string line = std::string("{\"type\":\"event\",\"name\":\"") + (open ? "door-opened" : "door-closed")
         + "\",\"tile\":" + std::to_string(door->tile) + "}\n";
     testAgentSend(line.c_str());
@@ -988,6 +1027,7 @@ void testAgentHandleGlobalVar(int variable, int from, int to)
         return;
     }
 
+    gTestAgentStateRevision++;
     std::string line = "{\"type\":\"event\",\"name\":\"variable\",\"id\":" + std::to_string(variable)
         + ",\"from\":" + std::to_string(from) + ",\"to\":" + std::to_string(to) + "}\n";
     testAgentSend(line.c_str());
@@ -1147,6 +1187,484 @@ static void testAgentReportDialog()
 // {"cmd":"speed","percent":1000} runs the game clock faster, 100 is normal.
 // {"cmd":"crash"} faults on purpose, to check crash recording.
 // Dialog options are chosen with the number keys.
+static bool testAgentExtractJsonString(const char* json, const char* key, std::string& out)
+{
+    std::string needle = std::string("\"") + key + "\"";
+    const char* pos = strstr(json, needle.c_str());
+    if (pos == nullptr) {
+        return false;
+    }
+    pos += needle.size();
+    while (*pos == ' ' || *pos == '\t' || *pos == ':') {
+        pos++;
+    }
+    if (*pos != '"') {
+        return false;
+    }
+    pos++;
+    out.clear();
+    while (*pos != '\0' && *pos != '"') {
+        if (*pos == '\\' && pos[1] != '\0') {
+            pos++;
+        }
+        out += *pos++;
+    }
+    return *pos == '"';
+}
+
+static bool testAgentExtractJsonInt(const char* json, const char* key, int& out)
+{
+    std::string needle = std::string("\"") + key + "\"";
+    const char* pos = strstr(json, needle.c_str());
+    if (pos == nullptr) {
+        return false;
+    }
+    pos += needle.size();
+    while (*pos == ' ' || *pos == '\t' || *pos == ':') {
+        pos++;
+    }
+    char* end = nullptr;
+    long val = strtol(pos, &end, 10);
+    if (end == pos) {
+        return false;
+    }
+    out = static_cast<int>(val);
+    return true;
+}
+
+static bool testAgentExtractJsonBool(const char* json, const char* key, bool& out)
+{
+    std::string needle = std::string("\"") + key + "\"";
+    const char* pos = strstr(json, needle.c_str());
+    if (pos == nullptr) {
+        return false;
+    }
+    pos += needle.size();
+    while (*pos == ' ' || *pos == '\t' || *pos == ':') {
+        pos++;
+    }
+    if (strncmp(pos, "true", 4) == 0 || *pos == '1') {
+        out = true;
+        return true;
+    }
+    if (strncmp(pos, "false", 5) == 0 || *pos == '0') {
+        out = false;
+        return true;
+    }
+    return false;
+}
+
+static bool testAgentExtractJsonStringArray(const char* json, const char* key, std::vector<std::string>& out)
+{
+    std::string needle = std::string("\"") + key + "\"";
+    const char* pos = strstr(json, needle.c_str());
+    if (pos == nullptr) {
+        return false;
+    }
+    pos += needle.size();
+    while (*pos == ' ' || *pos == '\t' || *pos == ':') {
+        pos++;
+    }
+    if (*pos != '[') {
+        return false;
+    }
+    pos++;
+    out.clear();
+    while (*pos != '\0' && *pos != ']') {
+        while (*pos == ' ' || *pos == '\t' || *pos == ',') {
+            pos++;
+        }
+        if (*pos != '"') {
+            break;
+        }
+        pos++;
+        std::string item;
+        while (*pos != '\0' && *pos != '"') {
+            if (*pos == '\\' && pos[1] != '\0') {
+                pos++;
+            }
+            item += *pos++;
+        }
+        if (*pos == '"') {
+            pos++;
+            out.push_back(item);
+        }
+    }
+    return true;
+}
+
+static int testAgentLookupStatId(const std::string& name)
+{
+    if (name == "strength") return STAT_STRENGTH;
+    if (name == "perception") return STAT_PERCEPTION;
+    if (name == "endurance") return STAT_ENDURANCE;
+    if (name == "charisma") return STAT_CHARISMA;
+    if (name == "intelligence") return STAT_INTELLIGENCE;
+    if (name == "agility") return STAT_AGILITY;
+    if (name == "luck") return STAT_LUCK;
+    if (name == "max_hp") return STAT_MAXIMUM_HIT_POINTS;
+    if (name == "hp") return STAT_CURRENT_HIT_POINTS;
+    char* end = nullptr;
+    long n = strtol(name.c_str(), &end, 10);
+    return (end != name.c_str() && *end == '\0' && n >= 0 && n < STAT_COUNT) ? static_cast<int>(n) : -1;
+}
+
+static int testAgentLookupSkillId(const std::string& name)
+{
+    if (name == "small_guns") return SKILL_SMALL_GUNS;
+    if (name == "big_guns") return SKILL_BIG_GUNS;
+    if (name == "energy_weapons") return SKILL_ENERGY_WEAPONS;
+    if (name == "unarmed") return SKILL_UNARMED;
+    if (name == "melee_weapons") return SKILL_MELEE_WEAPONS;
+    if (name == "throwing") return SKILL_THROWING;
+    if (name == "first_aid") return SKILL_FIRST_AID;
+    if (name == "doctor") return SKILL_DOCTOR;
+    if (name == "sneak") return SKILL_SNEAK;
+    if (name == "lockpick") return SKILL_LOCKPICK;
+    if (name == "steal") return SKILL_STEAL;
+    if (name == "traps") return SKILL_TRAPS;
+    if (name == "science") return SKILL_SCIENCE;
+    if (name == "repair") return SKILL_REPAIR;
+    if (name == "speech") return SKILL_SPEECH;
+    if (name == "barter") return SKILL_BARTER;
+    if (name == "gambling") return SKILL_GAMBLING;
+    if (name == "outdoorsman") return SKILL_OUTDOORSMAN;
+    char* end = nullptr;
+    long n = strtol(name.c_str(), &end, 10);
+    return (end != name.c_str() && *end == '\0' && n >= 0 && n < SKILL_COUNT) ? static_cast<int>(n) : -1;
+}
+
+static int testAgentLookupPerkId(const std::string& name)
+{
+    if (name == "smooth_talker") return PERK_SMOOTH_TALKER;
+    char* end = nullptr;
+    long n = strtol(name.c_str(), &end, 10);
+    return (end != name.c_str() && *end == '\0' && n >= 0) ? static_cast<int>(n) : -1;
+}
+
+// Resolves one scoped fact key into a JSON object {"status":...,"value":...} and raw comparable value string.
+static std::string testAgentReadFactJson(const std::string& key, std::string* rawValOut = nullptr)
+{
+    auto okInt = [&](int v) -> std::string {
+        if (rawValOut) *rawValOut = std::to_string(v);
+        return "{\"status\":\"ok\",\"value\":" + std::to_string(v) + "}";
+    };
+    auto okStr = [&](const char* s) -> std::string {
+        std::string quoted;
+        testAgentAppendString(quoted, s != nullptr ? s : "");
+        if (rawValOut) *rawValOut = quoted;
+        return "{\"status\":\"ok\",\"value\":" + quoted + "}";
+    };
+    auto fail = [&](const char* status, const char* detail) -> std::string {
+        std::string res = std::string("{\"status\":\"") + status + "\",\"detail\":";
+        testAgentAppendString(res, detail);
+        res += "}";
+        return res;
+    };
+
+    if (!gTestAgentInGame || gDude == nullptr) {
+        return fail("inaccessible", "not in game");
+    }
+
+    if (key.rfind("global:", 0) == 0) {
+        int id = atoi(key.c_str() + 7);
+        return okInt(gameGetGlobalVar(static_cast<GameGlobalVar>(id)));
+    }
+    if (key.rfind("map:", 0) == 0) {
+        size_t lastColon = key.rfind(':');
+        int id = atoi(key.c_str() + lastColon + 1);
+        if (lastColon > 3) {
+            std::string reqMap = key.substr(4, lastColon - 4);
+            const char* curMap = mapGetName(mapGetCurrentMap(), gDude->elevation);
+            if (curMap != nullptr && reqMap != "*" && _stricmp(reqMap.c_str(), curMap) != 0) {
+                return fail("stale", "requested map is not the active map");
+            }
+        }
+        ProgramValue pv;
+        pv.opcode = VALUE_TYPE_INT;
+        pv.integerValue = 0;
+        if (mapGetGlobalVar(id, pv) != 0) {
+            return fail("absent", "map var out of range");
+        }
+        return okInt(pv.integerValue);
+    }
+    if (key.rfind("stat:dude:", 0) == 0) {
+        int id = testAgentLookupStatId(key.substr(10));
+        if (id < 0) return fail("unsupported", "unknown stat");
+        return okInt(critterGetStat(gDude, static_cast<Stat>(id)));
+    }
+    if (key.rfind("skill:dude:", 0) == 0) {
+        int id = testAgentLookupSkillId(key.substr(11));
+        if (id < 0) return fail("unsupported", "unknown skill");
+        return okInt(skillGetValue(gDude, static_cast<Skill>(id)));
+    }
+    if (key.rfind("perk:dude:", 0) == 0) {
+        int id = testAgentLookupPerkId(key.substr(10));
+        if (id < 0) return fail("unsupported", "unknown perk");
+        return okInt(perkGetRank(gDude, static_cast<Perk>(id)));
+    }
+    if (key == "caps:dude") {
+        return okInt(itemGetTotalCaps(gDude));
+    }
+    if (key.rfind("item:dude:", 0) == 0) {
+        int pid = atoi(key.c_str() + 10);
+        int total = 0;
+        for (int i = 0; i < gDude->data.inventory.length; i++) {
+            const InventoryItem& entry = gDude->data.inventory.items[i];
+            if (entry.item != nullptr && entry.item->pid == pid) {
+                total += entry.quantity;
+            }
+        }
+        return okInt(total);
+    }
+    if (key == "location:map") {
+        return okStr(mapGetName(mapGetCurrentMap(), gDude->elevation));
+    }
+    if (key == "location:tile") {
+        return okInt(gDude->tile);
+    }
+    if (key == "location:elevation") {
+        return okInt(static_cast<int>(gDude->elevation));
+    }
+    if (key == "location:screen") {
+        return okStr(testAgentScreenName());
+    }
+    if (key.rfind("local:", 0) == 0) {
+        // local:<script>@<instance>:<var> or local:<script>:<var>
+        size_t secondColon = key.find(':', 6);
+        if (secondColon == std::string::npos) {
+            return fail("unsupported", "malformed local key");
+        }
+        std::string scope = key.substr(6, secondColon - 6);
+        int varIdx = atoi(key.c_str() + secondColon + 1);
+        std::string scriptName = scope;
+        int wantInstance = -1;
+        size_t atPos = scope.find('@');
+        if (atPos != std::string::npos) {
+            scriptName = scope.substr(0, atPos);
+            wantInstance = atoi(scope.c_str() + atPos + 1);
+        }
+        for (Object* obj = objectFindFirstAtElevation(gDude->elevation); obj != nullptr; obj = objectFindNextAtElevation()) {
+            if (obj->sid == -1) continue;
+            if (wantInstance >= 0 && obj->id != wantInstance) continue;
+            Script* scr = nullptr;
+            if (scriptGetScript(obj->sid, &scr) != 0 || scr == nullptr) continue;
+            char fname[32] = "";
+            scriptsGetFileName(scr->index, fname, sizeof(fname));
+            if (_stricmp(fname, scriptName.c_str()) == 0 || _stricmp(fname, (scriptName + ".int").c_str()) == 0) {
+                ProgramValue pv;
+                pv.opcode = VALUE_TYPE_INT;
+                pv.integerValue = 0;
+                if (scriptGetLocalVar(obj->sid, varIdx, pv) == 0) {
+                    return okInt(pv.integerValue);
+                }
+                return fail("absent", "local var out of range");
+            }
+        }
+        return fail("absent", "script instance not found on active elevation");
+    }
+    return fail("unsupported", "unmapped fact key");
+}
+
+static void testAgentHandleReadState(const char* command)
+{
+    std::vector<std::string> keys;
+    std::string singleKey;
+    if (!testAgentExtractJsonStringArray(command, "keys", keys)) {
+        if (testAgentExtractJsonString(command, "key", singleKey)) {
+            keys.push_back(singleKey);
+        }
+    }
+    std::string line = "{\"type\":\"state\",\"ok\":true,\"revision\":" + std::to_string(gTestAgentStateRevision)
+        + ",\"dropped\":" + std::to_string(gTestAgentDroppedEvents)
+        + ",\"screen\":";
+    testAgentAppendString(line, testAgentScreenName());
+    if (gTestAgentInGame && gDude != nullptr) {
+        line += ",\"map\":";
+        testAgentAppendString(line, mapGetName(mapGetCurrentMap(), gDude->elevation));
+    }
+    line += ",\"entries\":{";
+    for (size_t i = 0; i < keys.size(); i++) {
+        if (i != 0) line += ",";
+        std::string rawVal;
+        std::string entryJson = testAgentReadFactJson(keys[i], &rawVal);
+        if (!rawVal.empty()) {
+            gTestAgentLastSnapshot[keys[i]] = rawVal;
+        }
+        testAgentAppendString(line, keys[i].c_str());
+        line += ":" + entryJson;
+    }
+    line += "}}\n";
+    testAgentSend(line.c_str());
+}
+
+static void testAgentHandleStateDelta(const char* command)
+{
+    std::vector<std::string> keys;
+    testAgentExtractJsonStringArray(command, "keys", keys);
+    int sinceRev = 0;
+    testAgentExtractJsonInt(command, "since", sinceRev);
+    std::string line = "{\"type\":\"state_delta\",\"ok\":true,\"fromRevision\":" + std::to_string(sinceRev)
+        + ",\"revision\":" + std::to_string(gTestAgentStateRevision)
+        + ",\"dropped\":" + std::to_string(gTestAgentDroppedEvents)
+        + ",\"changed\":{";
+    bool firstChanged = true;
+    std::string entriesJson = "{";
+    for (size_t i = 0; i < keys.size(); i++) {
+        if (i != 0) entriesJson += ",";
+        std::string rawVal;
+        std::string entryJson = testAgentReadFactJson(keys[i], &rawVal);
+        testAgentAppendString(entriesJson, keys[i].c_str());
+        entriesJson += ":" + entryJson;
+        if (!rawVal.empty()) {
+            auto it = gTestAgentLastSnapshot.find(keys[i]);
+            if (it == gTestAgentLastSnapshot.end() || it->second != rawVal) {
+                if (!firstChanged) line += ",";
+                firstChanged = false;
+                testAgentAppendString(line, keys[i].c_str());
+                line += ":{\"before\":" + (it == gTestAgentLastSnapshot.end() ? std::string("null") : it->second)
+                    + ",\"after\":" + rawVal + "}";
+                gTestAgentLastSnapshot[keys[i]] = rawVal;
+            }
+        }
+    }
+    entriesJson += "}";
+    line += "},\"entries\":" + entriesJson + "}\n";
+    testAgentSend(line.c_str());
+}
+
+static void testAgentHandleListActions(const char* command)
+{
+    if (!gTestAgentInGame || gDude == nullptr) {
+        testAgentSend("{\"type\":\"actions\",\"ok\":false,\"reason\":\"not_in_game\"}\n");
+        return;
+    }
+    int radius = kObserveRadius;
+    testAgentExtractJsonInt(command, "radius", radius);
+
+    std::string line = "{\"type\":\"actions\",\"ok\":true,\"revision\":" + std::to_string(gTestAgentStateRevision)
+        + ",\"screen\":";
+    testAgentAppendString(line, testAgentScreenName());
+    line += ",\"map\":";
+    testAgentAppendString(line, mapGetName(mapGetCurrentMap(), gDude->elevation));
+    line += ",\"dialogOptions\":[";
+    if (gameDialogIsAwaitingChoice()) {
+        for (int idx = 0; idx < gameDialogGetOptionCount(); idx++) {
+            if (idx != 0) line += ",";
+            line += "{\"id\":" + std::to_string(idx + 1) + ",\"key\":" + std::to_string('1' + idx) + ",\"text\":";
+            testAgentAppendString(line, gameDialogGetOptionText(idx));
+            line += "}";
+        }
+    }
+    line += "],\"targets\":[";
+    bool first = true;
+    int count = 0;
+    for (Object* obj = objectFindFirstAtElevation(gDude->elevation); obj != nullptr && count < 64; obj = objectFindNextAtElevation()) {
+        if (obj == gDude) continue;
+        const char* kind = testAgentObjectKind(obj);
+        bool isExit = FrmId(obj).objectType() == OBJ_TYPE_MISC && isExitGridAt(obj->tile, gDude->elevation);
+        if (kind == nullptr && !isExit) continue;
+        int dist = tileDistanceBetween(gDude->tile, obj->tile);
+        if (dist > radius) continue;
+        if (!first) line += ",";
+        first = false;
+        count++;
+        line += "{\"id\":" + std::to_string(obj->id) + ",\"kind\":";
+        testAgentAppendString(line, isExit ? "exit" : kind);
+        line += ",\"name\":";
+        testAgentAppendString(line, objectGetName(obj));
+        line += ",\"tile\":" + std::to_string(obj->tile);
+        if (obj->sid != -1) {
+            Script* scr = nullptr;
+            if (scriptGetScript(obj->sid, &scr) == 0 && scr != nullptr) {
+                line += ",\"sid\":" + std::to_string(scr->index + 1);
+            }
+        }
+        int steps = testAgentStepsTo(obj, dist);
+        line += ",\"steps\":" + std::to_string(steps);
+        int px = 0;
+        int py = 0;
+        if (testAgentFindClickPoint(obj, &px, &py)) {
+            testAgentAppendPoint(line, px, py);
+        }
+        line += "}";
+    }
+    line += "]}\n";
+    testAgentSend(line.c_str());
+}
+
+static void testAgentHandlePathQuery(const char* command)
+{
+    if (!gTestAgentInGame || gDude == nullptr) {
+        testAgentSend("{\"type\":\"path\",\"ok\":false,\"reason\":\"not_in_game\"}\n");
+        return;
+    }
+    int tile = -1;
+    if (!testAgentExtractJsonInt(command, "tile", tile) || tile < 0) {
+        testAgentSend("{\"type\":\"path\",\"ok\":false,\"reason\":\"missing_tile\"}\n");
+        return;
+    }
+    int len = _make_path(gDude, gDude->tile, tile, nullptr, 0);
+    bool reachable = (gDude->tile == tile) || len > 0;
+    int steps = gDude->tile == tile ? 0 : (len > 0 ? len : -1);
+    int ap = steps > 0 ? critterGetMovementPointCostAdjustedForCrippledLegs(gDude, steps) : 0;
+    std::string line = "{\"type\":\"path\",\"ok\":true,\"tile\":" + std::to_string(tile)
+        + ",\"reachable\":" + (reachable ? "true" : "false")
+        + ",\"steps\":" + std::to_string(steps)
+        + ",\"ap\":" + std::to_string(ap) + "}\n";
+    testAgentSend(line.c_str());
+}
+
+static void testAgentHandlePerformAction(const char* command)
+{
+    int expectedRev = -1;
+    if (testAgentExtractJsonInt(command, "expectedRevision", expectedRev) && expectedRev != gTestAgentStateRevision) {
+        std::string line = "{\"type\":\"action_result\",\"ok\":false,\"refused\":true,\"reason\":\"stale_revision\",\"revision\":"
+            + std::to_string(gTestAgentStateRevision) + "}\n";
+        testAgentSend(line.c_str());
+        return;
+    }
+    std::string verb;
+    if (!testAgentExtractJsonString(command, "verb", verb)) {
+        testAgentSend("{\"type\":\"action_result\",\"ok\":false,\"refused\":true,\"reason\":\"missing_verb\"}\n");
+        return;
+    }
+    if (verb == "dialog_option") {
+        int option = 0;
+        if (!gameDialogIsAwaitingChoice() || !testAgentExtractJsonInt(command, "option", option)
+            || option < 1 || option > gameDialogGetOptionCount()) {
+            testAgentSend("{\"type\":\"action_result\",\"ok\":false,\"refused\":true,\"reason\":\"invalid_dialog_option\"}\n");
+            return;
+        }
+        enqueueInputEvent('1' + (option - 1));
+        gTestAgentStateRevision++;
+        std::string line = "{\"type\":\"action_result\",\"ok\":true,\"accepted\":true,\"revision\":"
+            + std::to_string(gTestAgentStateRevision) + "}\n";
+        testAgentSend(line.c_str());
+        return;
+    }
+    if (verb == "key") {
+        int code = 0;
+        if (!testAgentExtractJsonInt(command, "code", code)) {
+            testAgentSend("{\"type\":\"action_result\",\"ok\":false,\"refused\":true,\"reason\":\"missing_code\"}\n");
+            return;
+        }
+        enqueueInputEvent(code);
+        std::string line = "{\"type\":\"action_result\",\"ok\":true,\"accepted\":true,\"revision\":"
+            + std::to_string(gTestAgentStateRevision) + "}\n";
+        testAgentSend(line.c_str());
+        return;
+    }
+    if (verb == "wait") {
+        std::string line = "{\"type\":\"action_result\",\"ok\":true,\"accepted\":true,\"revision\":"
+            + std::to_string(gTestAgentStateRevision) + "}\n";
+        testAgentSend(line.c_str());
+        return;
+    }
+    testAgentSend("{\"type\":\"action_result\",\"ok\":false,\"refused\":true,\"reason\":\"unsupported_verb\"}\n");
+}
+
+
 static void testAgentHandleCommand(const char* command)
 {
     int code;
@@ -1257,7 +1775,42 @@ static void testAgentHandleCommand(const char* command)
     }
 
     if (strcmp(command, "{\"cmd\":\"hello\"}") == 0) {
-        testAgentSend("{\"type\":\"hello\",\"version\":2,\"capabilities\":[\"gvar\",\"mvar\",\"stat\",\"skill\",\"perk\",\"traits\",\"seed_rng\"]}\n");
+        testAgentSend("{\"type\":\"hello\",\"version\":3,\"capabilities\":[\"gvar\",\"mvar\",\"stat\",\"skill\",\"perk\",\"traits\",\"seed_rng\",\"read_state\",\"state_delta\",\"trace_branch\",\"list_actions\",\"path_query\",\"perform_action\"]}\n");
+        return;
+    }
+
+    if (strstr(command, "\"cmd\":\"read_state\"") != nullptr) {
+        testAgentHandleReadState(command);
+        return;
+    }
+
+    if (strstr(command, "\"cmd\":\"state_delta\"") != nullptr) {
+        testAgentHandleStateDelta(command);
+        return;
+    }
+
+    if (strstr(command, "\"cmd\":\"trace_branch\"") != nullptr) {
+        bool enabled = true;
+        testAgentExtractJsonBool(command, "enabled", enabled);
+        gTestAgentTraceBranches = enabled;
+        std::string out = std::string("{\"type\":\"trace_branch\",\"enabled\":") + (enabled ? "true" : "false")
+            + ",\"dropped\":" + std::to_string(gTestAgentDroppedEvents) + ",\"ok\":true}\n";
+        testAgentSend(out.c_str());
+        return;
+    }
+
+    if (strstr(command, "\"cmd\":\"list_actions\"") != nullptr) {
+        testAgentHandleListActions(command);
+        return;
+    }
+
+    if (strstr(command, "\"cmd\":\"path_query\"") != nullptr) {
+        testAgentHandlePathQuery(command);
+        return;
+    }
+
+    if (strstr(command, "\"cmd\":\"perform_action\"") != nullptr) {
+        testAgentHandlePerformAction(command);
         return;
     }
 

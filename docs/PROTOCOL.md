@@ -12,7 +12,7 @@ Authoritative specification for the JSON-lines protocol implemented in `src/test
   {"type":"hello","protocol":1}
   ```
 - **Polling:** commands are read non-blockingly from a ticker (`tickersAdd`), so they work across all modal loops (field, dialog, combat, world map, menus).
-- **Encoding limit:** non-ASCII bytes are currently dropped from text telemetry lines (`monitor`, `dialog`, `float`).
+- **Encoding:** valid multi-byte UTF-8 sequences are preserved in text telemetry lines (`monitor`, `dialog`, `float`), and single legacy CP1252/Latin-1 bytes (`>= 0x80`) are escaped as `\u00xx` so no bytes are dropped.
 
 > [!NOTE]
 > Inbound commands are parsed with fixed `sscanf` patterns in `testAgentHandleCommand`. Field order and spacing must match the exact forms below until the parser is upgraded.
@@ -76,7 +76,7 @@ Unknown commands return:
 | `float` | speaker info, `text` | Floating text over objects (`textObjectAdd`, `src/text_object.cc`) |
 | `popup` | `text` | Modal message box (`showMessageBox`, `src/dbox.cc`, suppressed in test mode) |
 | `issue` | `text` | Debug log lines matching error patterns (`src/debug.cc`) |
-| `event` | `name:"script"`, `proc`, `script`, `tile`, `target` | Standard script procedure dispatch (`src/scripts.cc`) |
+| `event` | `name:"script"`, `proc`, `script`, `sid`, `instance`, `tile`, `target` | Standard script procedure dispatch (`src/scripts.cc`); `sid` is 1-based `scripts.lst` index, `instance` is owner object ID |
 | `event` | `name:"door-opened" \| "door-closed"`, `tile` | Door state change (`src/proto_instance.cc`) |
 | `event` | `name:"variable"`, `id`, `from`, `to` | Global variable write (`src/game.cc`) |
 | `event` | `name:"combat-start" \| "combat-end"`, `combatants` | Combat lifecycle (`src/combat.cc`) |
@@ -100,7 +100,7 @@ All commands below require `--test-agent=<port>` and are inert during normal gam
 
 | Command | Response | Notes |
 |---|---|---|
-| `{"cmd":"hello"}` | `{"type":"hello","version":2,"capabilities":["gvar","mvar","stat","skill","perk","traits","seed_rng"]}` | Version and capability negotiation |
+| `{"cmd":"hello"}` | `{"type":"hello","version":3,"capabilities":["gvar","mvar","stat","skill","perk","traits","seed_rng","read_state","state_delta","trace_branch","list_actions","path_query","perform_action"]}` | Version and capability negotiation |
 | `{"cmd":"get_gvar","id":N}` | `{"type":"gvar","id":N,"value":V}` | Read global variable |
 | `{"cmd":"set_gvar","id":N,"value":V}` | `{"type":"gvar","id":N,"value":V,"ok":bool}` | Write global variable |
 | `{"cmd":"get_mvar","id":N}` | `{"type":"mvar","id":N,"value":V,"ok":bool}` | Read current map variable |
@@ -112,3 +112,18 @@ All commands below require `--test-agent=<port>` and are inert during normal gam
 | `{"cmd":"get_traits"}` | `{"type":"traits","trait1":T1,"trait2":T2}` | Read selected player traits |
 | `{"cmd":"set_traits","trait1":T1,"trait2":T2}` | `{"type":"traits","trait1":T1,"trait2":T2,"ok":true}` | Set selected player traits |
 | `{"cmd":"seed_rng","seed":N}` | `{"type":"seed_rng","seed":N,"ok":true}` | Seed engine PRNG (`randomSeedPrerandom`) |
+
+---
+
+## Phase 4/5 Commands (Protocol v3)
+
+All commands below use flexible key-value JSON parsing (field order independent) and respect the 4095-byte inbound line limit.
+
+| Command | Response | Notes |
+|---|---|---|
+| `{"cmd":"read_state","keys":[...]}` (or `"key":"..."`) | `{"type":"state","ok":true,"revision":R,"dropped":D,"screen":S,"map":M,"entries":{...}}` | Coherent snapshot of scoped keys (`global:`, `map:`, `stat:dude:`, `skill:dude:`, `perk:dude:`, `caps:dude`, `item:dude:`, `location:*`, `local:<script>[@<instance>]:<var>`). Distinguishes `ok`, `absent`, `inaccessible`, `stale`, `unsupported`. Never initializes unloaded maps. |
+| `{"cmd":"state_delta","since":R,"keys":[...]}` | `{"type":"state_delta","ok":true,"fromRevision":R0,"revision":R,"dropped":D,"changed":{...},"entries":{...}}` | Diffs requested keys against the previous snapshot. |
+| `{"cmd":"trace_branch","enabled":true\|false}` | `{"type":"trace_branch","enabled":bool,"dropped":D,"ok":true}` | Toggles branch/script trace correlation and reports dropped events. |
+| `{"cmd":"list_actions","radius":N}` | `{"type":"actions","ok":true,"revision":R,"screen":S,"map":M,"dialogOptions":[...],"targets":[...]}` | Lists live dialog options with stable 1-based IDs and nearby reachable targets/exits with object ID, `sid`, step count, and click point. |
+| `{"cmd":"path_query","tile":T}` | `{"type":"path","ok":true,"tile":T,"reachable":bool,"steps":N,"ap":A}` | Queries exact engine pathfinding reachability, step count, and AP cost. |
+| `{"cmd":"perform_action","verb":V,...}` | `{"type":"action_result","ok":bool,"accepted"\|"refused":true,"reason":...,"revision":R}` | Executes normal-rule actions (`dialog_option`, `key`, `wait`) with optional `expectedRevision` staleness check. |
