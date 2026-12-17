@@ -795,6 +795,8 @@ static void mf_get_text_width(OpcodeContext& ctx);
 static void mf_get_window_attribute(OpcodeContext& ctx);
 static void mf_hide_window(OpcodeContext& ctx);
 static void mf_interface_art_draw(OpcodeContext& ctx);
+static void mf_exec_map_update_scripts(OpcodeContext& ctx);
+static void mf_get_current_inven_size(OpcodeContext& ctx);
 static void mf_intface_hide(OpcodeContext& ctx);
 static void mf_intface_is_hidden(OpcodeContext& ctx);
 static void mf_intface_redraw(OpcodeContext& ctx);
@@ -873,11 +875,11 @@ const MetaruleInfo kMetarules[] = {
     { "draw_image", mf_draw_image, 1, 5, -1, { ARG_INTSTR, ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
     { "draw_image_scaled", mf_draw_image_scaled, 1, 6, -1, { ARG_INTSTR, ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
     { "encounter_detection", mf_encounter_detection, 1, 1, -1, { ARG_INT } },
-    // {"exec_map_update_scripts",   mf_exec_map_update_scripts,   0, 0},
+    { "exec_map_update_scripts", mf_exec_map_update_scripts, 0, 0 },
     { "floor2", mf_floor2, 1, 1, 0, { ARG_NUMBER } },
     { "get_can_rest_on_map", mf_get_rest_on_map, 2, 2, -1, { ARG_INT, ARG_INT } },
     { "get_combat_free_move", mf_get_combat_free_move, 0, 0 },
-    // {"get_current_inven_size",    mf_get_current_inven_size,    1, 1,  0, {ARG_OBJECT}},
+    { "get_current_inven_size", mf_get_current_inven_size, 1, 1, 0, { ARG_OBJECT } },
     { "get_cursor_mode", mf_get_cursor_mode, 0, 0 },
     { "get_flags", mf_get_flags, 1, 1, 0, { ARG_OBJECT } },
     { "get_ini_config", mf_get_ini_config, 2, 2, 0, { ARG_STRING, ARG_INT } },
@@ -1660,6 +1662,17 @@ static void mf_interface_art_draw(OpcodeContext& ctx)
     int width = scaledWidth >= 0 ? scaledWidth : image.getWidth();
     int height = scaledHeight >= 0 ? scaledHeight : image.getHeight();
     ctx.setReturn(drawSfallArtImage(ctx, window, image, x, y, width, height, true, (ctx.arg(0).asInt() & 0x1000000) == 0));
+}
+
+void mf_exec_map_update_scripts(OpcodeContext& ctx)
+{
+    scriptsExecMapUpdateProc();
+}
+
+void mf_get_current_inven_size(OpcodeContext& ctx)
+{
+    Object* obj = ctx.arg(0).asObject();
+    ctx.setReturn(obj != nullptr ? containerGetTotalSize(obj) : 0);
 }
 
 void mf_intface_hide(OpcodeContext& ctx)

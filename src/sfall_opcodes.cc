@@ -2216,6 +2216,17 @@ static void op_remove_trait(Program* program)
     }
 }
 
+static void op_graphics_funcs_available(Program* program)
+{
+    programStackPushInteger(program, 0);
+}
+
+static void op_available_global_script_types(Program* program)
+{
+    // CE supports global script modes 0..3.
+    programStackPushInteger(program, 0x0F);
+}
+
 static void op_get_kill_counter(Program* program)
 {
     int critterType = programStackPopInteger(program);
@@ -2643,6 +2654,7 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8164, op_game_loaded);
 
     // 0x8165 - bool graphics_funcs_available()
+    interpreterRegisterOpcode(0x8165, op_graphics_funcs_available);
     // 0x8166 - int  load_shader(string path)
     // 0x8167 - void free_shader(int ID)
     // 0x8168 - void activate_shader(int ID)
@@ -2661,6 +2673,7 @@ void sfallOpcodesInit()
     // 0x819b - void set_global_script_type(int type)
     interpreterRegisterOpcode(0x819B, op_set_global_script_type);
     // 0x819c - int available_global_script_types()
+    interpreterRegisterOpcode(0x819C, op_available_global_script_types);
 
     // 0x8170 - bool in_world_map()
     interpreterRegisterOpcode(0x8170, op_in_world_map);
