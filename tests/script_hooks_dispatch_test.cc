@@ -70,14 +70,14 @@ static void testOrder()
     scripts[&specSecond] = [&](Program*) { order.push_back("spec second"); };
 
     scriptHooksClear();
-    assert(scriptHooksRegister(&specFirst, HOOK_SETGLOBALVAR, 1, true));
-    assert(scriptHooksRegister(&first, HOOK_SETGLOBALVAR, 1));
-    assert(scriptHooksRegister(&specSecond, HOOK_SETGLOBALVAR, 1, true));
-    assert(scriptHooksRegister(&second, HOOK_SETGLOBALVAR, 1));
+    assert(scriptHooksRegister(&specFirst, HOOK_ADJUSTPOISON, 1, true));
+    assert(scriptHooksRegister(&first, HOOK_ADJUSTPOISON, 1));
+    assert(scriptHooksRegister(&specSecond, HOOK_ADJUSTPOISON, 1, true));
+    assert(scriptHooksRegister(&second, HOOK_ADJUSTPOISON, 1));
 
     // Normal hooks last registered first, then register_hook_proc_spec in order.
     // A later script that returns nothing keeps the earlier return.
-    assert(scriptHooks_SetGlobalVar(600, 5) == 7);
+    assert(scriptHooks_AdjustPoison(nullptr, 5) == 7);
     assert((order == std::vector<std::string> { "second", "first", "spec first", "spec second" }));
 }
 

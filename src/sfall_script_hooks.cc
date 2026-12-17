@@ -332,6 +332,24 @@ void scriptHooksExit()
     scriptHooksClear();
 }
 
+int scriptHooks_SetGlobalVar(GameGlobalVar var, int value)
+{
+    if (!gGameLoaded || scriptHooks[HOOK_SETGLOBALVAR].empty() || !globalVariableIsValid(var)) {
+        return value;
+    }
+
+    // A callback can set globals without directly reentering this hook.
+    const auto* currentHook = ScriptHookCall::current();
+    if (currentHook != nullptr && currentHook->hookType() == HOOK_SETGLOBALVAR) {
+        return value;
+    }
+
+    ScriptHookCall hook(HOOK_SETGLOBALVAR, 1, { var, value });
+    hook.call();
+
+    return hook.numReturnValues() != 0 ? hook.getReturnValueAt(0).asInt() : value;
+}
+
 /*
 Runs once every time when the game mode was changed, like opening/closing the inventory, character screen, pipboy, etc.
 
@@ -1097,18 +1115,6 @@ int scriptHooks_AdjustPoison(Object* critter, int amount)
     }
 
     return amount;
-}
-
-int scriptHooks_SetGlobalVar(int var, int value)
-{
-    ScriptHookCall hook(HOOK_SETGLOBALVAR, 1, { var, value });
-    hook.call();
-
-    if (hook.numReturnValues() > 0) {
-        value = hook.getReturnValueAt(0).asInt();
-    }
-
-    return value;
 }
 
 Roll scriptHooks_RollCheck(int eventType, Roll roll, int chance, int bonus, int randomChance)

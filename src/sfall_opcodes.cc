@@ -2550,6 +2550,10 @@ static void op_set_sfall_return(Program* program)
     const auto hookCall = hookOpcodeGetCurrentCall(opcodeName);
     if (hookCall == nullptr) return;
 
+    if (hookCall->hookType() == HOOK_SETGLOBALVAR && !value.isInt()) {
+        return;
+    }
+
     if (hookCall->numScriptReturnValues() >= hookCall->maxReturnValues()) {
         programPrintError("%s: trying to add next return value while only %d is expected", opcodeName, hookCall->maxReturnValues());
         return;

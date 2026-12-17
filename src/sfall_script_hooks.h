@@ -353,6 +353,7 @@ bool scriptHooksInit();
 void scriptHooksReset();
 void scriptHooksExit();
 
+int scriptHooks_SetGlobalVar(GameGlobalVar var, int value);
 void scriptHooks_GameModeChange(int exit, GameMode::Flags previousGameMode);
 bool scriptHooks_RestTimer(unsigned int gameTime, RestEventType eventType, int hours, int minutes);
 void scriptHooks_OnDeath(Object* critter);
@@ -376,7 +377,6 @@ int scriptHooks_UseItemOn(Object* user, Object* target, Object* objUsed);
 AnimationType scriptHooks_UseAnimObj(Object* user, Object* target, AnimationType anim);
 int scriptHooks_AdjustRads(Object* critter, int amount);
 int scriptHooks_AdjustPoison(Object* critter, int amount);
-int scriptHooks_SetGlobalVar(int var, int value);
 Roll scriptHooks_RollCheck(int eventType, Roll roll, int chance, int bonus, int randomChance);
 Object* scriptHooks_OnExplosion(int eventType, Object* attacker, int explosionTile, int checkedTile, Object* object, Object* target, bool isThrow);
 void scriptHooks_SetLighting(Object* obj, int* lightIntensity, int* lightDistance);
