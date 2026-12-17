@@ -890,6 +890,11 @@ void interfaceBarShow()
     indicatorBarRefresh();
 }
 
+bool interfaceBarIsHidden()
+{
+    return gInterfaceBarHidden;
+}
+
 // 0x45EA64 intface_enable
 void interfaceBarEnable()
 {

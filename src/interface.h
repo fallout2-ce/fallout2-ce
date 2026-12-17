@@ -50,6 +50,7 @@ int interfaceLoad(File* stream);
 int interfaceSave(File* stream);
 void interfaceBarHide();
 void interfaceBarShow();
+bool interfaceBarIsHidden();
 void interfaceBarEnable();
 void interfaceBarDisable();
 bool interfaceBarEnabled();

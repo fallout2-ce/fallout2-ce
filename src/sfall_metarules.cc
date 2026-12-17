@@ -795,7 +795,10 @@ static void mf_get_text_width(OpcodeContext& ctx);
 static void mf_get_window_attribute(OpcodeContext& ctx);
 static void mf_hide_window(OpcodeContext& ctx);
 static void mf_interface_art_draw(OpcodeContext& ctx);
+static void mf_intface_hide(OpcodeContext& ctx);
+static void mf_intface_is_hidden(OpcodeContext& ctx);
 static void mf_intface_redraw(OpcodeContext& ctx);
+static void mf_intface_show(OpcodeContext& ctx);
 static void mf_inventory_redraw(OpcodeContext& ctx);
 static void mf_item_weight(OpcodeContext& ctx);
 static void mf_loot_obj(OpcodeContext& ctx);
@@ -899,10 +902,10 @@ const MetaruleInfo kMetarules[] = {
     { "interface_art_draw", mf_interface_art_draw, 4, 6, -1, { ARG_INT, ARG_INTSTR, ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
     // {"interface_overlay",         mf_interface_overlay,         2, 6, -1, {ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT}},
     // {"interface_print",           mf_interface_print,           5, 6, -1, {ARG_STRING, ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT}},
-    // {"intface_hide",              mf_intface_hide,              0, 0},
-    // {"intface_is_hidden",         mf_intface_is_hidden,         0, 0},
+    { "intface_hide", mf_intface_hide, 0, 0 },
+    { "intface_is_hidden", mf_intface_is_hidden, 0, 0 },
     { "intface_redraw", mf_intface_redraw, 0, 1 },
-    // {"intface_show",              mf_intface_show,              0, 0},
+    { "intface_show", mf_intface_show, 0, 0 },
     { "inventory_redraw", mf_inventory_redraw, 0, 1, -1, { ARG_INT } },
     // {"item_make_explosive",       mf_item_make_explosive,       3, 4, -1, {ARG_INT, ARG_INT, ARG_INT, ARG_INT}},
     { "item_weight", mf_item_weight, 1, 1, 0, { ARG_OBJECT } },
@@ -1657,6 +1660,21 @@ static void mf_interface_art_draw(OpcodeContext& ctx)
     int width = scaledWidth >= 0 ? scaledWidth : image.getWidth();
     int height = scaledHeight >= 0 ? scaledHeight : image.getHeight();
     ctx.setReturn(drawSfallArtImage(ctx, window, image, x, y, width, height, true, (ctx.arg(0).asInt() & 0x1000000) == 0));
+}
+
+void mf_intface_hide(OpcodeContext& ctx)
+{
+    interfaceBarHide();
+}
+
+void mf_intface_show(OpcodeContext& ctx)
+{
+    interfaceBarShow();
+}
+
+void mf_intface_is_hidden(OpcodeContext& ctx)
+{
+    ctx.setReturn(interfaceBarIsHidden() ? 1 : 0);
 }
 
 void mf_intface_redraw(OpcodeContext& ctx)

@@ -1073,6 +1073,21 @@ int scriptHooks_SetGlobalVar(int var, int value)
     return value;
 }
 
+Roll scriptHooks_RollCheck(int eventType, Roll roll, int chance, int bonus, int randomRollVal)
+{
+    ScriptHookCall hook(HOOK_ROLLCHECK, 1, { eventType, static_cast<int>(roll), chance, bonus, randomRollVal });
+    hook.call();
+
+    if (hook.numReturnValues() > 0) {
+        int overridden = hook.getReturnValueAt(0).asInt();
+        if (overridden >= static_cast<int>(Roll::CriticalFailure) && overridden <= static_cast<int>(Roll::CriticalSuccess)) {
+            return static_cast<Roll>(overridden);
+        }
+    }
+
+    return roll;
+}
+
 /*
 Runs when an object is removed from a container or critter's inventory for any reason.
 

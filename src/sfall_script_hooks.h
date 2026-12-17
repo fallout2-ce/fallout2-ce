@@ -375,6 +375,7 @@ AnimationType scriptHooks_UseAnimObj(Object* user, Object* target, AnimationType
 int scriptHooks_AdjustRads(Object* critter, int amount);
 int scriptHooks_AdjustPoison(Object* critter, int amount);
 int scriptHooks_SetGlobalVar(int var, int value);
+Roll scriptHooks_RollCheck(int eventType, Roll roll, int chance, int bonus, int randomRollVal);
 void scriptHooks_RemoveInventoryObject(Object* owner, Object* item, int quantity, RemoveInventoryObjectHookReason reason, Object* target);
 void scriptHooks_ComputeDamage(Attack* attack, int numRounds, int baseDmgMult);
 void scriptHooks_BarterPrice(BarterPriceContext* ctx);
