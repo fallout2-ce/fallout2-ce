@@ -882,9 +882,12 @@ static void opCancelAll(Program* program)
 // 0x468400
 static void opIf(Program* program)
 {
+    int offset = program->instructionPointer - 2;
     ProgramValue value = programStackPopValue(program);
+    bool taken = !value.isEmpty();
+    testAgentHandleBranch(program, offset, taken);
 
-    if (!value.isEmpty()) {
+    if (taken) {
         programStackPopValue(program);
     } else {
         program->instructionPointer = programStackPopInteger(program);

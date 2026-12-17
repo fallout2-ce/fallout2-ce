@@ -91,3 +91,14 @@ Tracked for implementation after Phase 1 (Tier 1 sfall parity):
 - **Spec / interface:** JSON-lines commands documented in `docs/PROTOCOL.md` (Phase 2 Commands).
 - **How it was added:** Self-contained in `src/test_agent.cc` (`testAgentHandleCommand`), calling existing CE state APIs (`game.h`, `map.h`, `stat.h`, `skill.h`, `perk.h`, `trait.h`, `random.h`).
 - **Verification:** Clean build of `fallout2-ce.exe` (`out/build/windows-x64/Debug/fallout2-ce.exe`).
+
+---
+
+## Phase 3+: Protocol v3 State Snapshots, Action Discovery, `opIf` Branch Trace & UTF-8 Telemetry
+
+- **Name & category:** `test-agent` protocol v3 (`read_state`, `state_delta`, `trace_branch` + `opIf` branch edges, `list_actions`, `path_query`, `perform_action`, UTF-8 string telemetry, `sid`/`instance` on `event:script`)
+- **Portability tag:** `dev-only` (inert unless `--test-agent=<port>` is passed; `opIf` branch hook is a single boolean check when tracing is disabled)
+- **Use case & rationale:** Gives automated route discovery coherent snapshots and diffs across scoped variables without initializing unloaded maps, unique script-instance disambiguation, real bytecode branch coverage (`opIf`) aligned with `scanner.js` offsets, stable dialog option IDs and target lists, pathfinding cost queries, revision-checked normal-rule actions, and lossless UTF-8 / legacy-byte text telemetry.
+- **Spec / interface:** JSON-lines commands documented in `docs/PROTOCOL.md` (Phase 4/5 Commands, Protocol v3).
+- **How it was added:** `src/test_agent.h`, `src/test_agent.cc` (flexible key-value JSON extractors, `testAgentHandleReadState`, `testAgentHandleStateDelta`, `testAgentHandleListActions`, `testAgentHandlePathQuery`, `testAgentHandlePerformAction`, `testAgentHandleBranch`, UTF-8 `testAgentAppendString`), and `opIf` hook in `src/interpreter.cc`.
+- **Verification:** Clean build of `fallout2-ce.exe` (`out/build/windows-x64/RelWithDebInfo/fallout2-ce.exe`) and live Protocol v3 verification against `forked-mutantsrising-runtime`.

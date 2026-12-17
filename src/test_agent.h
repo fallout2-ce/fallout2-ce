@@ -9,6 +9,7 @@ struct SDL_Window;
 namespace fallout {
 
 typedef struct Object Object;
+typedef struct Program Program;
 
 // Test agent for unattended runs. Does nothing unless the game is started with
 // `--test-agent=<port>`. It connects to a driver on localhost and talks JSON
@@ -56,6 +57,8 @@ void testAgentHandleHook(int hookType, int scriptCount, const char* argsJson, co
 // and for every power of two after it, with the running count and the first
 // and last time. A summary of repeated errors is sent when the game exits.
 void testAgentHandleScriptError(const char* message);
+// One event per unique (script, bytecode offset, taken) branch edge when trace_branch is enabled.
+void testAgentHandleBranch(const Program* program, int offset, bool taken);
 void testAgentSetMainMenu(bool active);
 void testAgentSetInGame(bool active);
 

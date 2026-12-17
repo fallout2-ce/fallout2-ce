@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,7 @@
 #include <lodepng.h>
 
 #include "animation.h"
+#include "character_editor.h"
 #include "combat.h"
 #include "critter.h"
 #include "debug.h"
@@ -125,6 +127,7 @@ static std::string gTestAgentLastDialog;
 static int gTestAgentStateRevision = 0;
 static bool gTestAgentTraceBranches = false;
 static int gTestAgentDroppedEvents = 0;
+static std::set<std::string> gTestAgentSeenBranches;
 static std::map<std::string, std::string> gTestAgentLastSnapshot;
 
 struct TestAgentMouse {
@@ -1063,6 +1066,23 @@ static void testAgentSendScriptError(const char* name, const TestAgentScriptErro
     testAgentSend(line.c_str());
 }
 
+void testAgentHandleBranch(const Program* program, int offset, bool taken)
+{
+    if (!gTestAgentTraceBranches || !testAgentIsActive() || program == nullptr || program->name == nullptr) {
+        return;
+    }
+
+    std::string key = std::string(program->name) + "|" + std::to_string(offset) + "|" + (taken ? "1" : "0");
+    if (!gTestAgentSeenBranches.insert(key).second) {
+        return;
+    }
+
+    std::string line = "{\"type\":\"event\",\"name\":\"branch\",\"script\":";
+    testAgentAppendString(line, program->name);
+    line += ",\"offset\":" + std::to_string(offset) + ",\"taken\":" + (taken ? "true" : "false") + "}\n";
+    testAgentSend(line.c_str());
+}
+
 void testAgentHandleScriptError(const char* message)
 {
     if (!testAgentIsActive()) {
@@ -1790,9 +1810,15 @@ static void testAgentHandleCommand(const char* command)
 
     if (strstr(command, "\"cmd\":\"trace_branch\"") != nullptr) {
         bool enabled = true;
+        bool reset = false;
         testAgentExtractJsonBool(command, "enabled", enabled);
+        testAgentExtractJsonBool(command, "reset", reset);
+        if (reset || (enabled && !gTestAgentTraceBranches)) {
+            gTestAgentSeenBranches.clear();
+        }
         gTestAgentTraceBranches = enabled;
         std::string out = std::string("{\"type\":\"trace_branch\",\"enabled\":") + (enabled ? "true" : "false")
+            + ",\"edges\":" + std::to_string(gTestAgentSeenBranches.size())
             + ",\"dropped\":" + std::to_string(gTestAgentDroppedEvents) + ",\"ok\":true}\n";
         testAgentSend(out.c_str());
         return;
@@ -1873,7 +1899,56 @@ static void testAgentHandleCommand(const char* command)
         return;
     }
 
+    if (strcmp(command, "{\"cmd\":\"editor\"}") == 0) {
+        if (!gTestAgentInGame || gDude == nullptr) {
+            testAgentSend("{\"type\":\"editor\",\"ok\":false}\n");
+            return;
+        }
+        CharacterEditorView view = characterEditorView();
+        std::string out = "{\"type\":\"editor\",\"ok\":true";
+        out += view.open ? ",\"open\":true" : ",\"open\":false";
+        out += view.creation ? ",\"creation\":true" : ",\"creation\":false";
+        out += view.perkDialog ? ",\"perkDialog\":true" : ",\"perkDialog\":false";
+        out += ",\"unspent\":" + std::to_string(view.unspent);
+        out += ",\"level\":" + std::to_string(view.level);
+        out += ",\"owed\":" + std::to_string(view.owed);
+        out += view.levelUp ? ",\"levelUp\":true" : ",\"levelUp\":false";
+        out += ",\"options\":[";
+        for (size_t index = 0; index < view.options.size(); index++) {
+            if (index != 0) {
+                out += ",";
+            }
+            out += std::to_string(view.options[index]);
+        }
+        out += "]";
+        if (view.current < 0) {
+            out += ",\"current\":null";
+        } else {
+            out += ",\"current\":" + std::to_string(view.current);
+        }
+        out += "}\n";
+        testAgentSend(out.c_str());
+        return;
+    }
+
     int skillId;
+    if (sscanf(command, "{\"cmd\":\"skill_add\",\"skill\":%d}", &skillId) == 1) {
+        CharacterEditorView view = gTestAgentInGame && gDude != nullptr ? characterEditorView() : CharacterEditorView {};
+        bool allowed = gTestAgentInGame && gDude != nullptr && view.open && !view.creation && !view.perkDialog;
+        int code = -1;
+        int value = 0;
+        int unspent = view.unspent;
+        if (allowed) {
+            code = skillAdd(gDude, static_cast<Skill>(skillId));
+            value = skillIsValid(skillId) ? skillGetValue(gDude, static_cast<Skill>(skillId)) : 0;
+            unspent = pcGetStat(PC_STAT_UNSPENT_SKILL_POINTS);
+        }
+        char out[192];
+        snprintf(out, sizeof(out), "{\"type\":\"skill_add\",\"ok\":%s,\"code\":%d,\"value\":%d,\"unspent\":%d}\n", (allowed && code == 0) ? "true" : "false", code, value, unspent);
+        testAgentSend(out);
+        return;
+    }
+
     if (sscanf(command, "{\"cmd\":\"get_skill\",\"skill\":%d}", &skillId) == 1) {
         bool ok = gTestAgentInGame && gDude != nullptr && skillId >= 0 && skillId < SKILL_COUNT;
         int val = ok ? skillGetValue(gDude, static_cast<Skill>(skillId)) : 0;
@@ -2120,6 +2195,10 @@ void testAgentHandleGlobalVar(int variable, int from, int to)
 }
 
 void testAgentHandleScriptError(const char* message)
+{
+}
+
+void testAgentHandleBranch(const Program* program, int offset, bool taken)
 {
 }
 
