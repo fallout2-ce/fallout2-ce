@@ -39,6 +39,7 @@
 #include "scheduler.h"
 #include "script_sound.h"
 #include "scripts.h"
+#include "sfall_metarules.h"
 #include "settings.h"
 #include "sfall_callbacks.h"
 #include "svga.h"
@@ -1198,7 +1199,9 @@ int mapLoadSaved(char* fileName)
     int rc = mapLoadByName(mapName);
 
     if (gameTimeGetTime() >= gMapHeader.lastVisitTime) {
-        if (((gameTimeGetTime() - gMapHeader.lastVisitTime) / GAME_TIME_TICKS_PER_HOUR) >= 24) {
+        int unjamHours = sfallGetUnjamLocksTime();
+        if (unjamHours > 0
+            && ((gameTimeGetTime() - gMapHeader.lastVisitTime) / GAME_TIME_TICKS_PER_HOUR) >= static_cast<unsigned int>(unjamHours)) {
             objectUnjamAll();
         }
 

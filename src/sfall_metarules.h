@@ -33,6 +33,7 @@ class Program;
 
 void sfall_metarule(Program* program, int args);
 void mf_string_format(OpcodeContext& ctx);
+int sfallGetUnjamLocksTime();
 
 } // namespace fallout
 

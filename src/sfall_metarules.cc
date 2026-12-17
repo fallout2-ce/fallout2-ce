@@ -1731,6 +1731,11 @@ void mf_set_unjam_locks_time(OpcodeContext& ctx)
     }
 }
 
+int sfallGetUnjamLocksTime()
+{
+    return gSfallUnjamLocksTime;
+}
+
 void mf_get_map_enter_position(OpcodeContext& ctx)
 {
     ArrayId arrayId = CreateTempArray(3, 0);
