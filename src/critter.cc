@@ -318,6 +318,8 @@ int critterAdjustPoison(Object* critter, int amount)
         return -1;
     }
 
+    amount = scriptHooks_AdjustPoison(critter, amount);
+
     if (amount > 0) {
         // Take poison resistance into account.
         amount -= amount * critterGetStat(critter, STAT_POISON_RESISTANCE) / 100;

@@ -1030,6 +1030,8 @@ int gameSetGlobalVar(GameGlobalVar var, int value)
         return -1;
     }
 
+    value = scriptHooks_SetGlobalVar(static_cast<int>(var), value);
+
     if (gGameGlobalVars[var] != value) {
         testAgentHandleGlobalVar(static_cast<int>(var), gGameGlobalVars[var], value);
     }

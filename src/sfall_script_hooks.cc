@@ -1049,6 +1049,30 @@ int scriptHooks_AdjustRads(Object* critter, int amount)
     return amount;
 }
 
+int scriptHooks_AdjustPoison(Object* critter, int amount)
+{
+    ScriptHookCall hook(HOOK_ADJUSTPOISON, 1, { critter, amount });
+    hook.call();
+
+    if (hook.numReturnValues() > 0) {
+        amount = hook.getReturnValueAt(0).asInt();
+    }
+
+    return amount;
+}
+
+int scriptHooks_SetGlobalVar(int var, int value)
+{
+    ScriptHookCall hook(HOOK_SETGLOBALVAR, 1, { var, value });
+    hook.call();
+
+    if (hook.numReturnValues() > 0) {
+        value = hook.getReturnValueAt(0).asInt();
+    }
+
+    return value;
+}
+
 /*
 Runs when an object is removed from a container or critter's inventory for any reason.
 

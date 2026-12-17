@@ -68,7 +68,7 @@ Implemented in priority order as mods or tests exercise them.
 | World, locks & objects | `get/set_map_enter_position`, `exec_map_update_scripts`, `set_worldmap_heal_time`, `lock_is_jammed`, `unjam_lock`, `set_unjam_locks_time`, `set_dude_obj`, `item_make_explosive`, `set_drugs_data`, `set_quest_failure_value`, `get_current_inven_size`, `available_global_script_types` | `gap` |
 | UI & overlays | `intface_hide`, `intface_show`, `intface_is_hidden`, `interface_print`, `interface_overlay` (`overlay_*`), `get/set_viewport_x/y`, `set_palette`, `force_graphics_refresh`, `graphics_funcs_available` | `gap` |
 | Hero Appearance | `set_dm_model`, `set_df_model`, `hero_select_win`, `set_hero_race`, `set_hero_style` | `gap` |
-| Missing hooks (high) | `HOOK_SETGLOBALVAR`, `HOOK_SNEAK`, `HOOK_ROLLCHECK`, `HOOK_ADJUSTPOISON`, `HOOK_ONEXPLOSION`, `HOOK_SUBCOMBATDAMAGE`, `HOOK_CARTRAVEL` | `gap` |
+| Missing hooks (high) | `HOOK_SETGLOBALVAR` (implemented), `HOOK_ADJUSTPOISON` (implemented), `HOOK_SNEAK`, `HOOK_ROLLCHECK`, `HOOK_ONEXPLOSION`, `HOOK_SUBCOMBATDAMAGE`, `HOOK_CARTRAVEL` | `in-progress` |
 | Missing hooks (medium) | `HOOK_FINDTARGET`, `HOOK_TARGETOBJECT`, `HOOK_BESTWEAPON`, `HOOK_BUILDSFXWEAPON`, `HOOK_SETLIGHTING` | `gap` |
 | Missing hooks (legacy) | `HOOK_DEATHANIM1` | `gap` |
 

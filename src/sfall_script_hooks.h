@@ -140,7 +140,7 @@ typedef enum {
     // Random encounter occurs. Override map or cancel the encounter.
     HOOK_ENCOUNTER = 43,
 
-    //    HOOK_ADJUSTPOISON = 44,
+    HOOK_ADJUSTPOISON = 44,
     // A critter's radiation level is changed.
     HOOK_ADJUSTRADS = 45,
 
@@ -373,6 +373,8 @@ int scriptHooks_UseItem(Object* user, Object* objUsed);
 int scriptHooks_UseItemOn(Object* user, Object* target, Object* objUsed);
 AnimationType scriptHooks_UseAnimObj(Object* user, Object* target, AnimationType anim);
 int scriptHooks_AdjustRads(Object* critter, int amount);
+int scriptHooks_AdjustPoison(Object* critter, int amount);
+int scriptHooks_SetGlobalVar(int var, int value);
 void scriptHooks_RemoveInventoryObject(Object* owner, Object* item, int quantity, RemoveInventoryObjectHookReason reason, Object* target);
 void scriptHooks_ComputeDamage(Attack* attack, int numRounds, int baseDmgMult);
 void scriptHooks_BarterPrice(BarterPriceContext* ctx);
