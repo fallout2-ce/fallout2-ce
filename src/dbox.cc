@@ -21,6 +21,7 @@
 #include "platform_compat.h"
 #include "scheduler.h"
 #include "svga.h"
+#include "test_agent.h"
 #include "text_font.h"
 #include "window_manager.h"
 #include "word_wrap.h"
@@ -657,6 +658,8 @@ const char* showDescriptionInputDialog(const char* title, const char* currentInp
 int showDialogBox(const char* title, const char** body, int bodyLength, int x, int y, ColorWithFlags titleColor, const char* secondaryButtonText, ColorWithFlags bodyColor, DialogBoxOptions flags)
 {
     using namespace fallout::dbox;
+
+    testAgentHandlePopup(title, body, bodyLength);
 
     MessageList messageList;
     MessageListItem messageListItem;

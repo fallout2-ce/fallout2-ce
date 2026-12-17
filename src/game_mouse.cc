@@ -354,7 +354,6 @@ static int gameMouse3dSetFlatFrmId(const InterfaceFrmId& frmId, Rect* rect);
 static int gameMouseUpdateHexCursorFid(Rect* rect);
 static int _gmouse_3d_move_to(int x, int y, MapElevation elevation, Rect* rect);
 static int gameMouseHandleScrolling(int x, int y, MouseCursorType cursor);
-static int objectIsDoor(Object* object);
 static bool gameMouseClickOnInterfaceBar();
 static bool gameMouseLongPressUsesLootActionForCritter(Object* object);
 static void gameMouseLandingMarkerInit();
@@ -1780,6 +1779,11 @@ Object* gameMouseGetObjectUnderCursor(ObjectType objectType, bool includeDude, M
     int mouseY;
     mouseGetPosition(&mouseX, &mouseY);
 
+    return gameMouseGetObjectAt(mouseX, mouseY, objectType, includeDude, elevation);
+}
+
+Object* gameMouseGetObjectAt(int mouseX, int mouseY, ObjectType objectType, bool includeDude, MapElevation elevation)
+{
     bool intersectsRoof = false;
     if (objectType == -1) {
         if (_square_roof_intersect(mouseX, mouseY, elevation)) {

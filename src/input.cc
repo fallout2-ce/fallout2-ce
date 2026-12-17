@@ -18,6 +18,7 @@
 #include "sfall_kb_helpers.h"
 #include "sfall_script_hooks.h"
 #include "svga.h"
+#include "test_agent.h"
 #include "text_font.h"
 #include "touch.h"
 #include "win32.h"
@@ -390,6 +391,11 @@ void tickersDisable()
 // 0x4C8F4C
 void takeScreenshot()
 {
+    takeScreenshot(gScreenshotHandler);
+}
+
+void takeScreenshot(ScreenshotHandler* handler)
+{
     int width = _scr_size.right - _scr_size.left + 1;
     int height = _scr_size.bottom - _scr_size.top + 1;
     gScreenshotBuffer = (unsigned char*)internal_malloc(static_cast<size_t>(width) * height);
@@ -407,7 +413,7 @@ void takeScreenshot()
     // Save screenshots with the palette currently presented on screen so the
     // exported colors match brightness-adjusted rendering.
     unsigned char* palette = gSdlSurface != nullptr ? directDrawGetPalette() : _getSystemPalette();
-    gScreenshotHandler(width, height, gScreenshotBuffer, palette);
+    handler(width, height, gScreenshotBuffer, palette);
     internal_free(gScreenshotBuffer);
 }
 
@@ -1023,6 +1029,16 @@ void _GNW95_process_message()
             continue;
         }
 
+        // A test run ignores the real mouse and focus changes. Keys are
+        // filtered below, scripts must still be able to send their own.
+        if (testAgentIsActive()
+            && ((e.type >= SDL_MOUSEMOTION && e.type <= SDL_MOUSEWHEEL)
+                || (e.type >= SDL_FINGERDOWN && e.type <= SDL_FINGERMOTION)
+                || (e.type == SDL_WINDOWEVENT
+                    && (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED || e.window.event == SDL_WINDOWEVENT_FOCUS_LOST)))) {
+            continue;
+        }
+
         switch (e.type) {
         case SDL_MOUSEMOTION:
         case SDL_MOUSEBUTTONDOWN:
@@ -1047,6 +1063,9 @@ void _GNW95_process_message()
             keyboardData.key = e.key.keysym.scancode;
             keyboardData.down = (e.key.state & SDL_PRESSED) != 0;
             bool syntheticSfallKey = sfall_kb_consume_synthetic_key_event(keyboardData.key, keyboardData.down);
+            if (testAgentIsActive() && !syntheticSfallKey) {
+                break;
+            }
             if (!keyboardIsDisabled()) {
                 if (!e.key.repeat && !syntheticSfallKey) {
                     int keyOverride = sfall_kb_handle_key_pressed(keyboardData.key, keyboardData.down);

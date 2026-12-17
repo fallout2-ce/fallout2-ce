@@ -1,5 +1,7 @@
 #include "svga.h"
 
+#include "test_agent.h"
+
 #include <algorithm>
 #include <bitset>
 #include <cstddef>
@@ -347,10 +349,19 @@ int _GNW95_init_window(int width, int height, WindowMode mode, int scale)
             SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
         }
 
+        // SDL would activate the window while creating it.
+        if (testAgentIsActive()) {
+            windowFlags |= SDL_WINDOW_HIDDEN;
+        }
+
         gSdlWindow = SDL_CreateWindow(gProgramWindowTitle, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, width * scale, height * scale, windowFlags);
 
         if (gSdlWindow == nullptr) {
             return -1;
+        }
+
+        if (testAgentIsActive()) {
+            testAgentShowWindow(gSdlWindow);
         }
 
         if (!createRenderer(width, height)) {

@@ -39,6 +39,7 @@
 #include "sfall_callbacks.h"
 #include "sfall_global_scripts.h"
 #include "svga.h"
+#include "test_agent.h"
 #include "text_font.h"
 #include "window.h"
 #include "window_manager.h"
@@ -85,7 +86,10 @@ static bool commandLineDevEndgameMovie = false;
 // 0x48099C
 int falloutMain(int argc, char** argv)
 {
-    if (!autorunMutexCreate()) {
+    testAgentParseArguments(argc, argv);
+
+    // Test runs may run next to each other and next to a game being played.
+    if (!testAgentIsActive() && !autorunMutexCreate()) {
         return 1;
     }
 
@@ -94,6 +98,7 @@ int falloutMain(int argc, char** argv)
     }
 
     mainParseCommandLineArguments(argc, argv);
+    testAgentInit();
 
     // SFALL: Allow to skip intro movies
     int skipOpeningMovies = settings.ui.skip_opening_movies;
@@ -123,7 +128,9 @@ int falloutMain(int argc, char** argv)
                 commandLineDevLoadGameSlot = -1;
                 mainMenuRc = MainMenuOption::LoadGame;
             } else {
+                testAgentSetMainMenu(true);
                 mainMenuRc = mainMenuWindowHandleEvents();
+                testAgentSetMainMenu(false);
             }
             mouseHideCursor();
 
@@ -159,7 +166,9 @@ int falloutMain(int argc, char** argv)
                     sfallOnAfterGameStarted();
                     gGameLoaded = true;
 
+                    testAgentSetInGame(true);
                     mainRunGameLoopAndCleanup();
+                    testAgentSetInGame(false);
                     mainMenuWindowInit();
                 } else {
                     mainMenuCancelSubscreen();
@@ -182,7 +191,9 @@ int falloutMain(int argc, char** argv)
 
                 if (loadGameRc > 0) {
                     mainMenuFinishSubscreen();
+                    testAgentSetInGame(true);
                     mainRunGameLoopAndCleanup();
+                    testAgentSetInGame(false);
                     mainMenuWindowInit();
                 } else {
                     main_unload_new();
@@ -229,6 +240,8 @@ int falloutMain(int argc, char** argv)
             }
         }
     }
+
+    testAgentExit();
 
     // NOTE: Uninline.
     main_exit_system();

@@ -51,6 +51,7 @@
 #include "window_manager.h"
 #include "window_manager_private.h"
 #include "worldmap.h"
+#include "test_agent.h"
 
 namespace fallout {
 
@@ -1636,6 +1637,8 @@ int scriptExecProc(int sid, ScriptProc proc)
     if ((program->flags & (PROGRAM_FLAG_FATAL_ERROR | PROGRAM_FLAG_CHILD_CALL | PROGRAM_FLAG_CHILD_SPAWN)) != 0) {
         return 0;
     }
+
+    testAgentHandleScriptProc(script->owner, proc, script->index & 0xFFFFFF);
 
     if (script->target == nullptr) {
         script->target = script->owner;

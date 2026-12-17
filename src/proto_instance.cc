@@ -40,6 +40,7 @@
 #include "string_utils.h"
 #include "tile.h"
 #include "worldmap.h"
+#include "test_agent.h"
 
 namespace fallout {
 
@@ -1722,6 +1723,7 @@ static int useStairs(Object* user, Object* stairs)
 // 0x49CAF4
 static int _set_door_state_open(Object* door, Object* obj2)
 {
+    testAgentHandleDoor(door, true);
     door->data.scenery.door.openFlags |= DOOR_FLAG_OPEN;
     return 0;
 }
@@ -1729,6 +1731,7 @@ static int _set_door_state_open(Object* door, Object* obj2)
 // 0x49CB04
 static int _set_door_state_closed(Object* door, Object* obj2)
 {
+    testAgentHandleDoor(door, false);
     door->data.scenery.door.openFlags &= ~DOOR_FLAG_OPEN;
     return 0;
 }

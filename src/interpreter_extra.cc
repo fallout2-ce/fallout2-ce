@@ -47,6 +47,7 @@
 #include "skill.h"
 #include "stat.h"
 #include "svga.h"
+#include "test_agent.h"
 #include "text_object.h"
 #include "tile.h"
 #include "trait.h"
@@ -4921,6 +4922,10 @@ static void opTerminateCombat(Program* program)
 static void opDebugMessage(Program* program)
 {
     char* string = programStackPopString(program);
+
+    if (string != nullptr && testAgentHandleDebugMessage(string)) {
+        return;
+    }
 
     if (string != nullptr && settings.debug.show_script_messages) {
         debugPrint("\n%s", string);

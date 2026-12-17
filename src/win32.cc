@@ -1,6 +1,7 @@
 #include "win32.h"
 
 #include <stdlib.h>
+#include <string.h>
 
 #include <SDL.h>
 
@@ -60,9 +61,17 @@ int main(int argc, char* argv[])
     int rc;
 
 #if _WIN32
-    GNW95_mutex = CreateMutexA(0, TRUE, "GNW95MUTEX");
-    if (GetLastError() != ERROR_SUCCESS) {
-        return 0;
+    // Test runs may run next to each other and next to a game being played.
+    bool testRun = false;
+    for (int index = 1; index < argc; index++) {
+        testRun = testRun || strncmp(argv[index], "--test-agent=", 13) == 0;
+    }
+
+    if (!testRun) {
+        GNW95_mutex = CreateMutexA(0, TRUE, "GNW95MUTEX");
+        if (GetLastError() != ERROR_SUCCESS) {
+            return 0;
+        }
     }
 #ifdef SDL_HINT_WINDOWS_DPI_AWARENESS
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");

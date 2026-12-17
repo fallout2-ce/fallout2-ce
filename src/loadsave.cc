@@ -508,6 +508,13 @@ void _ResetLoadSave()
 
 // SaveGame
 // 0x47B88C
+void lsgSetQuickSlot(int slot)
+{
+    autoQuickSaveSlots = false;
+    _slot_cursor = slot;
+    _quick_done = true;
+}
+
 int lsgSaveGame(LoadSaveMode mode)
 {
     ScopedGameMode gm(GameMode::kSaveGame);

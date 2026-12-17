@@ -17,6 +17,12 @@ int gameDialogReset();
 int gameDialogExit();
 bool _gdialogActive();
 bool gameDialogWindowActive();
+
+// True while the reply and options are on screen and the game waits for a choice.
+bool gameDialogIsAwaitingChoice();
+const char* gameDialogGetReplyText();
+int gameDialogGetOptionCount();
+const char* gameDialogGetOptionText(int index);
 void gameDialogEnter(Object* speaker, int mode);
 void _gdialogSystemEnter();
 void gameDialogStartLips(const char* audioFileName);

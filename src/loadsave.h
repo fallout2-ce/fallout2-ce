@@ -13,6 +13,8 @@ void _InitLoadSave();
 void _ResetLoadSave();
 int lsgSaveGame(LoadSaveMode mode);
 int lsgLoadGame(LoadSaveMode mode);
+// The slot (from 0) that quick save and quick load use next, without asking.
+void lsgSetQuickSlot(int slot);
 void lsgDevSetLoadGameSlot(int slot);
 int lsgGetTotalSlotCount();
 bool _isLoadingGame();

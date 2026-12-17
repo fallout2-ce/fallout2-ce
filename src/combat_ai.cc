@@ -40,6 +40,7 @@
 #include "svga.h"
 #include "text_object.h"
 #include "tile.h"
+#include "test_agent.h"
 
 namespace fallout {
 
@@ -1213,6 +1214,8 @@ static void aiFinishMovement(Object* critter)
 // 0x428868 ai_run_away
 static void _ai_run_away(Object* a1, Object* a2)
 {
+    testAgentHandleFlee(a1);
+
     if (a2 == nullptr) {
         a2 = gDude;
     }

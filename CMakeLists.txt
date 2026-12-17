@@ -306,6 +306,8 @@ set(FALLOUT_PLATFORM_SOURCES
     "src/sfall_global_vars.h"
     "src/sfall_global_scripts.cc"
     "src/sfall_global_scripts.h"
+    "src/test_agent.cc"
+    "src/test_agent.h"
     "src/sfall_ini.cc"
     "src/sfall_ini.h"
     "src/sfall_kb_helpers.cc"
@@ -400,6 +402,7 @@ endif()
 if(WIN32)
     target_link_libraries(${EXECUTABLE_NAME}
         winmm
+        ws2_32
     )
 endif()
 
@@ -678,6 +681,7 @@ if((NOT ANDROID) AND (NOT IOS) AND (NOT CMAKE_SYSTEM_NAME MATCHES "Emscripten"))
 
         target_link_libraries(mapper-ce
             winmm
+            ws2_32
         )
         
         if(MSVC)

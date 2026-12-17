@@ -1,6 +1,8 @@
 #include "debug.h"
 
 #include <SDL.h>
+
+#include "test_agent.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -173,6 +175,8 @@ int debugPrint(const char* format, ...)
         string[0] = '\0';
     }
     va_end(args);
+
+    testAgentHandleDebugLog(string);
 
     int rc;
     if (gDebugPrintProc != nullptr) {

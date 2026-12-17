@@ -26,6 +26,8 @@ void takeScreenshot();
 int screenshotHandlerDefaultImpl(int width, int height, unsigned char* data, unsigned char* palette);
 int screenshotHandlerPngImpl(int width, int height, unsigned char* data, unsigned char* palette);
 void screenshotHandlerConfigure(int keyCode, ScreenshotHandler* handler);
+// Captures the screen into the given handler instead of the configured one.
+void takeScreenshot(ScreenshotHandler* handler);
 unsigned int getTicks();
 // Unscaled clock for input, scrolling, and script get_uptime.
 unsigned int getRealTicks();

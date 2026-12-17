@@ -12,6 +12,7 @@
 #include "object.h"
 #include "settings.h"
 #include "svga.h"
+#include "test_agent.h"
 #include "text_font.h"
 #include "tile.h"
 #include "word_wrap.h"
@@ -185,6 +186,8 @@ int textObjectAdd(Object* object, char* string, int font, ColorWithFlags color, 
     if (*string == '\0') {
         return -1;
     }
+
+    testAgentHandleFloatingText(object, string);
 
     TextObject* textObject = (TextObject*)internal_malloc(sizeof(*textObject));
     if (textObject == nullptr) {

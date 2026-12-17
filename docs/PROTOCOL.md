@@ -1,0 +1,90 @@
+# Test Agent Wire Protocol (`--test-agent`)
+
+Authoritative specification for the JSON-lines protocol implemented in `src/test_agent.cc` and consumed by `jookoi-fallout2-testrunner`.
+
+## Transport & Lifecycle
+
+- **Activation:** start `fallout2-ce.exe --test-agent=<port>` (optional `--test-window=hidden`). Without `--test-agent`, the agent stays completely inert.
+- **Connection:** the engine connects as a TCP client to `127.0.0.1:<port>` after engine initialization (`testAgentInit`). Nothing listens inside the game process.
+- **Framing:** newline-delimited JSON (`\n`), max inbound command line length `4095` bytes.
+- **Handshake:** on connect, the engine sends:
+  ```json
+  {"type":"hello","protocol":1}
+  ```
+- **Polling:** commands are read non-blockingly from a ticker (`tickersAdd`), so they work across all modal loops (field, dialog, combat, world map, menus).
+- **Encoding limit:** non-ASCII bytes are currently dropped from text telemetry lines (`monitor`, `dialog`, `float`).
+
+> [!NOTE]
+> Inbound commands are parsed with fixed `sscanf` patterns in `testAgentHandleCommand`. Field order and spacing must match the exact forms below until the parser is upgraded.
+
+---
+
+## Inbound Commands (Driver to Engine)
+
+| Command | Exact JSON format | Response / Effect |
+|---|---|---|
+| `key` | `{"cmd":"key","code":<int>}` | Enqueues synthetic engine key event (`enqueueInputEvent`). No response line. |
+| `observe` | `{"cmd":"observe"}` or `{"cmd":"observe","radius":<int>}` | Sends `{"type":"observe",...}` for world map or current local map (default radius `kObserveRadius`). |
+| `teleport` | `{"cmd":"teleport","map":"<name>","tile":<int>,"elevation":<int>}` | Calls `mapSetTransition` and sends `{"type":"teleport","ok":true\|false}`. |
+| `point` | `{"cmd":"point","tile":<int>,"beside":<0\|1>}` | Sends screen coordinates `{"type":"point","tile":<int>,...}` for `tile` (or adjacent hex when `beside` is `1`). |
+| `toward` | `{"cmd":"toward","tile":<int>}` | Sends `{"type":"point","tile":<int>,...}` for the farthest on-screen hex on the path toward `tile`. |
+| `center` | `{"cmd":"center","tile":<int>}` | Scrolls view to `tile` (`tileSetCenter`). Sends `{"type":"center","ok":true\|false}`. |
+| `mouse` | `{"cmd":"mouse","x":<int>,"y":<int>,"left":<0\|1>,"right":<0\|1>}` | Sets synthetic mouse position and button state directly. No response line. |
+| `click` | `{"cmd":"click","x":<int>,"y":<int>,"button":"left"\|"right"}` | Moves cursor, pauses speed scaling during click, presses/releases button, waits for action completion, then sends `{"type":"action-done",...}`. Fails with `error` if fullscreen/relative mouse or an action is already running. |
+| `speed` | `{"cmd":"speed","percent":<int>}` | Sets game speed scaling (100 to 1000). Sends `{"type":"speed"}`. |
+| `slot` | `{"cmd":"slot","slot":<0..9>}` | Sets quick-save slot (`lsgSetQuickSlot`). Sends `{"type":"slot"}`. |
+| `loaded` | `{"cmd":"loaded"}` | Removes `WS_EX_NOACTIVATE` from the game window so the user can focus it manually. Sends `{"type":"loaded"}`. |
+| `screenshot` | `{"cmd":"screenshot","file":"<path>"}` | Captures PNG via `takeScreenshot`. Sends `{"type":"screenshot-done"}`. |
+| `eval` | `{"cmd":"eval","file":"<path.int>"}` | Loads and runs a compiled `.int` script's `start` procedure. Sends `{"type":"eval-done","ran":true\|false}`. Script can return values via `debug_msg("@eval <id> <value>")`. |
+| `crash` | `{"cmd":"crash"}` | Triggers an intentional null-pointer dereference to test crash-dump reporting. |
+
+Unknown commands return:
+```json
+{"type":"error","message":"unknown command"}
+```
+
+---
+
+## Outbound Messages (Engine to Driver)
+
+### Control & Query Responses
+
+| `type` | Fields | When emitted |
+|---|---|---|
+| `hello` | `protocol` (`1`) | Once on TCP connect |
+| `heartbeat` | `screen`, `ms` | On screen change or every heartbeat interval |
+| `observe` | `screen:"worldmap"`, `player`, `areas` (world map) OR `map`, `player`, `objects` (local map) | Response to `observe` |
+| `point` | `tile`, `x`, `y` (when visible) | Response to `point` or `toward` (`tile: -1` if none) |
+| `action-done` | `reason`, `from`, `tile` | When a `click` action finishes |
+| `teleport` | `ok` | Response to `teleport` |
+| `center` | `ok` | Response to `center` |
+| `speed` | (none) | Response to `speed` |
+| `slot` | (none) | Response to `slot` |
+| `loaded` | (none) | Response to `loaded` |
+| `screenshot-done` | (none) | Response to `screenshot` |
+| `eval` | `id`, `value` | Intercepted from `debug_msg("@eval <id> <value>")` in `opDebugMessage` |
+| `eval-done` | `ran` | Response to `eval` |
+| `error` | `message` | Invalid command or invalid precondition (e.g. `not in game`) |
+| `crash` | `code`, `dump` (`"test-agent-crash.dmp"`) | Unhandled Windows SEH exception |
+
+### Async Telemetry & Engine Events
+
+| `type` | `name` / Fields | Source in engine |
+|---|---|---|
+| `monitor` | `text` | Message window (`displayMonitorAddMessage`, `src/display_monitor.cc`) |
+| `dialog` | `reply`, `options` | Active dialog text and choices (`src/game_dialog.cc`) |
+| `float` | speaker info, `text` | Floating text over objects (`textObjectAdd`, `src/text_object.cc`) |
+| `popup` | `text` | Modal message box (`showMessageBox`, `src/dbox.cc`, suppressed in test mode) |
+| `issue` | `text` | Debug log lines matching error patterns (`src/debug.cc`) |
+| `event` | `name:"script"`, `proc`, `script`, `tile`, `target` | Standard script procedure dispatch (`src/scripts.cc`) |
+| `event` | `name:"door-opened" \| "door-closed"`, `tile` | Door state change (`src/proto_instance.cc`) |
+| `event` | `name:"variable"`, `id`, `from`, `to` | Global variable write (`src/game.cc`) |
+| `event` | `name:"combat-start" \| "combat-end"`, `combatants` | Combat lifecycle (`src/combat.cc`) |
+| `event` | `name:"attack"`, `by`, `at`, `hit`, `damage` | Combat attack resolution (`src/combat.cc`) |
+| `event` | `name:"flee"`, `who` | Critter flee trigger (`src/combat_ai.cc`) |
+
+---
+
+## Screen Names (`heartbeat.screen`)
+
+Derived from `GameMode` flags plus explicit overrides: `main-menu`, `movie` (auto-skipped via `KEY_ESCAPE`), `field`, `dialog`, `combat`, `worldmap`, `inventory`, `loot`, `barter`, `pipboy`, `charscreen`, `options`, `loadsave`, `unknown`.

@@ -17,6 +17,7 @@
 #include "palette.h"
 #include "scheduler.h"
 #include "svga.h"
+#include "test_agent.h"
 #include "text_font.h"
 #include "win32.h"
 #include "window_manager_private.h"
@@ -124,7 +125,7 @@ WindowManagerErr windowManagerInit(VideoSystemInitProc* videoSystemInitProc, Vid
     }
 
 #ifdef _WIN32
-    if (_GNW95_title_mutex == INVALID_HANDLE_VALUE) {
+    if (!testAgentIsActive() && _GNW95_title_mutex == INVALID_HANDLE_VALUE) {
         return WINDOW_MANAGER_ERR_TITLE_NOT_SET;
     }
 #endif
@@ -1322,7 +1323,8 @@ void programWindowSetTitle(const char* title)
     }
 
 #ifdef _WIN32
-    if (_GNW95_title_mutex == INVALID_HANDLE_VALUE) {
+    // Test runs may run next to each other and next to a game being played.
+    if (!testAgentIsActive() && _GNW95_title_mutex == INVALID_HANDLE_VALUE) {
         _GNW95_title_mutex = CreateMutexA(nullptr, TRUE, title);
         if (GetLastError() != ERROR_SUCCESS) {
             _GNW95_already_running = true;
@@ -1343,6 +1345,11 @@ void programWindowSetTitle(const char* title)
 bool showMessageBox(const char* text)
 {
     debugPrint("showMessageBox: %s\n", text);
+    // A system box would block an unattended run. The log line reaches the driver.
+    if (testAgentIsActive()) {
+        debugPrint("\nshowMessageBox skipped: %s\n", text);
+        return true;
+    }
     SDL_Cursor* prev = SDL_GetCursor();
     SDL_Cursor* cursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_ARROW);
     SDL_SetCursor(cursor);

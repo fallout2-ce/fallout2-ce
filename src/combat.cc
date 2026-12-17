@@ -51,6 +51,7 @@
 #include "trait.h"
 #include "trait_defs.h"
 #include "window_manager.h"
+#include "test_agent.h"
 
 namespace fallout {
 
@@ -2495,6 +2496,11 @@ bool _combatTestIncidentalHit(Object* attacker, Object* defender, Object* attack
     return _combat_safety_invalidate_weapon_func(attacker, weapon, HIT_MODE_RIGHT_WEAPON_PRIMARY, defender, nullptr, attackerFriend);
 }
 
+int combatGetCombatantCount()
+{
+    return isInCombat() ? _list_com : 0;
+}
+
 // 0x4217D4
 Object* _combat_whose_turn()
 {
@@ -2868,6 +2874,9 @@ void _combat_update_critter_outline_for_los(Object* critter, bool enableOutline)
 // 0x421EFC
 static void _combat_over()
 {
+    // Before the fleeing and knocked out states are cleared below.
+    testAgentHandleCombat(false, _combat_list, _list_noncom + _list_com);
+
     if (_game_user_wants_to_quit == GAME_QUIT_REQUEST_NONE
         || _game_user_wants_to_quit == GAME_QUIT_REQUEST_END_COMBAT) {
         for (int index = 0; index < _list_com; index++) {
@@ -3592,6 +3601,7 @@ static bool _combat_should_end()
 void _combat(CombatStartData* csd)
 {
     ScopedGameMode gm(GameMode::kCombat);
+    testAgentHandleCombat(true, nullptr, 0);
 
     if (csd == nullptr
         || (csd->attacker == nullptr || csd->attacker->elevation == gElevation)
@@ -4998,6 +5008,8 @@ void _apply_damage(Attack* attack, bool animated)
             scriptExecProc(attack->attacker->sid, SCRIPT_PROC_COMBAT);
         }
     }
+
+    testAgentHandleAttack(attack);
 
     for (int index = 0; index < attack->extrasLength; index++) {
         Object* obj = attack->extras[index];

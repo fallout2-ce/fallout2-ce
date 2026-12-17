@@ -7704,4 +7704,47 @@ void wmForceEncounter(Map map, EncounterFlag flags)
     }
 }
 
+// False when the point is outside the map part of the world map window.
+static bool wmViewPoint(int worldX, int worldY, int* x, int* y)
+{
+    Window* window = windowGetWindow(wmBkWin);
+    if (window == nullptr) {
+        return false;
+    }
+
+    int viewX = worldX - wmWorldOffsetX;
+    int viewY = worldY - wmWorldOffsetY;
+    bool inside = viewX >= 0 && viewY >= 0 && viewX < worldmapLayout.viewWidth() && viewY < worldmapLayout.viewHeight();
+    *x = inside ? window->rect.left + WM_VIEW_X + viewX : -1;
+    *y = inside ? window->rect.top + WM_VIEW_Y + viewY : -1;
+    return true;
+}
+
+bool wmGetAreaView(int index, char* name, int nameSize, int* x, int* y, bool* known, bool* visited)
+{
+    if (index < 0 || index >= wmMaxAreaNum) {
+        return false;
+    }
+
+    CityInfo* city = &(wmAreaInfoList[index]);
+    char cityName[40] = "";
+    wmGetAreaName(city, cityName);
+    snprintf(name, nameSize, "%s", cityName);
+    *known = city->state != CITY_STATE_UNKNOWN;
+    *visited = city->visitedState == VisitedState::Visited;
+
+    // The click point is the middle of the town circle.
+    CitySizeDescription* size = &(wmSphereData[city->size]);
+    if (!wmViewPoint(city->x + size->frmImage.getWidth() / 2, city->y + size->frmImage.getHeight() / 2, x, y)) {
+        *x = *y = -1;
+    }
+    return true;
+}
+
+bool wmGetPartyView(int* x, int* y, bool* walking)
+{
+    *walking = wmGenData.isWalking;
+    return wmViewPoint(wmGenData.worldPosX, wmGenData.worldPosY, x, y);
+}
+
 } // namespace fallout

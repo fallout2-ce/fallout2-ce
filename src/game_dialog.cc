@@ -840,6 +840,26 @@ bool gameDialogWindowActive()
     return _gdialog_state == GAME_DIALOG_ACTIVE;
 }
 
+bool gameDialogIsAwaitingChoice()
+{
+    return _gdReenterLevel > 0 && gameDialogOptionEntriesLength > 0;
+}
+
+const char* gameDialogGetReplyText()
+{
+    return dialogReplyText;
+}
+
+int gameDialogGetOptionCount()
+{
+    return gameDialogOptionEntriesLength;
+}
+
+const char* gameDialogGetOptionText(int index)
+{
+    return index >= 0 && index < gameDialogOptionEntriesLength ? dialogOptionEntries[index].text : "";
+}
+
 // gdialogEnter
 // 0x444D3C
 void gameDialogEnter(Object* speaker, int mode)

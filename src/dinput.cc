@@ -4,6 +4,7 @@
 #include "settings.h"
 #include "sfall_kb_helpers.h"
 #include "svga.h"
+#include "test_agent.h"
 #include "win32.h"
 
 #include <utility>
@@ -106,6 +107,18 @@ bool mouseDeviceGetData(MouseData* mouseState)
     // TODO: Move mouse events processing into `GNW95_process_message` and
     // update mouse position manually.
     SDL_PumpEvents();
+    if (testAgentIsActive()) {
+        *mouseState = {};
+        if (!mouseDeviceUsesRelativeMode()) {
+            bool leftButton;
+            bool rightButton;
+            testAgentGetMouse(&(mouseState->x), &(mouseState->y), &leftButton, &rightButton);
+            mouseState->buttons[0] = leftButton ? 1 : 0;
+            mouseState->buttons[1] = rightButton ? 1 : 0;
+        }
+        return true;
+    }
+
     Uint32 buttons = mouseDeviceUsesRelativeMode()
         ? SDL_GetRelativeMouseState(&(mouseState->x), &(mouseState->y))
         : SDL_GetMouseState(&(mouseState->x), &(mouseState->y));
@@ -130,6 +143,13 @@ bool mouseDeviceGetData(MouseData* mouseState)
 SDL_Point mouseDeviceSamplePosition()
 {
     SDL_Point point;
+    if (testAgentIsActive()) {
+        bool leftButton;
+        bool rightButton;
+        testAgentGetMouse(&point.x, &point.y, &leftButton, &rightButton);
+        return point;
+    }
+
     if (mouseRelativeMode) {
         // Reading SDL's relative motion consumes it. Keep the sum for the update.
         SDL_GetRelativeMouseState(&point.x, &point.y);
@@ -231,7 +251,8 @@ void mouseDeviceRefreshWindowMapping()
 
 void mouseDeviceSetLogicalPosition(int x, int y)
 {
-    if (mouseDeviceUsesRelativeMode()
+    if (testAgentIsActive()
+        || mouseDeviceUsesRelativeMode()
         || gSdlWindow == nullptr
         || mouseWindowMappingLogicalWidth <= 0
         || mouseWindowMappingLogicalHeight <= 0

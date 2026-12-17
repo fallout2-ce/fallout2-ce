@@ -78,6 +78,7 @@
 #include "window.h"
 #include "window_manager.h"
 #include "worldmap.h"
+#include "test_agent.h"
 
 #if __APPLE__
 #include <TargetConditionals.h>
@@ -1027,6 +1028,10 @@ int gameSetGlobalVar(GameGlobalVar var, int value)
     if (!globalVariableIsValid(var)) {
         debugPrint("ERROR: attempt to reference global var out of range: %d", var);
         return -1;
+    }
+
+    if (gGameGlobalVars[var] != value) {
+        testAgentHandleGlobalVar(static_cast<int>(var), gGameGlobalVars[var], value);
     }
 
     // SFALL: Display karma changes.

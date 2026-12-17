@@ -373,6 +373,9 @@ bool wmMapPipboyActive();
 int wmMapMarkVisited(Map mapIdx);
 int wmMapMarkMapEntranceState(Map mapIdx, MapElevation elevation, int state);
 void wmWorldMap();
+// What the open world map shows, in screen coordinates. Returns false past the last area.
+bool wmGetAreaView(int index, char* name, int nameSize, int* x, int* y, bool* known, bool* visited);
+bool wmGetPartyView(int* x, int* y, bool* walking);
 int wmCheckGameAreaEvents();
 int wmSetupRandomEncounter();
 bool wmEvalTileNumForPlacement(int tile);

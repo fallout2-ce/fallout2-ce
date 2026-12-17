@@ -101,6 +101,9 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent);
 int gameMouseSetCursor(MouseCursorType cursor);
 MouseCursorType gameMouseGetCursor();
 Object* gameMouseGetObjectUnderCursor(ObjectType objectType, bool includeDude, MapElevation elevation);
+int objectIsDoor(Object* object);
+// What a click at the given screen point would land on.
+Object* gameMouseGetObjectAt(int x, int y, ObjectType objectType, bool includeDude, MapElevation elevation);
 void gmouse_set_mapper_mode(int mode);
 void gameMouseSetMode(GameMouseMode mode);
 GameMouseMode gameMouseGetMode();

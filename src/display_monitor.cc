@@ -17,6 +17,7 @@
 #include "memory.h"
 #include "settings.h"
 #include "svga.h"
+#include "test_agent.h"
 #include "text_font.h"
 #include "window_manager.h"
 
@@ -237,6 +238,7 @@ void displayMonitorAddMessage(const char* str)
 
     // SFALL
     consoleFileAddMessage(str);
+    testAgentHandleMonitorMessage(str);
 
     int oldFont = fontGetCurrent();
     fontSetCurrent(DISPLAY_MONITOR_FONT);
