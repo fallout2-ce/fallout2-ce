@@ -123,9 +123,9 @@ typedef enum {
     // TODO: maybe combine with USESKILL?
     HOOK_USESKILLON = 35,
 
-    //    HOOK_ONEXPLOSION = 36,
+    HOOK_ONEXPLOSION = 36,
     //    HOOK_SUBCOMBATDAMAGE = 37,
-    //    HOOK_SETLIGHTING = 38,
+    HOOK_SETLIGHTING = 38,
 
     // A continuous sneak check.
     HOOK_SNEAK = 39,
@@ -376,6 +376,9 @@ int scriptHooks_AdjustRads(Object* critter, int amount);
 int scriptHooks_AdjustPoison(Object* critter, int amount);
 int scriptHooks_SetGlobalVar(int var, int value);
 Roll scriptHooks_RollCheck(int eventType, Roll roll, int chance, int bonus, int randomRollVal);
+bool scriptHooks_OnExplosion(Object* attacker, int tile, MapElevation elevation, int minDamage, int maxDamage, bool isThrow);
+void scriptHooks_SetLighting(Object* obj, int* lightIntensity, int* lightDistance);
+void scriptHooks_Sneak(int* sneakResult, int* duration, Object* critter);
 void scriptHooks_RemoveInventoryObject(Object* owner, Object* item, int quantity, RemoveInventoryObjectHookReason reason, Object* target);
 void scriptHooks_ComputeDamage(Attack* attack, int numRounds, int baseDmgMult);
 void scriptHooks_BarterPrice(BarterPriceContext* ctx);

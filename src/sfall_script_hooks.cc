@@ -1088,6 +1088,47 @@ Roll scriptHooks_RollCheck(int eventType, Roll roll, int chance, int bonus, int 
     return roll;
 }
 
+bool scriptHooks_OnExplosion(Object* attacker, int tile, MapElevation elevation, int minDamage, int maxDamage, bool isThrow)
+{
+    ScriptHookCall hook(HOOK_ONEXPLOSION, 1, { 0, attacker, tile, static_cast<int>(elevation), minDamage, maxDamage, isThrow ? 1 : 0 });
+    hook.call();
+
+    if (hook.numReturnValues() > 0) {
+        return hook.getReturnValueAt(0).asInt() == 1;
+    }
+
+    return false;
+}
+
+void scriptHooks_SetLighting(Object* obj, int* lightIntensity, int* lightDistance)
+{
+    ScriptHookCall hook(HOOK_SETLIGHTING, 2, { obj, *lightIntensity, *lightDistance });
+    hook.call();
+
+    if (hook.numReturnValues() > 0) {
+        *lightIntensity = hook.getReturnValueAt(0).asInt();
+    }
+    if (hook.numReturnValues() > 1) {
+        *lightDistance = hook.getReturnValueAt(1).asInt();
+    }
+}
+
+void scriptHooks_Sneak(int* sneakResult, int* duration, Object* critter)
+{
+    ScriptHookCall hook(HOOK_SNEAK, 2, { *sneakResult, *duration, critter });
+    hook.call();
+
+    if (hook.numReturnValues() > 0) {
+        *sneakResult = hook.getReturnValueAt(0).asInt() != 0 ? 1 : 0;
+    }
+    if (hook.numReturnValues() > 1) {
+        int newDuration = hook.getReturnValueAt(1).asInt();
+        if (newDuration >= 0) {
+            *duration = newDuration;
+        }
+    }
+}
+
 /*
 Runs when an object is removed from a container or critter's inventory for any reason.
 

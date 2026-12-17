@@ -1307,6 +1307,8 @@ int sneakEventProcess(Object* obj, void* data)
         _sneak_working = true;
     }
 
+    scriptHooks_Sneak(&_sneak_working, &time, gDude);
+
     queueAddEvent(time, gDude, nullptr, EVENT_TYPE_SNEAK);
 
     return 0;

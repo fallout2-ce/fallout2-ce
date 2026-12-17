@@ -1798,6 +1798,8 @@ int objectSetLight(Object* obj, int lightDistance, int lightIntensity, Rect* rec
         return -1;
     }
 
+    scriptHooks_SetLighting(obj, &lightIntensity, &lightDistance);
+
     int rc = _obj_turn_off_light(obj, rect);
     if (lightIntensity > 0) {
         obj->lightDistance = std::min(lightDistance, 8);

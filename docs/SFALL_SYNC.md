@@ -68,8 +68,8 @@ Implemented in priority order as mods or tests exercise them.
 | World, locks & objects | `exec_map_update_scripts` (implemented), `get_current_inven_size` (implemented), `available_global_script_types` (implemented), `lock_is_jammed` (implemented), `unjam_lock` (implemented), `get/set_map_enter_position` (implemented), `set_worldmap_heal_time`, `set_unjam_locks_time`, `set_dude_obj`, `item_make_explosive`, `set_drugs_data`, `set_quest_failure_value` | `in-progress` |
 | UI & overlays | `intface_hide` (implemented), `intface_show` (implemented), `intface_is_hidden` (implemented), `graphics_funcs_available` (implemented), `force_graphics_refresh` (implemented), `get/set_viewport_x/y` (implemented), `set_palette` (implemented), `interface_print`, `interface_overlay` (`overlay_*`) | `in-progress` |
 | Hero Appearance | `set_dm_model`, `set_df_model`, `hero_select_win`, `set_hero_race`, `set_hero_style` | `gap` |
-| Missing hooks (high) | `HOOK_SETGLOBALVAR` (implemented), `HOOK_ADJUSTPOISON` (implemented), `HOOK_ROLLCHECK` (implemented), `HOOK_SNEAK`, `HOOK_ONEXPLOSION`, `HOOK_SUBCOMBATDAMAGE`, `HOOK_CARTRAVEL` | `in-progress` |
-| Missing hooks (medium) | `HOOK_FINDTARGET`, `HOOK_TARGETOBJECT`, `HOOK_BESTWEAPON`, `HOOK_BUILDSFXWEAPON`, `HOOK_SETLIGHTING` | `gap` |
+| Missing hooks (high) | `HOOK_SETGLOBALVAR` (implemented), `HOOK_ADJUSTPOISON` (implemented), `HOOK_ROLLCHECK` (implemented), `HOOK_SNEAK` (implemented), `HOOK_ONEXPLOSION` (implemented), `HOOK_SUBCOMBATDAMAGE`, `HOOK_CARTRAVEL` | `in-progress` |
+| Missing hooks (medium) | `HOOK_SETLIGHTING` (implemented), `HOOK_FINDTARGET`, `HOOK_TARGETOBJECT`, `HOOK_BESTWEAPON`, `HOOK_BUILDSFXWEAPON` | `in-progress` |
 | Missing hooks (legacy) | `HOOK_DEATHANIM1` | `gap` |
 
 ---
