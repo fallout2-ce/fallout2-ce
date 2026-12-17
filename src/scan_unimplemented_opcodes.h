@@ -54,6 +54,7 @@ bool is_implemented_hook(int hookId)
     case 25: // HOOK_INVENWIELD
     case 26: // HOOK_ADJUSTFID
     case 27: // HOOK_COMBATTURN
+    case 29: // HOOK_SETGLOBALVAR
     case 30: // HOOK_RESTTIMER
     case 31: // HOOK_GAMEMODECHANGE
     case 32: // HOOK_USEANIMOBJ

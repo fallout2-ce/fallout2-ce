@@ -351,6 +351,7 @@ bool scriptHooksInit();
 void scriptHooksReset();
 void scriptHooksExit();
 
+int scriptHooks_SetGlobalVar(GameGlobalVar var, int value);
 void scriptHooks_GameModeChange(int exit, GameMode::Flags previousGameMode);
 bool scriptHooks_RestTimer(unsigned int gameTime, RestEventType eventType, int hours, int minutes);
 void scriptHooks_OnDeath(Object* critter);

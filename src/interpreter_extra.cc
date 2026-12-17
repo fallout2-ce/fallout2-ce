@@ -1230,8 +1230,9 @@ static void opSetGlobalVar(Program* program)
             gameSetGlobalPointer(variable, value.pointerValue);
             gameSetGlobalVar(variable, 0);
         } else {
+            int newValue = scriptHooks_SetGlobalVar(variable, value.integerValue);
             gameSetGlobalPointer(variable, nullptr);
-            gameSetGlobalVar(variable, value.integerValue);
+            gameSetGlobalVar(variable, newValue);
         }
     } else {
         scriptError("\nScript Error: %s: op_set_global_var: no global vars found!", program->name);
