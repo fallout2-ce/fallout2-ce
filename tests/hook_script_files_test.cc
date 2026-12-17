@@ -56,6 +56,7 @@ int scriptsGetFileName(int, char*, size_t) { return -1; }
 void programExecuteProcedure(Program*, int) { }
 void programFree(Program*) { }
 void animationResetCombatCheck() { }
+void DeleteAllTempArrays() { }
 unsigned int gameTimeGetTime() { return 0; }
 bool scriptDetachedContextSetFixedParam(Program*, int) { return true; }
 void scriptDetachedContextUnregister(Program*) { }

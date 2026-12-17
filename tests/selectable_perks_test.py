@@ -52,6 +52,9 @@ int perkGetAvailablePerks(int*, int, Perk* out) {
     for (int i = 0; i < realCount; ++i) out[i] = static_cast<Perk>(i);
     return realCount;
 }
+struct Object;
+void perkAddEffect(Object*, Perk) {}
+void perkRemoveEffect(Object*, Perk) {}
 char* perkGetName(Perk perk) { assert(perk >= 0 && perk < 119); return builtinNames[perk].data(); }
 int perkGetRank(int*, Perk perk) { assert(perk >= 0 && perk < 119); return perk == 0 ? 2 : 0; }
 int perkGetMaxRank(Perk perk) { assert(perk >= 0 && perk < 119); return 3; }
