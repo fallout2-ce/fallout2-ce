@@ -23,33 +23,33 @@
 
 namespace fallout {
 
-typedef struct RightsideUpTableEntry {
-    int field_0;
-    int field_4;
-} RightsideUpTableEntry;
+struct RightsideUpTableEntry {
+    int offset;
+    int length;
+};
 
-typedef struct UpsideDownTableEntry {
-    int field_0;
-    int field_4;
-} UpsideDownTableEntry;
+struct UpsideDownTableEntry {
+    int offset;
+    int length;
+};
 
-typedef struct STRUCT_51DA6C {
-    int field_0;
-    int offsets[2];
+struct TileVertex {
+    int offset;
+    int tileOffsets[2];
     int intensity;
-} STRUCT_51DA6C;
+};
 
-typedef struct RightsideUpTriangle {
-    int field_0;
-    int field_4;
-    int field_8;
-} RightsideUpTriangle;
+struct RightsideUpTriangle {
+    int vertex0;
+    int vertex1;
+    int vertex2;
+};
 
-typedef struct UpsideDownTriangle {
-    int field_0;
-    int field_4;
-    int field_8;
-} UpsideDownTriangle;
+struct UpsideDownTriangle {
+    int vertex0;
+    int vertex1;
+    int vertex2;
+};
 
 struct roof_fill_task {
     int x;
@@ -67,7 +67,7 @@ static void tileRenderFloor(const TileFrmId& frmId, int x, int y, Rect* rect);
 static int _tile_make_line(int currentCenterTile, int newCenterTile, int* tiles, int tilesCapacity);
 
 // 0x50E7C7 minus_4_0f
-static double const dbl_50E7C7 = -4.0;
+static constexpr double kInFrontOfSlope = -4.0;
 
 // 0x51D950 borderInitialized
 bool gTileBorderInitialized = false;
@@ -145,7 +145,7 @@ static UpsideDownTableEntry _upside_down_table[13] = {
 };
 
 // 0x51DA6C verticies
-static STRUCT_51DA6C _verticies[10] = {
+static TileVertex _verticies[10] = {
     { 16, -1, -201, 0 },
     { 48, -2, -2, 0 },
     { 960, 0, 0, 0 },
@@ -305,16 +305,16 @@ void tileMapperOverlayRender(unsigned char* buffer, int pitch, MapElevation elev
 // 0x4B0C40 tile_init
 int tileInit(TileData** squareGrid, int squareGridWidth, int squareGridHeight, int hexGridWidth, int hexGridHeight, unsigned char* buf, int windowWidth, int windowHeight, int windowPitch, TileWindowRefreshProc* windowRefreshProc)
 {
-    int v11;
-    int v12;
-    int v13;
+    int maskValue;
+    int maskIndex;
+    int maskThreshold;
 
-    int v20;
-    int v21;
-    int v22;
-    int v23;
-    int v24;
-    int v25;
+    int row;
+    int rowOffset;
+    int rowRight;
+    int rowRightIndex;
+    int rowLeftIndex;
+    int rowLeft;
 
     gSquareGridWidth = squareGridWidth;
     gTileSquares = squareGrid;
@@ -358,49 +358,49 @@ int tileInit(TileData** squareGrid, int squareGridWidth, int squareGridHeight, i
     _dir_tile2[1][0] = hexGridWidth + 1;
     _dir_tile2[1][3] = 1 - hexGridWidth;
 
-    v11 = 0;
-    v12 = 0;
+    maskValue = 0;
+    maskIndex = 0;
     do {
-        v13 = 64;
+        maskThreshold = 64;
         do {
-            _tile_mask[v12++] = v13 > v11;
-            v13 -= 4;
-        } while (v13);
+            _tile_mask[maskIndex++] = maskThreshold > maskValue;
+            maskThreshold -= 4;
+        } while (maskThreshold);
 
         do {
-            _tile_mask[v12++] = v13 > v11 ? 2 : 0;
-            v13 += 4;
-        } while (v13 != 64);
+            _tile_mask[maskIndex++] = maskThreshold > maskValue ? 2 : 0;
+            maskThreshold += 4;
+        } while (maskThreshold != 64);
 
-        v11 += 16;
-    } while (v11 != 64);
+        maskValue += 16;
+    } while (maskValue != 64);
 
-    v11 = 0;
+    maskValue = 0;
     do {
-        v13 = 0;
+        maskThreshold = 0;
         do {
-            _tile_mask[v12++] = 0;
-            v13++;
-        } while (v13 < 32);
-        v11++;
-    } while (v11 < 8);
+            _tile_mask[maskIndex++] = 0;
+            maskThreshold++;
+        } while (maskThreshold < 32);
+        maskValue++;
+    } while (maskValue < 8);
 
-    v11 = 0;
+    maskValue = 0;
     do {
-        v13 = 0;
+        maskThreshold = 0;
         do {
-            _tile_mask[v12++] = v13 > v11 ? 0 : 3;
-            v13 += 4;
-        } while (v13 != 64);
+            _tile_mask[maskIndex++] = maskThreshold > maskValue ? 0 : 3;
+            maskThreshold += 4;
+        } while (maskThreshold != 64);
 
-        v13 = 64;
+        maskThreshold = 64;
         do {
-            _tile_mask[v12++] = v13 > v11 ? 0 : 4;
-            v13 -= 4;
-        } while (v13);
+            _tile_mask[maskIndex++] = maskThreshold > maskValue ? 0 : 4;
+            maskThreshold -= 4;
+        } while (maskThreshold);
 
-        v11 += 16;
-    } while (v11 != 64);
+        maskValue += 16;
+    } while (maskValue != 64);
 
     bufferFill(_tile_grid, 32, 16, 32, COLOR_FIRST);
     bufferDrawLine(_tile_grid, 32, 16, 0, 31, 4, COLOR_DARK_GREY_3);
@@ -426,28 +426,28 @@ int tileInit(TileData** squareGrid, int squareGridWidth, int squareGridHeight, i
     bufferDrawLine(_tile_grid_blocked, 32, 0, 4, 0, 12, COLOR_RED);
     bufferDrawLine(_tile_grid_blocked, 32, 16, 0, 0, 4, COLOR_RED);
 
-    for (v20 = 0; v20 < 16; v20++) {
-        v21 = v20 * 32;
-        v22 = 31;
-        v23 = v21 + 31;
+    for (row = 0; row < 16; row++) {
+        rowOffset = row * 32;
+        rowRight = 31;
+        rowRightIndex = rowOffset + 31;
 
-        if (_tile_grid_blocked[v23] == 0) {
+        if (_tile_grid_blocked[rowRightIndex] == 0) {
             do {
-                --v22;
-                --v23;
-            } while (v22 > 0 && _tile_grid_blocked[v23] == 0);
+                --rowRight;
+                --rowRightIndex;
+            } while (rowRight > 0 && _tile_grid_blocked[rowRightIndex] == 0);
         }
 
-        v24 = v21;
-        v25 = 0;
-        if (_tile_grid_blocked[v21] == 0) {
+        rowLeftIndex = 0;
+        rowLeft = rowOffset;
+        if (_tile_grid_blocked[rowOffset] == 0) {
             do {
-                ++v25;
-                ++v24;
-            } while (v25 < 32 && _tile_grid_blocked[v24] == 0);
+                ++rowLeftIndex;
+                ++rowLeft;
+            } while (rowLeftIndex < 32 && _tile_grid_blocked[rowLeft] == 0);
         }
 
-        bufferDrawLine(_tile_grid_blocked, 32, v25, v20, v22, v20, COLOR_RED);
+        bufferDrawLine(_tile_grid_blocked, 32, rowLeftIndex, row, rowRight, row, COLOR_RED);
     }
 
     // In order to calculate scroll borders correctly we need to pretend we're
@@ -483,11 +483,11 @@ static void tileSetBorder(int windowWidth, int windowHeight, int hexGridWidth, i
     // with 640x480 in mind, so using windowWidth and windowHeight is
     // meaningless for calculating borders. For now keep borders for original
     // resolution.
-    int v1 = tileFromScreenXY(-320, -240);
-    int v2 = tileFromScreenXY(-320, ORIGINAL_ISO_WINDOW_HEIGHT + 240);
+    int topLeftCornerTile = tileFromScreenXY(-320, -240);
+    int bottomLeftCornerTile = tileFromScreenXY(-320, ORIGINAL_ISO_WINDOW_HEIGHT + 240);
 
-    gTileBorderMinX = abs(hexGridWidth - 1 - v2 % hexGridWidth - _tile_x) + 6;
-    gTileBorderMinY = abs(_tile_y - v1 / hexGridWidth) + 7;
+    gTileBorderMinX = abs(hexGridWidth - 1 - bottomLeftCornerTile % hexGridWidth - _tile_x) + 6;
+    gTileBorderMinY = abs(_tile_y - topLeftCornerTile / hexGridWidth) + 7;
     gTileBorderMaxX = hexGridWidth - gTileBorderMinX - 1;
     gTileBorderMaxY = hexGridHeight - gTileBorderMinY - 1;
 
@@ -774,11 +774,6 @@ int tileRoofIsVisible()
 // 0x4B1674 tile_coord
 int tileToScreenXY(int tile, int* screenX, int* screenY)
 {
-    int v3;
-    int v4;
-    int v5;
-    int v6;
-
     *screenX = 0;
     *screenY = 0;
 
@@ -786,18 +781,18 @@ int tileToScreenXY(int tile, int* screenX, int* screenY)
         return -1;
     }
 
-    v3 = gHexGridWidth - 1 - tile % gHexGridWidth;
-    v4 = tile / gHexGridWidth;
+    const int tileColumn = gHexGridWidth - 1 - tile % gHexGridWidth;
+    const int tileRow = tile / gHexGridWidth;
 
     *screenX = _tile_offx;
     *screenY = _tile_offy;
 
-    v5 = (v3 - _tile_x) / -2;
-    *screenX += 48 * ((v3 - _tile_x) / 2);
-    *screenY += 12 * v5;
+    const int halfColumnDelta = (tileColumn - _tile_x) / -2;
+    *screenX += 48 * ((tileColumn - _tile_x) / 2);
+    *screenY += 12 * halfColumnDelta;
 
-    if (v3 & 1) {
-        if (v3 <= _tile_x) {
+    if (tileColumn & 1) {
+        if (tileColumn <= _tile_x) {
             *screenX -= 16;
             *screenY += 12;
         } else {
@@ -805,9 +800,9 @@ int tileToScreenXY(int tile, int* screenX, int* screenY)
         }
     }
 
-    v6 = v4 - _tile_y;
-    *screenX += 16 * v6;
-    *screenY += 12 * v6;
+    const int rowDelta = tileRow - _tile_y;
+    *screenX += 16 * rowDelta;
+    *screenY += 12 * rowDelta;
 
     return 0;
 }
@@ -927,7 +922,7 @@ bool tileIsInFrontOf(int tile1, int tile2)
     int dx = x2 - x1;
     int dy = y2 - y1;
 
-    return (double)dx <= (double)dy * dbl_50E7C7;
+    return (double)dx <= (double)dy * kInFrontOfSlope;
 }
 
 // 0x4B1A00 tile_to_right_of
@@ -1014,10 +1009,10 @@ int _tile_num_beyond(int from, int to, int distance)
     toX += 16;
     toY += 8;
 
-    int deltaX = toX - fromX;
-    int deltaY = toY - fromY;
+    const int deltaX = toX - fromX;
+    const int deltaY = toY - fromY;
 
-    int v27 = 2 * abs(deltaX);
+    const int doubledDeltaX = 2 * abs(deltaX);
 
     int stepX = 0;
     if (deltaX > 0)
@@ -1025,7 +1020,7 @@ int _tile_num_beyond(int from, int to, int distance)
     else if (deltaX < 0)
         stepX = -1;
 
-    int v26 = 2 * abs(deltaY);
+    const int doubledDeltaY = 2 * abs(deltaY);
 
     int stepY = 0;
     if (deltaY > 0)
@@ -1033,53 +1028,53 @@ int _tile_num_beyond(int from, int to, int distance)
     else if (deltaY < 0)
         stepY = -1;
 
-    int v28 = from;
-    int tileX = fromX;
-    int tileY = fromY;
+    int currentTile = from;
+    int scanX = fromX;
+    int scanY = fromY;
 
-    int v6 = 0;
+    int tilesStepped = 0;
 
-    if (v27 > v26) {
-        int middle = v26 - v27 / 2;
+    if (doubledDeltaX > doubledDeltaY) {
+        int error = doubledDeltaY - doubledDeltaX / 2;
         while (true) {
-            int tile = tileFromScreenXY(tileX, tileY);
-            if (tile != v28) {
-                v6 += 1;
-                if (v6 == distance || tileIsEdge(tile)) {
+            const int tile = tileFromScreenXY(scanX, scanY);
+            if (tile != currentTile) {
+                tilesStepped += 1;
+                if (tilesStepped == distance || tileIsEdge(tile)) {
                     return tile;
                 }
 
-                v28 = tile;
+                currentTile = tile;
             }
 
-            if (middle >= 0) {
-                middle -= v27;
-                tileY += stepY;
+            if (error >= 0) {
+                error -= doubledDeltaX;
+                scanY += stepY;
             }
 
-            middle += v26;
-            tileX += stepX;
+            error += doubledDeltaY;
+            scanX += stepX;
         }
     } else {
-        int middle = v27 - v26 / 2;
+        int error = doubledDeltaX - doubledDeltaY / 2;
         while (true) {
-            int tile = tileFromScreenXY(tileX, tileY);
-            if (tile != v28) {
-                v6 += 1;
-                if (v6 == distance || tileIsEdge(tile)) {
+            const int tile = tileFromScreenXY(scanX, scanY);
+            if (tile != currentTile) {
+                tilesStepped += 1;
+                if (tilesStepped == distance || tileIsEdge(tile)) {
                     return tile;
                 }
 
-                v28 = tile;
+                currentTile = tile;
             }
 
-            if (middle >= 0) {
-                middle -= v26;
-                tileX += stepX;
+            if (error >= 0) {
+                error -= doubledDeltaY;
+                scanX += stepX;
             }
 
-            middle += v27;
-            tileY += stepY;
+            error += doubledDeltaX;
+            scanY += stepY;
         }
     }
 
@@ -1178,13 +1173,6 @@ int squareTileToScreenXY(int squareTile, int* coordX, int* coordY, MapElevation 
 // 0x4B1E60 square_coord_roof
 int squareTileToRoofScreenXY(int squareTile, int* screenX, int* screenY, MapElevation elevation)
 {
-    int v5;
-    int v6;
-    int v7;
-    int v8;
-    int v9;
-    int v10;
-
     *screenX = 0;
     *screenY = 0;
 
@@ -1192,21 +1180,19 @@ int squareTileToRoofScreenXY(int squareTile, int* screenX, int* screenY, MapElev
         return -1;
     }
 
-    v5 = gSquareGridWidth - 1 - squareTile % gSquareGridWidth;
-    v6 = squareTile / gSquareGridWidth;
-    v7 = _square_x;
+    const int tileCol = gSquareGridWidth - 1 - squareTile % gSquareGridWidth;
+    const int tileRow = squareTile / gSquareGridWidth;
+
     *screenX = _square_offx;
     *screenY = _square_offy;
 
-    v8 = v5 - v7;
-    *screenX += 48 * v8;
-    *screenY -= 12 * v8;
+    const int colDelta = tileCol - _square_x;
+    *screenX += 48 * colDelta;
+    *screenY -= 12 * colDelta;
 
-    v9 = v6 - _square_y;
-    *screenX += 32 * v9;
-    v10 = 24 * v9 + *screenY;
-    *screenY = v10;
-    *screenY = v10 - 96;
+    const int rowDelta = tileRow - _square_y;
+    *screenX += 32 * rowDelta;
+    *screenY += 24 * rowDelta - 96;
 
     return 0;
 }
@@ -1229,18 +1215,14 @@ int squareTileFromScreenXY(int screenX, int screenY, MapElevation elevation)
 // 0x4B1F94 square_xy
 void squareTileScreenToCoord(int screenX, int screenY, MapElevation elevation, int* coordX, int* coordY)
 {
-    int v4;
-    int v5;
-    int v6;
-    int v8;
+    const int dx = screenX - _square_offx;
+    const int dy = screenY - _square_offy - 12;
 
-    v4 = screenX - _square_offx;
-    v5 = screenY - _square_offy - 12;
-    v6 = 3 * v4 - 4 * v5;
-    *coordX = v6 >= 0 ? (v6 / 192) : ((v6 + 1) / 192 - 1);
+    const int numX = 3 * dx - 4 * dy;
+    *coordX = numX >= 0 ? (numX / 192) : ((numX + 1) / 192 - 1);
 
-    v8 = 4 * v5 + v4;
-    *coordY = v8 >= 0 ? (v8 / 128) : ((v8 + 1) / 128 - 1);
+    const int numY = 4 * dy + dx;
+    *coordY = numY >= 0 ? (numY / 128) : ((numY + 1) / 128 - 1);
 
     *coordX += _square_x;
     *coordY += _square_y;
@@ -1251,19 +1233,14 @@ void squareTileScreenToCoord(int screenX, int screenY, MapElevation elevation, i
 // 0x4B203C square_xy_roof
 void squareTileScreenToCoordRoof(int screenX, int screenY, MapElevation elevation, int* coordX, int* coordY)
 {
-    int v4;
-    int v5;
-    int v6;
-    int v8;
+    const int dx = screenX - _square_offx;
+    const int dy = screenY + 96 - _square_offy - 12;
 
-    v4 = screenX - _square_offx;
-    v5 = screenY + 96 - _square_offy - 12;
-    v6 = 3 * v4 - 4 * v5;
+    const int numX = 3 * dx - 4 * dy;
+    *coordX = (numX >= 0) ? (numX / 192) : ((numX + 1) / 192 - 1);
 
-    *coordX = (v6 >= 0) ? (v6 / 192) : ((v6 + 1) / 192 - 1);
-
-    v8 = 4 * v5 + v4;
-    *coordY = v8 >= 0 ? (v8 / 128) : ((v8 + 1) / 128 - 1);
+    const int numY = 4 * dy + dx;
+    *coordY = numY >= 0 ? (numY / 128) : ((numY + 1) / 128 - 1);
 
     *coordX += _square_x;
     *coordY += _square_y;
@@ -1801,7 +1778,7 @@ static void tileRenderFloor(const TileFrmId& frmId, int x, int y, Rect* rect)
         int ambientIntensity = lightGetAmbientIntensity();
         for (int i = 0; i < 10; i++) {
             // NOTE: Calls `lightGetTileIntensity` twice.
-            _verticies[i].intensity = std::max(lightGetTileIntensity(elev, tile + _verticies[i].offsets[parity]), ambientIntensity);
+            _verticies[i].intensity = std::max(lightGetTileIntensity(elev, tile + _verticies[i].tileOffsets[parity]), ambientIntensity);
         }
 
         int v23 = 0;
@@ -1821,19 +1798,19 @@ static void tileRenderFloor(const TileFrmId& frmId, int x, int y, Rect* rect)
 
         for (int i = 0; i < 5; i++) {
             RightsideUpTriangle* triangle = &(_rightside_up_triangles[i]);
-            int v32 = _verticies[triangle->field_8].intensity;
-            int v33 = _verticies[triangle->field_8].field_0;
-            int v34 = _verticies[triangle->field_4].intensity - _verticies[triangle->field_0].intensity;
+            int v32 = _verticies[triangle->vertex2].intensity;
+            int v33 = _verticies[triangle->vertex2].offset;
+            int v34 = _verticies[triangle->vertex1].intensity - _verticies[triangle->vertex0].intensity;
             // TODO: Probably wrong.
             int v35 = v34 / 32;
-            int v36 = (_verticies[triangle->field_0].intensity - v32) / 13;
+            int v36 = (_verticies[triangle->vertex0].intensity - v32) / 13;
             int* v37 = &(_intensity_map[v33]);
             if (v35 != 0) {
                 if (v36 != 0) {
                     for (int i = 0; i < 13; i++) {
                         int v41 = v32;
-                        int v42 = _rightside_up_table[i].field_4;
-                        v37 += _rightside_up_table[i].field_0;
+                        int v42 = _rightside_up_table[i].length;
+                        v37 += _rightside_up_table[i].offset;
                         for (int j = 0; j < v42; j++) {
                             *v37++ = v41;
                             v41 += v35;
@@ -1843,8 +1820,8 @@ static void tileRenderFloor(const TileFrmId& frmId, int x, int y, Rect* rect)
                 } else {
                     for (int i = 0; i < 13; i++) {
                         int v38 = v32;
-                        int v39 = _rightside_up_table[i].field_4;
-                        v37 += _rightside_up_table[i].field_0;
+                        int v39 = _rightside_up_table[i].length;
+                        v37 += _rightside_up_table[i].offset;
                         for (int j = 0; j < v39; j++) {
                             *v37++ = v38;
                             v38 += v35;
@@ -1854,8 +1831,8 @@ static void tileRenderFloor(const TileFrmId& frmId, int x, int y, Rect* rect)
             } else {
                 if (v36 != 0) {
                     for (int i = 0; i < 13; i++) {
-                        int v46 = _rightside_up_table[i].field_4;
-                        v37 += _rightside_up_table[i].field_0;
+                        int v46 = _rightside_up_table[i].length;
+                        v37 += _rightside_up_table[i].offset;
                         for (int j = 0; j < v46; j++) {
                             *v37++ = v32;
                         }
@@ -1863,8 +1840,8 @@ static void tileRenderFloor(const TileFrmId& frmId, int x, int y, Rect* rect)
                     }
                 } else {
                     for (int i = 0; i < 13; i++) {
-                        int v44 = _rightside_up_table[i].field_4;
-                        v37 += _rightside_up_table[i].field_0;
+                        int v44 = _rightside_up_table[i].length;
+                        v37 += _rightside_up_table[i].offset;
                         for (int j = 0; j < v44; j++) {
                             *v37++ = v32;
                         }
@@ -1875,19 +1852,19 @@ static void tileRenderFloor(const TileFrmId& frmId, int x, int y, Rect* rect)
 
         for (int i = 0; i < 5; i++) {
             UpsideDownTriangle* triangle = &(_upside_down_triangles[i]);
-            int v50 = _verticies[triangle->field_0].intensity;
-            int v51 = _verticies[triangle->field_0].field_0;
-            int v52 = _verticies[triangle->field_8].intensity - v50;
+            int v50 = _verticies[triangle->vertex0].intensity;
+            int v51 = _verticies[triangle->vertex0].offset;
+            int v52 = _verticies[triangle->vertex2].intensity - v50;
             // TODO: Probably wrong.
             int v53 = v52 / 32;
-            int v54 = (_verticies[triangle->field_4].intensity - v50) / 13;
+            int v54 = (_verticies[triangle->vertex1].intensity - v50) / 13;
             int* v55 = &(_intensity_map[v51]);
             if (v53 != 0) {
                 if (v54 != 0) {
                     for (int i = 0; i < 13; i++) {
                         int v59 = v50;
-                        int v60 = _upside_down_table[i].field_4;
-                        v55 += _upside_down_table[i].field_0;
+                        int v60 = _upside_down_table[i].length;
+                        v55 += _upside_down_table[i].offset;
                         for (int j = 0; j < v60; j++) {
                             *v55++ = v59;
                             v59 += v53;
@@ -1897,8 +1874,8 @@ static void tileRenderFloor(const TileFrmId& frmId, int x, int y, Rect* rect)
                 } else {
                     for (int i = 0; i < 13; i++) {
                         int v56 = v50;
-                        int v57 = _upside_down_table[i].field_4;
-                        v55 += _upside_down_table[i].field_0;
+                        int v57 = _upside_down_table[i].length;
+                        v55 += _upside_down_table[i].offset;
                         for (int j = 0; j < v57; j++) {
                             *v55++ = v56;
                             v56 += v53;
@@ -1908,8 +1885,8 @@ static void tileRenderFloor(const TileFrmId& frmId, int x, int y, Rect* rect)
             } else {
                 if (v54 != 0) {
                     for (int i = 0; i < 13; i++) {
-                        int v64 = _upside_down_table[i].field_4;
-                        v55 += _upside_down_table[i].field_0;
+                        int v64 = _upside_down_table[i].length;
+                        v55 += _upside_down_table[i].offset;
                         for (int j = 0; j < v64; j++) {
                             *v55++ = v50;
                         }
@@ -1917,8 +1894,8 @@ static void tileRenderFloor(const TileFrmId& frmId, int x, int y, Rect* rect)
                     }
                 } else {
                     for (int i = 0; i < 13; i++) {
-                        int v62 = _upside_down_table[i].field_4;
-                        v55 += _upside_down_table[i].field_0;
+                        int v62 = _upside_down_table[i].length;
+                        v55 += _upside_down_table[i].offset;
                         for (int j = 0; j < v62; j++) {
                             *v55++ = v50;
                         }
@@ -1978,7 +1955,7 @@ static int _tile_make_line(int from, int to, int* tiles, int tilesCapacity)
     tiles[count++] = from;
 
     int stepX;
-    int deltaX = toX - fromX;
+    const int deltaX = toX - fromX;
     if (deltaX > 0)
         stepX = 1;
     else if (deltaX < 0)
@@ -1987,7 +1964,7 @@ static int _tile_make_line(int from, int to, int* tiles, int tilesCapacity)
         stepX = 0;
 
     int stepY;
-    int deltaY = toY - fromY;
+    const int deltaY = toY - fromY;
     if (deltaY > 0)
         stepY = 1;
     else if (deltaY < 0)
@@ -1995,16 +1972,16 @@ static int _tile_make_line(int from, int to, int* tiles, int tilesCapacity)
     else
         stepY = 0;
 
-    int v28 = 2 * abs(toX - fromX);
-    int v27 = 2 * abs(toY - fromY);
+    const int doubledDeltaX = 2 * abs(toX - fromX);
+    const int doubledDeltaY = 2 * abs(toY - fromY);
 
-    int tileX = fromX;
-    int tileY = fromY;
+    int scanX = fromX;
+    int scanY = fromY;
 
-    if (v28 <= v27) {
-        int middleX = v28 - v27 / 2;
+    if (doubledDeltaX <= doubledDeltaY) {
+        int error = doubledDeltaX - doubledDeltaY / 2;
         while (true) {
-            int tile = tileFromScreenXY(tileX, tileY);
+            const int tile = tileFromScreenXY(scanX, scanY);
             tiles[count] = tile;
 
             if (tile == to) {
@@ -2019,22 +1996,22 @@ static int _tile_make_line(int from, int to, int* tiles, int tilesCapacity)
                 }
             }
 
-            if (tileY == toY) {
+            if (scanY == toY) {
                 break;
             }
 
-            if (middleX >= 0) {
-                tileX += stepX;
-                middleX -= v27;
+            if (error >= 0) {
+                scanX += stepX;
+                error -= doubledDeltaY;
             }
 
-            middleX += v28;
-            tileY += stepY;
+            error += doubledDeltaX;
+            scanY += stepY;
         }
     } else {
-        int middleY = v27 - v28 / 2;
+        int error = doubledDeltaY - doubledDeltaX / 2;
         while (true) {
-            int tile = tileFromScreenXY(tileX, tileY);
+            const int tile = tileFromScreenXY(scanX, scanY);
             tiles[count] = tile;
 
             if (tile == to) {
@@ -2049,17 +2026,17 @@ static int _tile_make_line(int from, int to, int* tiles, int tilesCapacity)
                 }
             }
 
-            if (tileX == toX) {
+            if (scanX == toX) {
                 return count;
             }
 
-            if (middleY >= 0) {
-                tileY += stepY;
-                middleY -= v28;
+            if (error >= 0) {
+                scanY += stepY;
+                error -= doubledDeltaX;
             }
 
-            middleY += v27;
-            tileX += stepX;
+            error += doubledDeltaY;
+            scanX += stepX;
         }
     }
 
@@ -2073,35 +2050,34 @@ int _tile_scroll_to(int tile, int flags)
         return -1;
     }
 
-    int oldCenterTile = gCenterTile;
+    const int oldCenterTile = gCenterTile;
 
-    int v9[200];
-    int count = _tile_make_line(gCenterTile, tile, v9, 200);
-    if (count == 0) {
+    int lineTiles[200];
+    const int lineCount = _tile_make_line(gCenterTile, tile, lineTiles, 200);
+    if (lineCount == 0) {
         return -1;
     }
 
-    int index = 1;
-    for (; index < count; index++) {
-        if (tileSetCenter(v9[index], 0) == -1) {
+    int stepIndex = 1;
+    for (; stepIndex < lineCount; stepIndex++) {
+        if (tileSetCenter(lineTiles[stepIndex], 0) == -1) {
             break;
         }
     }
 
-    int rc = 0;
+    int result = 0;
     if ((flags & 0x01) != 0) {
-        if (index != count) {
+        if (stepIndex != lineCount) {
             tileSetCenter(oldCenterTile, 0);
-            rc = -1;
+            result = -1;
         }
     }
 
     if ((flags & 0x02) != 0) {
-        // NOTE: Uninline.
         tileWindowRefresh();
     }
 
-    return rc;
+    return result;
 }
 
 } // namespace fallout
