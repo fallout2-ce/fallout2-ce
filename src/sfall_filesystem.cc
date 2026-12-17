@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -12,14 +13,17 @@
 
 namespace fallout {
 
-typedef struct SfallFileSystemAlias {
-    bool active;
+struct SfallVirtualFile {
+    bool active = false;
+    bool hasData = false;
     std::string path;
     std::string source;
     std::string normalizedPath;
-} SfallFileSystemAlias;
+    std::vector<uint8_t> data;
+    size_t pos = 0;
+};
 
-static std::vector<SfallFileSystemAlias> aliases;
+static std::vector<SfallVirtualFile> files;
 
 static std::string normalizePath(const char* path)
 {
@@ -39,20 +43,96 @@ static bool isSoundEffectsPath(const std::string& normalizedPath)
     return normalizedPath.rfind("sound\\sfx\\", 0) == 0;
 }
 
-static int findAliasIndex(const char* path)
+static int findFileIndex(const char* path)
 {
     if (path == nullptr || path[0] == '\0') {
         return -1;
     }
 
     std::string normalized = normalizePath(path);
-    for (size_t index = 0; index < aliases.size(); index++) {
-        if (aliases[index].active && aliases[index].normalizedPath == normalized) {
+    for (size_t index = 0; index < files.size(); index++) {
+        if (files[index].active && files[index].normalizedPath == normalized) {
             return static_cast<int>(index);
         }
     }
 
     return -1;
+}
+
+static SfallVirtualFile* getActiveFile(int id)
+{
+    if (id < 0 || id >= static_cast<int>(files.size()) || !files[id].active) {
+        return nullptr;
+    }
+    return &files[id];
+}
+
+static bool ensureDataMaterialized(SfallVirtualFile* entry)
+{
+    if (entry == nullptr) {
+        return false;
+    }
+    if (entry->hasData) {
+        return true;
+    }
+    if (entry->source.empty()) {
+        entry->hasData = true;
+        return true;
+    }
+
+    File* stream = fileOpen(entry->source.c_str(), "rb");
+    if (stream == nullptr) {
+        return false;
+    }
+    int size = fileGetSize(stream);
+    if (size < 0) {
+        fileClose(stream);
+        return false;
+    }
+    entry->data.resize(static_cast<size_t>(size));
+    if (size > 0) {
+        fileRead(entry->data.data(), 1, static_cast<size_t>(size), stream);
+    }
+    fileClose(stream);
+    entry->pos = 0;
+    entry->hasData = true;
+    return true;
+}
+
+static int allocateSlot(SfallVirtualFile&& entry)
+{
+    for (size_t index = 0; index < files.size(); index++) {
+        if (!files[index].active) {
+            files[index] = std::move(entry);
+            artCacheFlush();
+            return static_cast<int>(index);
+        }
+    }
+
+    files.push_back(std::move(entry));
+    artCacheFlush();
+    return static_cast<int>(files.size() - 1);
+}
+
+int sfallFileSystemCreate(const char* path, int size)
+{
+    if (path == nullptr || path[0] == '\0' || size < 0) {
+        return -1;
+    }
+
+    if (findFileIndex(path) != -1) {
+        return -1;
+    }
+
+    SfallVirtualFile entry;
+    entry.active = true;
+    entry.hasData = true;
+    entry.path = path;
+    entry.normalizedPath = normalizePath(path);
+    entry.data.assign(static_cast<size_t>(size), 0);
+    entry.pos = 0;
+
+    return allocateSlot(std::move(entry));
 }
 
 int sfallFileSystemCopy(const char* path, const char* source)
@@ -61,7 +141,7 @@ int sfallFileSystemCopy(const char* path, const char* source)
         return -1;
     }
 
-    int existingIndex = findAliasIndex(path);
+    int existingIndex = findFileIndex(path);
     if (existingIndex != -1) {
         return existingIndex;
     }
@@ -71,50 +151,46 @@ int sfallFileSystemCopy(const char* path, const char* source)
         return -1;
     }
 
-    SfallFileSystemAlias alias;
-    alias.active = true;
-    alias.path = path;
-    alias.source = normalizePath(source);
-    alias.normalizedPath = normalizePath(path);
+    SfallVirtualFile entry;
+    entry.active = true;
+    entry.hasData = false;
+    entry.path = path;
+    entry.source = normalizePath(source);
+    entry.normalizedPath = normalizePath(path);
+    entry.pos = 0;
 
-    for (size_t index = 0; index < aliases.size(); index++) {
-        if (!aliases[index].active) {
-            aliases[index] = alias;
-            artCacheFlush();
-            return static_cast<int>(index);
-        }
-    }
-
-    aliases.push_back(alias);
-    artCacheFlush();
-    return static_cast<int>(aliases.size() - 1);
+    return allocateSlot(std::move(entry));
 }
 
 int sfallFileSystemFind(const char* path)
 {
-    return findAliasIndex(path);
+    return findFileIndex(path);
 }
 
 void sfallFileSystemDelete(int id)
 {
-    if (id < 0 || id >= static_cast<int>(aliases.size()) || !aliases[id].active) {
+    SfallVirtualFile* entry = getActiveFile(id);
+    if (entry == nullptr) {
         return;
     }
 
-    aliases[id].active = false;
-    aliases[id].path.clear();
-    aliases[id].source.clear();
-    aliases[id].normalizedPath.clear();
+    entry->active = false;
+    entry->hasData = false;
+    entry->path.clear();
+    entry->source.clear();
+    entry->normalizedPath.clear();
+    entry->data.clear();
+    entry->pos = 0;
     artCacheFlush();
 }
 
 void sfallFileSystemReset()
 {
-    if (aliases.empty()) {
+    if (files.empty()) {
         return;
     }
 
-    aliases.clear();
+    files.clear();
     artCacheFlush();
 }
 
@@ -129,13 +205,259 @@ bool sfallFileSystemResolveAlias(const char* path, char* resolvedPath, size_t re
         return false;
     }
 
-    int aliasIndex = findAliasIndex(path);
-    if (aliasIndex == -1 || aliases[aliasIndex].source == path) {
+    int index = findFileIndex(path);
+    if (index == -1 || files[index].source.empty() || files[index].source == path) {
         return false;
     }
 
-    int written = snprintf(resolvedPath, resolvedPathSize, "%s", aliases[aliasIndex].source.c_str());
+    int written = snprintf(resolvedPath, resolvedPathSize, "%s", files[index].source.c_str());
     return written >= 0 && static_cast<size_t>(written) < resolvedPathSize;
+}
+
+int sfallFileSystemSize(int id)
+{
+    SfallVirtualFile* entry = getActiveFile(id);
+    if (!ensureDataMaterialized(entry)) {
+        return -1;
+    }
+    return static_cast<int>(entry->data.size());
+}
+
+int sfallFileSystemPos(int id)
+{
+    SfallVirtualFile* entry = getActiveFile(id);
+    if (!ensureDataMaterialized(entry)) {
+        return -1;
+    }
+    return static_cast<int>(entry->pos);
+}
+
+void sfallFileSystemSeek(int id, int pos)
+{
+    SfallVirtualFile* entry = getActiveFile(id);
+    if (!ensureDataMaterialized(entry)) {
+        return;
+    }
+    if (pos < 0) {
+        entry->pos = 0;
+    } else if (static_cast<size_t>(pos) > entry->data.size()) {
+        entry->pos = entry->data.size();
+    } else {
+        entry->pos = static_cast<size_t>(pos);
+    }
+}
+
+void sfallFileSystemResize(int id, int size)
+{
+    if (size == -1) {
+        sfallFileSystemDelete(id);
+        return;
+    }
+    if (size < 0) {
+        return;
+    }
+    SfallVirtualFile* entry = getActiveFile(id);
+    if (!ensureDataMaterialized(entry)) {
+        return;
+    }
+    entry->data.resize(static_cast<size_t>(size), 0);
+    if (entry->pos > entry->data.size()) {
+        entry->pos = entry->data.size();
+    }
+}
+
+static void writeBytes(int id, const void* src, size_t len)
+{
+    SfallVirtualFile* entry = getActiveFile(id);
+    if (!ensureDataMaterialized(entry) || len == 0) {
+        return;
+    }
+    if (entry->pos + len > entry->data.size()) {
+        entry->data.resize(entry->pos + len, 0);
+    }
+    memcpy(entry->data.data() + entry->pos, src, len);
+    entry->pos += len;
+}
+
+void sfallFileSystemWriteByte(int id, uint8_t value)
+{
+    writeBytes(id, &value, sizeof(value));
+}
+
+void sfallFileSystemWriteShort(int id, int16_t value)
+{
+    writeBytes(id, &value, sizeof(value));
+}
+
+void sfallFileSystemWriteInt(int id, int32_t value)
+{
+    writeBytes(id, &value, sizeof(value));
+}
+
+void sfallFileSystemWriteFloat(int id, float value)
+{
+    writeBytes(id, &value, sizeof(value));
+}
+
+void sfallFileSystemWriteString(int id, const char* value)
+{
+    if (value == nullptr) {
+        return;
+    }
+    writeBytes(id, value, strlen(value) + 1);
+}
+
+void sfallFileSystemWriteBString(int id, const char* value)
+{
+    if (value == nullptr) {
+        return;
+    }
+    size_t len = strlen(value);
+    if (len > 0) {
+        writeBytes(id, value, len);
+    }
+}
+
+static bool readBytes(int id, void* dst, size_t len)
+{
+    SfallVirtualFile* entry = getActiveFile(id);
+    if (!ensureDataMaterialized(entry) || entry->pos + len > entry->data.size()) {
+        return false;
+    }
+    memcpy(dst, entry->data.data() + entry->pos, len);
+    entry->pos += len;
+    return true;
+}
+
+int sfallFileSystemReadByte(int id)
+{
+    uint8_t value = 0;
+    if (!readBytes(id, &value, sizeof(value))) {
+        return -1;
+    }
+    return static_cast<int>(value);
+}
+
+int sfallFileSystemReadShort(int id)
+{
+    int16_t value = 0;
+    if (!readBytes(id, &value, sizeof(value))) {
+        return 0;
+    }
+    return static_cast<int>(value);
+}
+
+int sfallFileSystemReadInt(int id)
+{
+    int32_t value = 0;
+    if (!readBytes(id, &value, sizeof(value))) {
+        return 0;
+    }
+    return static_cast<int>(value);
+}
+
+float sfallFileSystemReadFloat(int id)
+{
+    float value = 0.0f;
+    if (!readBytes(id, &value, sizeof(value))) {
+        return 0.0f;
+    }
+    return value;
+}
+
+bool sfallFileSystemSave(File* stream)
+{
+    uint32_t count = 0;
+    for (const auto& entry : files) {
+        if (entry.active) {
+            count++;
+        }
+    }
+    if (fileWriteUInt32(stream, count) != 0) {
+        return false;
+    }
+    for (const auto& entry : files) {
+        if (!entry.active) {
+            continue;
+        }
+        uint32_t pathLen = static_cast<uint32_t>(entry.path.size());
+        uint32_t sourceLen = static_cast<uint32_t>(entry.source.size());
+        uint8_t hasData = entry.hasData ? 1 : 0;
+        uint32_t dataLen = entry.hasData ? static_cast<uint32_t>(entry.data.size()) : 0;
+        uint32_t pos = static_cast<uint32_t>(entry.pos);
+
+        if (fileWriteUInt32(stream, pathLen) != 0
+            || (pathLen > 0 && fileWrite(entry.path.data(), 1, pathLen, stream) != pathLen)
+            || fileWriteUInt32(stream, sourceLen) != 0
+            || (sourceLen > 0 && fileWrite(entry.source.data(), 1, sourceLen, stream) != sourceLen)
+            || fileWriteUInt8(stream, hasData) != 0
+            || fileWriteUInt32(stream, dataLen) != 0
+            || (dataLen > 0 && fileWrite(entry.data.data(), 1, dataLen, stream) != dataLen)
+            || fileWriteUInt32(stream, pos) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool sfallFileSystemLoad(File* stream)
+{
+    sfallFileSystemReset();
+
+    uint32_t count = 0;
+    if (fileReadUInt32(stream, &count) != 0) {
+        return false;
+    }
+
+    files.reserve(count);
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t pathLen = 0;
+        uint32_t sourceLen = 0;
+        uint8_t hasData = 0;
+        uint32_t dataLen = 0;
+        uint32_t pos = 0;
+
+        if (fileReadUInt32(stream, &pathLen) != 0) {
+            return false;
+        }
+        std::string path(pathLen, '\0');
+        if (pathLen > 0 && fileRead(path.data(), 1, pathLen, stream) != pathLen) {
+            return false;
+        }
+
+        if (fileReadUInt32(stream, &sourceLen) != 0) {
+            return false;
+        }
+        std::string source(sourceLen, '\0');
+        if (sourceLen > 0 && fileRead(source.data(), 1, sourceLen, stream) != sourceLen) {
+            return false;
+        }
+
+        if (fileReadUInt8(stream, &hasData) != 0 || fileReadUInt32(stream, &dataLen) != 0) {
+            return false;
+        }
+        std::vector<uint8_t> data(dataLen);
+        if (dataLen > 0 && fileRead(data.data(), 1, dataLen, stream) != dataLen) {
+            return false;
+        }
+
+        if (fileReadUInt32(stream, &pos) != 0) {
+            return false;
+        }
+
+        SfallVirtualFile entry;
+        entry.active = true;
+        entry.hasData = hasData != 0;
+        entry.path = std::move(path);
+        entry.source = std::move(source);
+        entry.normalizedPath = normalizePath(entry.path.c_str());
+        entry.data = std::move(data);
+        entry.pos = std::min(static_cast<size_t>(pos), entry.data.size());
+        files.push_back(std::move(entry));
+    }
+
+    artCacheFlush();
+    return true;
 }
 
 } // namespace fallout

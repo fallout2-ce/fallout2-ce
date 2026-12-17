@@ -48,7 +48,7 @@ Used by Mutants Rising, Mega-Mod, Restoration Project, Unofficial Patch, or Sono
 
 | ID | Area | Scope | Status | Test | Commit |
 |---|---|---|---|---|---|
-| S2-01 | Virtual File System (`fs_*`) | `fs_create`, `fs_read_*`, `fs_write_*`, `fs_size`, `fs_pos`, `fs_seek`, `fs_resize` + save persistence | `gap` | pending | - |
+| S2-01 | Virtual File System (`fs_*`) | `fs_create`, `fs_read_*`, `fs_write_*`, `fs_size`, `fs_pos`, `fs_seek`, `fs_resize` + save/load helpers | `implemented` | pending | - |
 | S2-02 | `ddraw.ini` compatibility fallback | Read sfall `ddraw.ini` keys as fallback when not set in `fallout2.cfg` / `game.cfg`, plus `sfall-mods.ini` load order | `gap` | pending | - |
 | S2-03 | Kill counters (Mega-Mod blocker) | `get_kill_counter` (`0x818c`), `mod_kill_counter` | `implemented` | pending | - |
 | S2-04 | Selectable perk reset (Mega-Mod blocker) | `clear_selectable_perks` (`0x81c4`) | `implemented` | pending | - |
