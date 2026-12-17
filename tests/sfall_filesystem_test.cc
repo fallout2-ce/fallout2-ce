@@ -5,6 +5,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 #include "db.h"
 
@@ -86,6 +87,18 @@ int main()
     assert(sfallFileSystemReadByte(id) == 0xAB);
     sfallFileSystemResize(id, -1);
     assert(sfallFileSystemFind("art/a.frm") == -1);
+
+    // write_string adds the terminating zero, write_bstring does not.
+    int text = sfallFileSystemCreate("data/t.txt", 0);
+    sfallFileSystemWriteString(text, "ab");
+    assert(sfallFileSystemPos(text) == 3);
+    sfallFileSystemWriteBString(text, "cd");
+    assert(sfallFileSystemSize(text) == 5);
+    sfallFileSystemSeek(text, 0);
+    for (char expected : { 'a', 'b', '\0', 'c', 'd' }) {
+        assert(sfallFileSystemReadByte(text) == expected);
+    }
+
     sfallFileSystemReset();
     fclose(file.file);
 

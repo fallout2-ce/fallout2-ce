@@ -247,33 +247,16 @@ bool scriptHooksRegister(Program* program, const HookType hookType, const int pr
     auto& hooksByType = scriptHooks[hookType];
     auto& specHooksByType = scriptHooksSpec[hookType];
     const bool isUnregisterRequest = procedureIndex == 0;
-    // Check for existing registration across normal and spec hook lists.
-    for (auto it = hooksByType.begin(); it != hooksByType.end(); ++it) {
-        if (it->program == program) {
-            if (isUnregisterRequest) {
-                hooksByType.erase(it);
+    // As in sfall, a script has one entry per hook. Registering again changes
+    // nothing, procedure 0 removes the entry.
+    for (auto* hooks : { &hooksByType, &specHooksByType }) {
+        for (auto it = hooks->begin(); it != hooks->end(); ++it) {
+            if (it->program == program) {
+                if (isUnregisterRequest) {
+                    hooks->erase(it);
+                }
                 return true;
             }
-            if (!spec) {
-                it->procedureIndex = procedureIndex;
-                return true;
-            }
-            hooksByType.erase(it);
-            break;
-        }
-    }
-    for (auto it = specHooksByType.begin(); it != specHooksByType.end(); ++it) {
-        if (it->program == program) {
-            if (isUnregisterRequest) {
-                specHooksByType.erase(it);
-                return true;
-            }
-            if (spec) {
-                it->procedureIndex = procedureIndex;
-                return true;
-            }
-            specHooksByType.erase(it);
-            break;
         }
     }
     if (isUnregisterRequest) {

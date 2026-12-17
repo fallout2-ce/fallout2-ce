@@ -3275,7 +3275,7 @@ int scriptGetLocalVar(int sid, int variable, ProgramValue& value)
         debugPrint(":%s\n", gDebugScriptFileName);
 
         value.opcode = VALUE_TYPE_INT;
-        value.integerValue = 0;
+        value.integerValue = -1;
         return -1;
     }
 
@@ -3301,6 +3301,10 @@ int scriptGetLocalVar(int sid, int variable, ProgramValue& value)
             value.integerValue = 0;
             return -1;
         }
+    } else {
+        // As in the original game and sfall: no local vars reads as -1.
+        value.opcode = VALUE_TYPE_INT;
+        value.integerValue = -1;
     }
 
     return 0;

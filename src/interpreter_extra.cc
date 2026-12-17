@@ -1188,7 +1188,7 @@ static void opGetMapVar(Program* program)
     ProgramValue value;
     if (mapGetGlobalVar(data, value) == -1) {
         value.opcode = VALUE_TYPE_INT;
-        value.integerValue = -1;
+        value.integerValue = 0;
     }
 
     programStackPushValue(program, value);

@@ -369,7 +369,8 @@ void sfall_gl_scr_set_repeat(Program* program, int frames)
     GlobalScript* scr = sfall_gl_scr_map_program_to_scr(program);
     if (scr != nullptr) {
         if (frames == -1) {
-            scr->repeat = (scr->repeat == 0) ? 1 : 0;
+            // sfall: -1 flips the script type (0 and 1), not the repeat rate.
+            scr->mode = (scr->mode == 0) ? 1 : 0;
         } else {
             scr->repeat = frames;
         }

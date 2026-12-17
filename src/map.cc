@@ -448,6 +448,8 @@ int mapGetGlobalVar(int var, ProgramValue& value)
 {
     if (var < 0 || var >= gMapGlobalVarsLength) {
         debugPrint("ERROR: attempt to reference map var out of range: %d", var);
+        value.opcode = VALUE_TYPE_INT;
+        value.integerValue = 0;
         return -1;
     }
 

@@ -3887,6 +3887,14 @@ static int wmWorldMapFunc(int a1)
 // 0x4C056C wmCheckGameAreaEvents
 int wmCheckGameAreaEvents()
 {
+    // SFALL: DisableSpecialAreas removes the special handling of areas 45 and 46.
+    int disableSpecialAreas = 0;
+    if (gSfallConfigInitialized
+        && configGetInt(&gSfallConfig, SFALL_CONFIG_MISC_KEY, SFALL_CONFIG_DISABLE_SPECIAL_AREAS_KEY, &disableSpecialAreas)
+        && disableSpecialAreas != 0) {
+        return 0;
+    }
+
     if (wmGenData.currentAreaId == CITY_FAKE_VAULT_13_A) {
         // NOTE: Uninline.
         wmAreaSetVisibleState(CITY_FAKE_VAULT_13_A, CITY_STATE_UNKNOWN, true);
@@ -4035,15 +4043,6 @@ static int wmRndEncounterOccurred(Map* mapToLoadPtr)
     EncounterTableEntry* encounterTableEntry = &(encounterTable->entries[wmGenData.encounterEntryId]);
     Map encounterMapId = wmGenData.encounterMapId;
     bool specialEncounter = (encounterTableEntry->flags & ENCOUNTER_ENTRY_SPECIAL) != ENCOUNTER_ENTRY_NONE;
-    if (specialEncounter) {
-        int disableSpecialAreas = 0;
-        if (gSfallConfigInitialized
-            && configGetInt(&gSfallConfig, SFALL_CONFIG_MISC_KEY, SFALL_CONFIG_DISABLE_SPECIAL_AREAS_KEY, &disableSpecialAreas)
-            && disableSpecialAreas != 0) {
-            return 0;
-        }
-    }
-
     switch (scriptHooks_Encounter(EncounterHookEventType::RandomEncounter, &encounterMapId, specialEncounter, wmGenData.encounterTableId, wmGenData.encounterEntryId)) {
     case EncounterHookResult::ContinueTravel:
         wmGenData.oldWorldPosX = wmGenData.worldPosX;

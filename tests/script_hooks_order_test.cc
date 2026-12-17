@@ -23,15 +23,10 @@ int main()
     assert(normal.size() == 2 && spec.empty());
     assert(normal[0].program == &first && normal[1].program == &second);
 
-    // Registering again replaces the procedure and keeps the position.
+    // Registering again changes nothing, as in sfall: same procedure, same list.
     assert(scriptHooksRegister(&first, HOOK_TOHIT, 3));
-    assert(normal.size() == 2 && normal[0].procedureIndex == 3);
-
-    // Moving to the spec list removes the normal entry, and back.
     assert(scriptHooksRegister(&first, HOOK_TOHIT, 4, true));
-    assert(normal.size() == 1 && spec.size() == 1);
-    assert(scriptHooksRegister(&first, HOOK_TOHIT, 5));
-    assert(normal.size() == 2 && spec.empty());
+    assert(normal.size() == 2 && spec.empty() && normal[0].procedureIndex == 1);
 
     // Procedure 0 unregisters. Unknown programs are a no-op.
     assert(scriptHooksRegister(&first, HOOK_TOHIT, 0));
