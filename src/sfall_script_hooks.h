@@ -29,7 +29,7 @@ typedef enum {
     // AP cost of attacks.
     HOOK_CALCAPCOST = 2,
 
-    //    HOOK_DEATHANIM1 = 3,
+    HOOK_DEATHANIM1 = 3,
 
     // Death animation selection.
     HOOK_DEATHANIM2 = 4,
@@ -40,7 +40,7 @@ typedef enum {
     // Critter death.
     HOOK_ONDEATH = 6,
 
-    //    HOOK_FINDTARGET = 7,
+    HOOK_FINDTARGET = 7,
 
     // Using item on critter or scenery, before normal script proc.
     // TODO: rename to USEITEMON
@@ -135,7 +135,7 @@ typedef enum {
     HOOK_STDPROCEDURE = 40,
     HOOK_STDPROCEDURE_END = 41,
 
-    //    HOOK_TARGETOBJECT = 42,
+    HOOK_TARGETOBJECT = 42,
 
     // Random encounter occurs. Override map or cancel the encounter.
     HOOK_ENCOUNTER = 43,
@@ -382,6 +382,9 @@ void scriptHooks_Sneak(int* sneakResult, int* duration, Object* critter);
 void scriptHooks_CarTravel(int* carSpeed, int* fuelUsage);
 void scriptHooks_SubCombatDamage(Object* attacker, Object* target, Object* weapon, HitMode hitMode, int numRounds, int baseDamageMult, int* damagePtr);
 Object* scriptHooks_BestWeapon(Object* attacker, Object* weapon1, Object* weapon2, Object* defender, Object* defaultResult);
+void scriptHooks_BuildSfxWeapon(int effectType, Object* weapon, HitMode hitMode, Object* target, char* sfxName, size_t sfxNameSize);
+Object* scriptHooks_FindTarget(Object* attacker, Object* target1, Object* target2, Object* target3, Object* target4, Object* defaultTarget);
+bool scriptHooks_TargetObject(int isClick, bool isValid, Object* target);
 void scriptHooks_RemoveInventoryObject(Object* owner, Object* item, int quantity, RemoveInventoryObjectHookReason reason, Object* target);
 void scriptHooks_ComputeDamage(Attack* attack, int numRounds, int baseDmgMult);
 void scriptHooks_BarterPrice(BarterPriceContext* ctx);

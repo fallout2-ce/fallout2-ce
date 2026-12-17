@@ -1,4 +1,5 @@
 #include "game_sound.h"
+#include "sfall_script_hooks.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -1586,6 +1587,7 @@ char* sfxBuildWeaponName(WeaponSoundEffect effectType, Object* weapon, HitMode h
 
     snprintf(_sfx_file_name, sizeof(_sfx_file_name), "W%c%c%1d%cXX%1d", effectTypeCode, weaponSoundCode, soundVariant, materialCode, 1);
     compat_strupr(_sfx_file_name);
+    scriptHooks_BuildSfxWeapon(static_cast<int>(effectType), weapon, hitMode, target, _sfx_file_name, sizeof(_sfx_file_name));
     return _sfx_file_name;
 }
 

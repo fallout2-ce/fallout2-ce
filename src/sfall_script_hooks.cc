@@ -852,8 +852,17 @@ int     ret0 - The death anim id to override with
 */
 void scriptHooks_DeathAnim(Object* attacker, Object* defender, Object* weapon, int damage, AnimationType* anim)
 {
+    int weaponPid = weapon != nullptr ? weapon->pid : -1;
+
+    ScriptHookCall hook1(HOOK_DEATHANIM1, 1,
+        { weaponPid, attacker, defender, damage });
+    hook1.call();
+    if (hook1.numReturnValues() > 0) {
+        weaponPid = hook1.getReturnValueAt(0).asInt();
+    }
+
     ScriptHookCall hook(HOOK_DEATHANIM2, 1,
-        { weapon != nullptr ? weapon->pid : -1,
+        { weaponPid,
             attacker,
             defender,
             damage,
@@ -1168,6 +1177,43 @@ Object* scriptHooks_BestWeapon(Object* attacker, Object* weapon1, Object* weapon
     }
 
     return defaultResult;
+}
+
+void scriptHooks_BuildSfxWeapon(int effectType, Object* weapon, HitMode hitMode, Object* target, char* sfxName, size_t sfxNameSize)
+{
+    ScriptHookCall hook(HOOK_BUILDSFXWEAPON, 1, { effectType, weapon, static_cast<int>(hitMode), target });
+    hook.call();
+
+    if (hook.numReturnValues() > 0 && hook.getReturnValueAt(0).isString()) {
+        const char* overridden = hook.getReturnValueAt(0).asString();
+        if (overridden != nullptr && overridden[0] != '\0') {
+            snprintf(sfxName, sfxNameSize, "%s", overridden);
+        }
+    }
+}
+
+Object* scriptHooks_FindTarget(Object* attacker, Object* target1, Object* target2, Object* target3, Object* target4, Object* defaultTarget)
+{
+    ScriptHookCall hook(HOOK_FINDTARGET, 1, { attacker, target1, target2, target3, target4 });
+    hook.call();
+
+    if (hook.numReturnValues() > 0) {
+        return hook.getReturnValueAt(0).asObject();
+    }
+
+    return defaultTarget;
+}
+
+bool scriptHooks_TargetObject(int isClick, bool isValid, Object* target)
+{
+    ScriptHookCall hook(HOOK_TARGETOBJECT, 1, { isClick, isValid ? 1 : 0, target });
+    hook.call();
+
+    if (hook.numReturnValues() > 0) {
+        return hook.getReturnValueAt(0).asInt() != 0;
+    }
+
+    return isValid;
 }
 
 /*
