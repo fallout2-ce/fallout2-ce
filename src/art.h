@@ -306,7 +306,7 @@ private:
 
         assert(frmId <= kMaxFrameId && "FrameId overflow, possible mismatch with Fid!");
 
-        return ((rotation << kRotationMaskPosition) & kRotationMask) | (objectType << kObjectTypeMaskPosition) & kObjectTypeMask | ((animType << kAnimationTypeMaskPosition) & kAnimationTypeMask) | ((weaponAnimation << kWeaponAnimationMaskPosition) & kWeaponAnimationMask) | (frmId & kFrameIdMask);
+        return ((rotation << kRotationMaskPosition) & kRotationMask) | ((objectType << kObjectTypeMaskPosition) & kObjectTypeMask) | ((animType << kAnimationTypeMaskPosition) & kAnimationTypeMask) | ((weaponAnimation << kWeaponAnimationMaskPosition) & kWeaponAnimationMask) | (frmId & kFrameIdMask);
     }
 
     static int buildObjectFid(ObjectType objectType, int frmId, AnimationType animType, WeaponAnimation weaponCode, Rotation rotation);

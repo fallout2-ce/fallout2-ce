@@ -430,7 +430,7 @@ static bool contentConfigMigrateFromSfall(Config* sfallConfig, const char* conte
     for (const auto& entry : kSfallMigrationEntries) {
         char* value;
         if (configGetString(sfallConfig, entry.sfallSection, entry.sfallKey, &value)) {
-            if (value[0] == '\0' || entry.defaultValue != nullptr && strcmp(value, entry.defaultValue) == 0) {
+            if (value[0] == '\0' || (entry.defaultValue != nullptr && strcmp(value, entry.defaultValue) == 0)) {
                 continue;
             }
             configSetString(migratedConfig.get(), entry.targetSection, entry.targetKey, value);

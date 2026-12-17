@@ -20,7 +20,7 @@ enum ListType : int {
 
 constexpr inline bool listTypeIsValid(int listType)
 {
-    return listType >= LIST_CRITTERS && listType <= LIST_SPATIAL || listType == LIST_ALL;
+    return (listType >= LIST_CRITTERS && listType <= LIST_SPATIAL) || listType == LIST_ALL;
 }
 
 bool sfallListsInit();

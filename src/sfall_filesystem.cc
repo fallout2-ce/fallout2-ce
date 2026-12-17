@@ -1,10 +1,10 @@
 #include "sfall_filesystem.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <algorithm>
-#include <filesystem>
 #include <random>
 #include <string>
 #include <vector>
@@ -39,6 +39,29 @@ static uint64_t getProcessTempTag()
     return tag;
 }
 
+// Not std::filesystem: it does not link on the Android NDK 21 or on the macOS and
+// iOS versions CE still targets.
+static std::string getTempDirectory()
+{
+    for (const char* variable : { "TMPDIR", "TEMP", "TMP" }) {
+        const char* value = getenv(variable);
+        if (value != nullptr && value[0] != '\0') {
+#ifdef _WIN32
+            return std::string(value) + "\\";
+#else
+            return std::string(value) + "/";
+#endif
+        }
+    }
+
+#if defined(_WIN32) || defined(__ANDROID__)
+    // Android has no /tmp. The game directory is writable.
+    return "";
+#else
+    return "/tmp/";
+#endif
+}
+
 static void removeTempFile(SfallVirtualFile& entry)
 {
     if (!entry.tempPath.empty()) {
@@ -51,17 +74,11 @@ static void removeTempFile(SfallVirtualFile& entry)
 static bool materializeTempFile(SfallVirtualFile& entry)
 {
     if (entry.tempPath.empty()) {
-        std::error_code ec;
-        std::filesystem::path dir = std::filesystem::temp_directory_path(ec);
-        if (ec) {
-            debugPrint("[SFALL-VFS-ERROR] temp_directory_path failed for \"%s\"\n", entry.path.c_str());
-            return false;
-        }
         char name[96];
         snprintf(name, sizeof(name), "f2ce_vfs_%016llx_%llu.bin",
             static_cast<unsigned long long>(getProcessTempTag()),
             static_cast<unsigned long long>(nextTempFileSeq++));
-        entry.tempPath = (dir / name).string();
+        entry.tempPath = getTempDirectory() + name;
         entry.tempDirty = true;
     }
 

@@ -2188,6 +2188,8 @@ static void pipboyHandleAlarmClock(int eventCode)
         case PIPBOY_REST_DURATION_UNTIL_PARTY_HEALED:
             pipboyRest(0, 0, duration);
             break;
+        case PIPBOY_REST_DURATION_COUNT:
+            break;
         }
 
         soundPlayFile("ib2lu1x1");
