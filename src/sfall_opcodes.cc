@@ -10,6 +10,7 @@
 #include "art.h"
 #include "character_editor.h"
 #include "color.h"
+#include "color.h"
 #include "combat.h"
 #include "combat_ai.h"
 #include "critter.h"
@@ -2216,6 +2217,23 @@ static void op_remove_trait(Program* program)
     }
 }
 
+static void op_apply_heaveho_fix(Program* program)
+{
+}
+
+static void op_set_hp_per_level_mod(Program* program)
+{
+    programStackPopInteger(program);
+}
+
+static void op_set_palette(Program* program)
+{
+    char* path = programStackPopString(program);
+    if (path != nullptr && path[0] != '\0') {
+        colorPaletteLoad(path);
+    }
+}
+
 static void op_set_base_hit_chance_mod(Program* program)
 {
     int mod = programStackPopInteger(program);
@@ -3005,9 +3023,11 @@ void sfallOpcodesInit()
     // 0x81cb - void set_pyromaniac_mod(int bonus)
     interpreterRegisterOpcode(0x81CB, op_set_pyromaniac_mod);
     // 0x81cc - void apply_heaveho_fix()
+    interpreterRegisterOpcode(0x81CC, op_apply_heaveho_fix);
     // 0x81cd - void set_swiftlearner_mod(int bonus)
     interpreterRegisterOpcode(0x81CD, op_set_swiftlearner_mod);
     // 0x81ce - void set_hp_per_level_mod(int mod)
+    interpreterRegisterOpcode(0x81CE, op_set_hp_per_level_mod);
 
     // 0x81dc - void show_iface_tag(int tag)
     interpreterRegisterOpcode(0x81DC, op_show_iface_tag);
@@ -3078,6 +3098,7 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x827F, op_div);
 
     // 0x81f2 - void set_palette(string path)
+    interpreterRegisterOpcode(0x81F2, op_set_palette);
 
     // 0x81f3 - void remove_script(object)
     interpreterRegisterOpcode(0x81F3, op_remove_script);

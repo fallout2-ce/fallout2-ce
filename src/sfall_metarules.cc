@@ -797,6 +797,8 @@ static void mf_hide_window(OpcodeContext& ctx);
 static void mf_interface_art_draw(OpcodeContext& ctx);
 static void mf_exec_map_update_scripts(OpcodeContext& ctx);
 static void mf_get_current_inven_size(OpcodeContext& ctx);
+static void mf_get_map_enter_position(OpcodeContext& ctx);
+static void mf_set_map_enter_position(OpcodeContext& ctx);
 static void mf_intface_hide(OpcodeContext& ctx);
 static void mf_intface_is_hidden(OpcodeContext& ctx);
 static void mf_intface_redraw(OpcodeContext& ctx);
@@ -888,7 +890,7 @@ const MetaruleInfo kMetarules[] = {
     { "get_ini_section", mf_get_ini_section, 2, 2, -1, { ARG_STRING, ARG_STRING } },
     { "get_ini_sections", mf_get_ini_sections, 1, 1, -1, { ARG_STRING } },
     { "get_inven_ap_cost", mf_get_inven_ap_cost, 0, 0 },
-    // {"get_map_enter_position",    mf_get_map_enter_position,    0, 0},
+    { "get_map_enter_position", mf_get_map_enter_position, 0, 0 },
     // {"get_metarule_table",        mf_get_metarule_table,        0, 0},
     { "get_object_ai_data", mf_get_object_ai_data, 2, 2, -1, { ARG_OBJECT, ARG_INT } },
     { "get_object_data", mf_get_object_data, 2, 2, 0, { ARG_OBJECT, ARG_INT } },
@@ -940,7 +942,7 @@ const MetaruleInfo kMetarules[] = {
     { "set_fo1_hit_chance", mf_set_fo1_hit_chance, 1, 1, -1, { ARG_INT } },
     { "set_iface_tag_text", mf_set_iface_tag_text, 3, 3, -1, { ARG_INT, ARG_STRING, ARG_INT } },
     { "set_ini_setting", mf_set_ini_setting, 2, 2, -1, { ARG_STRING, ARG_INTSTR } },
-    // {"set_map_enter_position",    mf_set_map_enter_position,    3, 3, -1, {ARG_INT, ARG_INT, ARG_INT}},
+    { "set_map_enter_position", mf_set_map_enter_position, 3, 3, -1, { ARG_INT, ARG_INT, ARG_INT } },
     { "set_reaction_thresholds", mf_set_reaction_thresholds, 2, 2, -1, { ARG_INT, ARG_INT } },
     { "set_object_data", mf_set_object_data, 3, 3, -1, { ARG_OBJECT, ARG_INT, ARG_ANY } },
     { "set_outline", mf_set_outline, 2, 2, -1, { ARG_OBJECT, ARG_INT } },
@@ -1664,6 +1666,31 @@ static void mf_interface_art_draw(OpcodeContext& ctx)
     int width = scaledWidth >= 0 ? scaledWidth : image.getWidth();
     int height = scaledHeight >= 0 ? scaledHeight : image.getHeight();
     ctx.setReturn(drawSfallArtImage(ctx, window, image, x, y, width, height, true, (ctx.arg(0).asInt() & 0x1000000) == 0));
+}
+
+void mf_get_map_enter_position(OpcodeContext& ctx)
+{
+    ArrayId arrayId = CreateTempArray(3, 0);
+    SetArray(arrayId, ProgramValue(0), ProgramValue(gMapHeader.enteringTile), false, ctx.program());
+    SetArray(arrayId, ProgramValue(1), ProgramValue(static_cast<int>(gMapHeader.enteringElevation)), false, ctx.program());
+    SetArray(arrayId, ProgramValue(2), ProgramValue(static_cast<int>(gMapHeader.enteringRotation)), false, ctx.program());
+    ctx.setReturn(static_cast<int>(arrayId));
+}
+
+void mf_set_map_enter_position(OpcodeContext& ctx)
+{
+    int tile = ctx.arg(0).asInt();
+    int elev = ctx.arg(1).asInt();
+    int rot = ctx.arg(2).asInt();
+    if (tile >= 0) {
+        gMapHeader.enteringTile = tile;
+    }
+    if (elev >= 0) {
+        gMapHeader.enteringElevation = static_cast<MapElevation>(elev);
+    }
+    if (rot >= 0) {
+        gMapHeader.enteringRotation = static_cast<Rotation>(rot);
+    }
 }
 
 void mf_exec_map_update_scripts(OpcodeContext& ctx)

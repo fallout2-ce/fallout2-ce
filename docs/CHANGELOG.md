@@ -31,3 +31,4 @@ Chronological log of all fork-specific changes on `test-agent` above upstream CE
 - `9036d7b1` — Implemented `lock_is_jammed` and `unjam_lock`.
 - Tier 3 batch 7 — Implemented `set_hit_chance_max` (`0x81a1`, reset to `95` in `combatInit`/`combatReset`) and `set_pyromaniac_mod` (`0x81cb`).
 - Tier 3 batch 8 — Implemented `get_last_target` (`0x8248`), `set_base_hit_chance_mod` (`0x81c6`), and `set_critter_hit_chance_mod` (`0x81c5`).
+- Tier 3 batch 9 — Implemented `get_map_enter_position`, `set_map_enter_position`, `set_palette` (`0x81f2`), and registered `apply_heaveho_fix` (`0x81cc`) and `set_hp_per_level_mod` (`0x81ce`).
