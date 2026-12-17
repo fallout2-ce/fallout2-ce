@@ -121,23 +121,9 @@ Checked against the source, 2026-12-17.
 
 | What | Missing |
 |---|---|
-| `HOOK_REMOVEINVENOBJ` | Four sfall reason values are never sent |
-| `set_dude_obj` | Inventory, sneak and combat state do not move |
-| `perk_add_mode` | Only mode 2 |
-| Temporary array cleanup | Timing differs from sfall |
+| `set_dude_obj` | Saves/restores name, traits, tag skills, PC level/XP/skill points, sneak queue, and interface items; per-NPC weapon mode caching and addiction-gvar swapping from sfall `PartyControl` are not ported |
+| Hero appearance | `set_dm_model` and `set_df_model` work; `set_hero_race`/`set_hero_style` write `HAp_Race`/`HAp_Styl` and `hero_select_win` is registered, but `AppHeroWin.frm` modal UI and dynamic `appearance/*.dat` hot-swapping are not implemented |
 
-**Not implemented**
-
-| Area | What |
-|---|---|
-| Hooks | `HEXMOVEBLOCKING`, `HEXAIBLOCKING`, `HEXSHOOTBLOCKING`, `HEXSIGHTBLOCKING` |
-| Combat | knockback (`set_` and `remove_` for weapon, target, attacker), `set_spray_settings` |
-| Perks and skills | `set_perk_level_mod`, `set_base_skill_mod`, NPC fake perks and traits, `Perks.ini` IDs 119 to 255 |
-| Hero appearance | `set_dm_model`, `set_df_model`, `hero_select_win`, `set_hero_race`, `set_hero_style` |
-| Interface | `interface_print`, `interface_overlay` |
-| Items and drugs | `item_make_explosive`, `set_drugs_data` |
-| Other | `get_metarule_table`, `sfall-mods.ini` load order |
-
-**Left out on purpose:** raw memory access, shaders, functions sfall itself dropped.
+**Left out on purpose:** raw memory access, shaders, `set_base_skill_mod` (alias of `set_skill_max`), functions sfall itself dropped.
 
 Status per item: [`SFALL_SYNC.md`](SFALL_SYNC.md).

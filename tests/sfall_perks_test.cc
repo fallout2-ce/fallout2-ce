@@ -6,7 +6,14 @@
 #include <cstring>
 #include <string>
 
+#include "obj_types.h"
+#include "perk_defs.h"
+
 namespace fallout {
+
+Object* gDude = nullptr;
+void perkAddEffect(Object*, Perk) { }
+void perkRemoveEffect(Object*, Perk) { }
 
 size_t fileRead(void* buffer, size_t size, size_t count, File* stream)
 {
@@ -203,7 +210,11 @@ int main()
     sfallPerksEndSelection(false);
     assert(sfallPerksGetFakePerkRank("Low Blood Pressure") == 0);
     choice.ownerId = 123;
-    assert(!sfallPerksSelectPerk(choice));
+    sfallPerksBeginSelection();
+    assert(sfallPerksSelectPerk(choice));
+    assert(sfallPerksGetFakePerkRank("Low Blood Pressure", 123) == 1);
+    sfallPerksEndSelection(false);
+    assert(sfallPerksGetFakePerkRank("Low Blood Pressure", 123) == 0);
     choice.ownerId = 0;
 
     // Selected ranks and selectable cards survive serialization; the undo

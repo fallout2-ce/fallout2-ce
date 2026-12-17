@@ -1829,7 +1829,16 @@ int weaponGetActionPointCost(Object* critter, HitMode hitMode, bool aiming)
 
             if (critter == gDude) {
                 if (traitIsSelectedAndActive(TRAIT_FAST_SHOT)) {
-                    if (weaponGetRange(critter, hitMode) > 2) {
+                    int fastShotFix = 0;
+                    configGetInt(&gSfallConfig, SFALL_CONFIG_MISC_KEY, "FastShotFix", &fastShotFix, 0);
+                    if (fastShotFix == 1) {
+                        AttackType type = weaponGetAttackTypeForHitMode(weapon, hitMode);
+                        if ((type == ATTACK_TYPE_THROW || type == ATTACK_TYPE_RANGED) && weaponGetRange(critter, hitMode) > 2) {
+                            actionPoints--;
+                        }
+                    } else if (fastShotFix == 2 || fastShotFix == 3) {
+                        actionPoints--;
+                    } else if (weaponGetRange(critter, hitMode) > 2) {
                         actionPoints--;
                     }
                 }
@@ -1975,7 +1984,17 @@ char weaponGetSoundId(Object* weapon)
 bool critterCanAim(Object* critter, HitMode hitMode)
 {
     if (critter == gDude && traitIsSelectedAndActive(TRAIT_FAST_SHOT)) {
-        return false;
+        int fastShotFix = 0;
+        configGetInt(&gSfallConfig, SFALL_CONFIG_MISC_KEY, "FastShotFix", &fastShotFix, 0);
+        if (fastShotFix == 1) {
+            Object* fastShotWeapon = critterGetWeaponForHitMode(critter, hitMode);
+            AttackType type = weaponGetAttackTypeForHitMode(fastShotWeapon, hitMode);
+            if ((type == ATTACK_TYPE_THROW || type == ATTACK_TYPE_RANGED) && weaponGetRange(critter, hitMode) > 2) {
+                return false;
+            }
+        } else {
+            return false;
+        }
     }
 
     Object* weapon = critterGetWeaponForHitMode(critter, hitMode);

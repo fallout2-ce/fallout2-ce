@@ -33,6 +33,7 @@
 #include "random.h"
 #include "scripts.h"
 #include "settings.h"
+#include "sfall_config.h"
 #include "stat.h"
 #include "svga.h"
 #include "text_object.h"
@@ -3244,7 +3245,9 @@ int _dude_run(int actionPoints)
         return -1;
     }
 
-    if (!settings.qol.walk_when_sneaking && !perkGetRank(gDude, PERK_SILENT_RUNNING)) {
+    int dontTurnOffSneak = 0;
+    configGetInt(&gSfallConfig, SFALL_CONFIG_MISC_KEY, "DontTurnOffSneakIfYouRun", &dontTurnOffSneak, 0);
+    if (!dontTurnOffSneak && !settings.qol.walk_when_sneaking && !perkGetRank(gDude, PERK_SILENT_RUNNING)) {
         dudeDisableState(DUDE_STATE_SNEAKING);
     }
 

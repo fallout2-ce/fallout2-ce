@@ -1820,10 +1820,30 @@ static void opObjectCanSeeObject(Program* program)
                 if (perceptionResult == PERCEPTION_FORCE) {
                     canSee = true;
                 } else if (perceptionResult == PERCEPTION_IN_RANGE) {
-                    Object* obstacle = nullptr;
-                    _make_straight_path(object1, object1->tile, object2->tile, nullptr, &obstacle, 16);
-                    if (obstacle == object2) {
-                        canSee = true;
+                    int shootThruFix = 0;
+                    configGetInt(&gSfallConfig, SFALL_CONFIG_MISC_KEY, "ObjCanSeeObj_ShootThru_Fix", &shootThruFix, 0);
+                    if (shootThruFix != 0) {
+                        Object* source = object1;
+                        Object* obstacle = nullptr;
+                        while (source != nullptr) {
+                            obstacle = nullptr;
+                            _make_straight_path_func(source, source->tile, object2->tile, nullptr, &obstacle, 32, _obj_shoot_blocking_at);
+                            if (obstacle == nullptr || obstacle == object2) {
+                                canSee = true;
+                                break;
+                            }
+                            if (FrmId(obstacle).objectType() == OBJ_TYPE_CRITTER && obstacle != source) {
+                                source = obstacle;
+                                continue;
+                            }
+                            break;
+                        }
+                    } else {
+                        Object* obstacle = nullptr;
+                        _make_straight_path(object1, object1->tile, object2->tile, nullptr, &obstacle, 16);
+                        if (obstacle == object2) {
+                            canSee = true;
+                        }
                     }
                 }
             }

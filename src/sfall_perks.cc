@@ -375,7 +375,7 @@ bool sfallPerksLoad(File* stream)
         }
     }
     collections = std::move(loaded);
-    selectedPerkNames.clear();
+    selectedPerkRecords.clear();
     return true;
 }
 

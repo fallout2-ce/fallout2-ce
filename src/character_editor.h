@@ -29,6 +29,21 @@ void characterEditorReset();
 int characterEditorGetWindow();
 void characterEditorDisplayStats();
 int characterEditorGetPerkOwed();
+
+struct CharacterEditorView {
+    bool open;
+    bool creation;
+    bool perkDialog;
+    int unspent;
+    int level;
+    int owed;
+    bool levelUp;
+    std::vector<int> options;
+    // Perk id of the highlighted row. -1 when the perk dialog is closed.
+    int current;
+};
+
+CharacterEditorView characterEditorView();
 void characterEditorSetPerkOwed(int value);
 void characterEditorSetPerkFrequency(int value);
 void characterEditorSetSkillPointsPerLevelModifier(int value);

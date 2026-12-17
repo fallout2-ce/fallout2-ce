@@ -20,6 +20,7 @@ struct SfallVirtualFile {
     bool active = false;
     bool hasData = false;
     bool tempDirty = true;
+    bool isSave = false;
     std::string path;
     std::string source;
     std::string normalizedPath;
@@ -27,6 +28,8 @@ struct SfallVirtualFile {
     std::vector<uint8_t> data;
     size_t pos = 0;
 };
+
+static constexpr size_t kMaxVirtualFileSize = 0xA00000; // 10 MB, matches sfall MAX_FILE_SIZE
 
 static std::vector<SfallVirtualFile> files;
 static uint64_t nextTempFileSeq = 1;
@@ -200,6 +203,10 @@ int sfallFileSystemCreate(const char* path, int size)
         return -1;
     }
 
+    if (size < 0 || static_cast<size_t>(size) > kMaxVirtualFileSize) {
+        return -1;
+    }
+
     if (findFileIndex(path) != -1) {
         return -1;
     }
@@ -315,7 +322,7 @@ int sfallFileSystemSize(int id)
 {
     SfallVirtualFile* entry = getActiveFile(id);
     if (!ensureDataMaterialized(entry)) {
-        return -1;
+        return 0;
     }
     return static_cast<int>(entry->data.size());
 }
@@ -324,7 +331,7 @@ int sfallFileSystemPos(int id)
 {
     SfallVirtualFile* entry = getActiveFile(id);
     if (!ensureDataMaterialized(entry)) {
-        return -1;
+        return 0;
     }
     return static_cast<int>(entry->pos);
 }
@@ -335,33 +342,28 @@ void sfallFileSystemSeek(int id, int pos)
     if (!ensureDataMaterialized(entry)) {
         return;
     }
-    if (pos < 0) {
-        entry->pos = 0;
-    } else if (static_cast<size_t>(pos) > entry->data.size()) {
-        entry->pos = entry->data.size();
-    } else {
-        entry->pos = static_cast<size_t>(pos);
+    if (pos < 0 || static_cast<size_t>(pos) > entry->data.size()) {
+        return;
     }
+    entry->pos = static_cast<size_t>(pos);
 }
 
 void sfallFileSystemResize(int id, int size)
 {
-    if (size == -1) {
-        sfallFileSystemDelete(id);
-        return;
-    }
-    if (size < 0) {
-        return;
-    }
     SfallVirtualFile* entry = getActiveFile(id);
     if (!ensureDataMaterialized(entry)) {
         return;
     }
-    entry->data.resize(static_cast<size_t>(size), 0);
-    entry->tempDirty = true;
-    if (entry->pos > entry->data.size()) {
-        entry->pos = entry->data.size();
+    if (size == -1) {
+        entry->isSave = true;
+        return;
     }
+    if (size < 0 || static_cast<size_t>(size) > kMaxVirtualFileSize) {
+        return;
+    }
+    entry->data.resize(static_cast<size_t>(size), 0);
+    entry->pos = 0;
+    entry->tempDirty = true;
 }
 
 static void writeBytes(int id, const void* src, size_t len)
@@ -371,7 +373,7 @@ static void writeBytes(int id, const void* src, size_t len)
         return;
     }
     if (entry->pos + len > entry->data.size()) {
-        entry->data.resize(entry->pos + len, 0);
+        return;
     }
     memcpy(entry->data.data() + entry->pos, src, len);
     entry->pos += len;
@@ -385,17 +387,31 @@ void sfallFileSystemWriteByte(int id, uint8_t value)
 
 void sfallFileSystemWriteShort(int id, int16_t value)
 {
-    writeBytes(id, &value, sizeof(value));
+    uint16_t bits = static_cast<uint16_t>(value);
+    uint8_t bytes[2] = {
+        static_cast<uint8_t>((bits >> 8) & 0xFF),
+        static_cast<uint8_t>(bits & 0xFF),
+    };
+    writeBytes(id, bytes, sizeof(bytes));
 }
 
 void sfallFileSystemWriteInt(int id, int32_t value)
 {
-    writeBytes(id, &value, sizeof(value));
+    uint32_t bits = static_cast<uint32_t>(value);
+    uint8_t bytes[4] = {
+        static_cast<uint8_t>((bits >> 24) & 0xFF),
+        static_cast<uint8_t>((bits >> 16) & 0xFF),
+        static_cast<uint8_t>((bits >> 8) & 0xFF),
+        static_cast<uint8_t>(bits & 0xFF),
+    };
+    writeBytes(id, bytes, sizeof(bytes));
 }
 
 void sfallFileSystemWriteFloat(int id, float value)
 {
-    writeBytes(id, &value, sizeof(value));
+    uint32_t bits = 0;
+    memcpy(&bits, &value, sizeof(bits));
+    sfallFileSystemWriteInt(id, static_cast<int32_t>(bits));
 }
 
 void sfallFileSystemWriteString(int id, const char* value)
@@ -432,35 +448,47 @@ int sfallFileSystemReadByte(int id)
 {
     uint8_t value = 0;
     if (!readBytes(id, &value, sizeof(value))) {
-        return -1;
+        return 0;
     }
     return static_cast<int>(value);
 }
 
 int sfallFileSystemReadShort(int id)
 {
-    int16_t value = 0;
-    if (!readBytes(id, &value, sizeof(value))) {
+    uint8_t bytes[2] = {};
+    if (!readBytes(id, bytes, sizeof(bytes))) {
         return 0;
     }
+    int16_t value = static_cast<int16_t>((static_cast<uint16_t>(bytes[0]) << 8) | static_cast<uint16_t>(bytes[1]));
     return static_cast<int>(value);
 }
 
 int sfallFileSystemReadInt(int id)
 {
-    int32_t value = 0;
-    if (!readBytes(id, &value, sizeof(value))) {
+    uint8_t bytes[4] = {};
+    if (!readBytes(id, bytes, sizeof(bytes))) {
         return 0;
     }
+    int32_t value = static_cast<int32_t>(
+        (static_cast<uint32_t>(bytes[0]) << 24)
+        | (static_cast<uint32_t>(bytes[1]) << 16)
+        | (static_cast<uint32_t>(bytes[2]) << 8)
+        | static_cast<uint32_t>(bytes[3]));
     return static_cast<int>(value);
 }
 
 float sfallFileSystemReadFloat(int id)
 {
-    float value = 0.0f;
-    if (!readBytes(id, &value, sizeof(value))) {
+    uint8_t bytes[4] = {};
+    if (!readBytes(id, bytes, sizeof(bytes))) {
         return 0.0f;
     }
+    uint32_t bits = (static_cast<uint32_t>(bytes[0]) << 24)
+        | (static_cast<uint32_t>(bytes[1]) << 16)
+        | (static_cast<uint32_t>(bytes[2]) << 8)
+        | static_cast<uint32_t>(bytes[3]);
+    float value = 0.0f;
+    memcpy(&value, &bits, sizeof(value));
     return value;
 }
 
@@ -468,7 +496,7 @@ bool sfallFileSystemSave(File* stream)
 {
     uint32_t count = 0;
     for (const auto& entry : files) {
-        if (entry.active) {
+        if (entry.active && entry.isSave) {
             count++;
         }
     }
@@ -476,7 +504,7 @@ bool sfallFileSystemSave(File* stream)
         return false;
     }
     for (const auto& entry : files) {
-        if (!entry.active) {
+        if (!entry.active || !entry.isSave) {
             continue;
         }
         uint32_t pathLen = static_cast<uint32_t>(entry.path.size());
@@ -546,6 +574,7 @@ bool sfallFileSystemLoad(File* stream)
 
         SfallVirtualFile entry;
         entry.active = true;
+        entry.isSave = true;
         entry.hasData = hasData != 0;
         entry.path = std::move(path);
         entry.source = std::move(source);

@@ -14,6 +14,7 @@
 #include "combat.h"
 #include "combat_ai.h"
 #include "config.h" // For Config, configInit, configFree
+#include "critter.h"
 #include "dbox.h"
 #include "debug.h"
 #include "game.h"
@@ -1716,7 +1717,7 @@ static void mf_interface_print(OpcodeContext& ctx)
         return;
     }
 
-    const char* text = ctx.arg(0).asString();
+    const char* text = ctx.stringArg(0);
     int x = std::max(0, ctx.arg(2).asInt());
     int y = std::max(0, ctx.arg(3).asInt());
     int color = ctx.arg(4).asInt();
@@ -1825,8 +1826,8 @@ void mf_add_trait(OpcodeContext& ctx)
 struct RealDudeSavedState {
     bool isSaved = false;
     std::string pcName;
-    Trait traits[2] = { TRAIT_NONE, TRAIT_NONE };
-    Skill tagSkills[NUM_TAGGED_SKILLS] = { SKILL_NONE, SKILL_NONE, SKILL_NONE, SKILL_NONE };
+    Trait traits[2] = { static_cast<Trait>(-1), static_cast<Trait>(-1) };
+    Skill tagSkills[NUM_TAGGED_SKILLS] = { static_cast<Skill>(-1), static_cast<Skill>(-1), static_cast<Skill>(-1), static_cast<Skill>(-1) };
     int level = 1;
     int experience = 0;
     int unspentSkillPoints = 0;
@@ -1852,9 +1853,9 @@ static void saveRealDudeState()
 
 static void applyControlledNpcState(Object* npc)
 {
-    Skill emptyTags[NUM_TAGGED_SKILLS] = { SKILL_NONE, SKILL_NONE, SKILL_NONE, SKILL_NONE };
+    Skill emptyTags[NUM_TAGGED_SKILLS] = { static_cast<Skill>(-1), static_cast<Skill>(-1), static_cast<Skill>(-1), static_cast<Skill>(-1) };
     skillsSetTagged(emptyTags, NUM_TAGGED_SKILLS);
-    traitsSetSelected(TRAIT_NONE, TRAIT_NONE);
+    traitsSetSelected(static_cast<Trait>(-1), static_cast<Trait>(-1));
     int level = objectIsPartyMember(npc) ? partyMemberGetCurrentLevel(npc) : 0;
     pcSetStat(PC_STAT_LEVEL, level);
     pcSetStat(PC_STAT_EXPERIENCE, 0);
@@ -2263,11 +2264,9 @@ void mf_real_dude_obj(OpcodeContext& ctx)
 
 static void mf_get_metarule_table(OpcodeContext& ctx)
 {
-    ArrayId arrId = CreateTempArray(static_cast<int>(metaruleTable.size()), 0);
-    int index = 0;
-    for (const auto& entry : metaruleTable) {
-        SetArray(arrId, ProgramValue(index), programMakeString(ctx.program(), entry.first.c_str()), ctx.program(), false);
-        index++;
+    ArrayId arrId = CreateTempArray(kMetarulesMax, 0);
+    for (int index = 0; index < kMetarulesMax; index++) {
+        SetArray(arrId, ProgramValue(index), programMakeString(ctx.program(), kMetarules[index].name), false, ctx.program());
     }
     ctx.setReturn(arrId);
 }
@@ -2324,7 +2323,7 @@ static void mf_set_selectable_perk_npc(OpcodeContext& ctx)
 {
     Object* obj = ctx.arg(0).asObject();
     if (obj != nullptr && ProtoId(obj).objectType() == OBJ_TYPE_CRITTER && objectIsPartyMember(obj)) {
-        sfallPerksSetSelectablePerk(ctx.arg(1).asString(), ctx.arg(2).asInt(), ctx.arg(3).asInt(), ctx.arg(4).asString(), getNpcFakePerkOwnerId(obj));
+        sfallPerksSetSelectablePerk(ctx.stringArg(1), ctx.arg(2).asInt(), ctx.arg(3).asInt(), ctx.stringArg(4), getNpcFakePerkOwnerId(obj));
     } else {
         ctx.setReturn(-1);
     }
@@ -2334,7 +2333,7 @@ static void mf_set_fake_perk_npc(OpcodeContext& ctx)
 {
     Object* obj = ctx.arg(0).asObject();
     if (obj != nullptr && ProtoId(obj).objectType() == OBJ_TYPE_CRITTER && objectIsPartyMember(obj)) {
-        sfallPerksSetFakePerk(ctx.arg(1).asString(), ctx.arg(2).asInt(), ctx.arg(3).asInt(), ctx.arg(4).asString(), getNpcFakePerkOwnerId(obj));
+        sfallPerksSetFakePerk(ctx.stringArg(1), ctx.arg(2).asInt(), ctx.arg(3).asInt(), ctx.stringArg(4), getNpcFakePerkOwnerId(obj));
     } else {
         ctx.setReturn(-1);
     }
@@ -2344,7 +2343,7 @@ static void mf_set_fake_trait_npc(OpcodeContext& ctx)
 {
     Object* obj = ctx.arg(0).asObject();
     if (obj != nullptr && ProtoId(obj).objectType() == OBJ_TYPE_CRITTER && objectIsPartyMember(obj)) {
-        sfallPerksSetFakeTrait(ctx.arg(1).asString(), ctx.arg(2).asInt(), ctx.arg(3).asInt(), ctx.arg(4).asString(), getNpcFakePerkOwnerId(obj));
+        sfallPerksSetFakeTrait(ctx.stringArg(1), ctx.arg(2).asInt(), ctx.arg(3).asInt(), ctx.stringArg(4), getNpcFakePerkOwnerId(obj));
     } else {
         ctx.setReturn(-1);
     }
@@ -2355,7 +2354,7 @@ static void mf_has_fake_perk_npc(OpcodeContext& ctx)
     int result = 0;
     Object* obj = ctx.arg(0).asObject();
     if (obj != nullptr && ProtoId(obj).objectType() == OBJ_TYPE_CRITTER && objectIsPartyMember(obj)) {
-        result = sfallPerksGetFakePerkRank(ctx.arg(1).asString(), getNpcFakePerkOwnerId(obj));
+        result = sfallPerksGetFakePerkRank(ctx.stringArg(1), getNpcFakePerkOwnerId(obj));
     }
     ctx.setReturn(result);
 }
@@ -2365,7 +2364,7 @@ static void mf_has_fake_trait_npc(OpcodeContext& ctx)
     int result = 0;
     Object* obj = ctx.arg(0).asObject();
     if (obj != nullptr && ProtoId(obj).objectType() == OBJ_TYPE_CRITTER && objectIsPartyMember(obj)) {
-        result = sfallPerksGetFakeTraitRank(ctx.arg(1).asString(), getNpcFakePerkOwnerId(obj));
+        result = sfallPerksGetFakeTraitRank(ctx.stringArg(1), getNpcFakePerkOwnerId(obj));
     }
     ctx.setReturn(result);
 }

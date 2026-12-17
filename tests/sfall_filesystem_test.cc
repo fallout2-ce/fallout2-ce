@@ -38,26 +38,38 @@ int main()
     assert(sfallFileSystemFind("Art\\a.frm") == id);
     assert(sfallFileSystemSize(id) == 4 && sfallFileSystemPos(id) == 0);
 
-    // Writes past the end grow the file.
+    // Writes past the end are ignored; resize first (and resize resets pos to 0).
+    sfallFileSystemSeek(id, 4);
+    sfallFileSystemWriteByte(id, 0xAB);
+    assert(sfallFileSystemSize(id) == 4 && sfallFileSystemPos(id) == 4);
+
+    sfallFileSystemResize(id, 15);
+    assert(sfallFileSystemSize(id) == 15 && sfallFileSystemPos(id) == 0);
     sfallFileSystemSeek(id, 4);
     sfallFileSystemWriteByte(id, 0xAB);
     sfallFileSystemWriteShort(id, -2);
     sfallFileSystemWriteInt(id, 123456);
     sfallFileSystemWriteFloat(id, 1.5f);
-    assert(sfallFileSystemSize(id) == 15);
+    assert(sfallFileSystemPos(id) == 15);
     sfallFileSystemSeek(id, 4);
     assert(sfallFileSystemReadByte(id) == 0xAB);
     assert(sfallFileSystemReadShort(id) == -2);
     assert(sfallFileSystemReadInt(id) == 123456);
     assert(sfallFileSystemReadFloat(id) == 1.5f);
-    assert(sfallFileSystemReadByte(id) == -1);
+    assert(sfallFileSystemReadByte(id) == 0);
 
+    // Multi-byte values are stored big-endian (matches sfall).
+    sfallFileSystemSeek(id, 5);
+    assert(sfallFileSystemReadByte(id) == 0xFF && sfallFileSystemReadByte(id) == 0xFE);
+
+    // Out-of-range seeks are ignored (matches sfall).
+    sfallFileSystemSeek(id, 3);
     sfallFileSystemSeek(id, -5);
-    assert(sfallFileSystemPos(id) == 0);
+    assert(sfallFileSystemPos(id) == 3);
     sfallFileSystemSeek(id, 1000);
-    assert(sfallFileSystemPos(id) == 15);
+    assert(sfallFileSystemPos(id) == 3);
     sfallFileSystemResize(id, 5);
-    assert(sfallFileSystemSize(id) == 5 && sfallFileSystemPos(id) == 5);
+    assert(sfallFileSystemSize(id) == 5 && sfallFileSystemPos(id) == 0);
 
     // Engine reads go through a temp file with the same bytes.
     char resolved[1024];
@@ -71,7 +83,10 @@ int main()
     assert(sfx >= 0);
     assert(!sfallFileSystemResolveAlias("sound/sfx/x.acm", resolved + 0, sizeof(resolved)));
 
-    // Save and load keep content and position.
+    // Only files marked with fs_resize(id, -1) are persisted on save.
+    sfallFileSystemResize(id, -1);
+    assert(sfallFileSystemFind("art/a.frm") == id);
+    sfallFileSystemSeek(id, 4);
     XFile file {};
     file.file = tmpfile();
     assert(file.file != nullptr && sfallFileSystemSave(&file));
@@ -82,14 +97,14 @@ int main()
     rewind(file.file);
     assert(sfallFileSystemLoad(&file));
     id = sfallFileSystemFind("art/a.frm");
-    assert(id >= 0 && sfallFileSystemPos(id) == 5);
-    sfallFileSystemSeek(id, 4);
+    assert(id >= 0 && sfallFileSystemPos(id) == 4);
+    assert(sfallFileSystemFind("sound/sfx/x.acm") == -1);
     assert(sfallFileSystemReadByte(id) == 0xAB);
-    sfallFileSystemResize(id, -1);
+    sfallFileSystemDelete(id);
     assert(sfallFileSystemFind("art/a.frm") == -1);
 
     // write_string adds the terminating zero, write_bstring does not.
-    int text = sfallFileSystemCreate("data/t.txt", 0);
+    int text = sfallFileSystemCreate("data/t.txt", 5);
     sfallFileSystemWriteString(text, "ab");
     assert(sfallFileSystemPos(text) == 3);
     sfallFileSystemWriteBString(text, "cd");

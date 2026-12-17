@@ -700,8 +700,8 @@ static int gCharacterEditorKillsFolderTopLine;
 // 0x5705D8 folder_perk_top_line
 static int gCharacterEditorPerkFolderTopLine;
 
-// 0x5705E0 pwin
-static int gPerkDialogWindow;
+// 0x5705E0 pwin. -1 while the perk dialog is closed. A leftover window id would look open.
+static int gPerkDialogWindow = -1;
 
 // 0x5705E4 SliderPlusID
 static int gCharacterEditorSliderPlusBtn;
@@ -5589,6 +5589,31 @@ int characterEditorGetPerkOwed()
     return gCharacterEditorHasFreePerk;
 }
 
+CharacterEditorView characterEditorView()
+{
+    CharacterEditorView view = {};
+    view.current = -1;
+    view.open = GameMode::isInGameMode(GameMode::kEditor);
+    view.creation = gCharacterEditorIsCreationMode;
+    view.perkDialog = gPerkDialogWindow != -1;
+    view.owed = characterEditorGetPerkOwed();
+    if (gDude != nullptr) {
+        view.unspent = pcGetStat(PC_STAT_UNSPENT_SKILL_POINTS);
+        view.level = pcGetStat(PC_STAT_LEVEL);
+        view.levelUp = dudeHasState(DUDE_STATE_LEVEL_UP_AVAILABLE);
+    }
+    if (view.perkDialog) {
+        for (int index = 0; index < gPerkDialogOptionCount; index++) {
+            view.options.push_back(gPerkDialogOptionList[index].value);
+        }
+        int line = gPerkDialogTopLine + gPerkDialogCurrentLine;
+        if (line >= 0 && line < gPerkDialogOptionCount) {
+            view.current = gPerkDialogOptionList[line].value;
+        }
+    }
+    return view;
+}
+
 void characterEditorSetPerkOwed(int value)
 {
     unsigned int maskedValue = static_cast<unsigned int>(value) & 0xFF;
@@ -6103,6 +6128,7 @@ static int perkDialogShow()
         debugPrint("*** No perks available for current owed slot! ***");
         _perkDialogBackgroundFrmImage.unlock();
         windowDestroy(gPerkDialogWindow);
+        gPerkDialogWindow = -1;
         return -1;
     }
 
@@ -6167,6 +6193,7 @@ static int perkDialogShow()
     _perkDialogBackgroundFrmImage.unlock();
 
     windowDestroy(gPerkDialogWindow);
+    gPerkDialogWindow = -1;
 
     return rc;
 }

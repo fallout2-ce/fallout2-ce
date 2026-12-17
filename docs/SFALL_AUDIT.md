@@ -20,8 +20,8 @@ Two things made it worse:
 | Opcodes, metarules, hooks by name | scripted diff of the registration tables | all |
 | Behaviour of functions the fork added | read both bodies | the ones listed below |
 | Behaviour of functions upstream CE already had | not checked | none |
-| sfall engine fixes and `ddraw.ini` settings | not checked | none |
-| Virtual file system, fake perks and traits | tests only, bodies not compared | none |
+| sfall engine fixes and `ddraw.ini` settings | quick sweep only (see notes below) | assessed, not implemented |
+| Virtual file system (`sfall_filesystem.cc`), fake perks and traits (`sfall_perks.cc`) | compared with `FileSystem.cpp` and `Perks.cpp` + unit tests | compared and fixed |
 
 ## Added by the fork but behaving differently
 
@@ -42,19 +42,30 @@ Two things made it worse:
 | `adjust_poison` on another critter | Did nothing, sfall changes the level (upstream CE too) | fixed |
 | `get_last_attacker`, `get_last_target` | sfall records every attack, the fork reads AI state | fixed |
 | `block_combat` | Fork blocks all combat, sfall blocks only the player starting it | fixed |
+| `fs_*` virtual file system | Little-endian short/int/float, `fs_resize(id, -1)` deleted file instead of marking persistent, writes auto-grew, EOF/invalid returned -1, out-of-range seek clamped, resize kept pos | fixed |
+| `HOOK_REMOVEINVENOBJ` | Missing `ItemDestroyHidden`, `InvenDropAllCaps`, `InvenDropAllItem`, `UseObjInterface` reasons and `objectRemoveItem` reason | fixed |
+| Temporary array cleanup | Only ran in `scriptsHandleRequests()`, not at end of global script frames | fixed |
+| `perk_add_mode` | Only supported mode 2 | fixed |
 
-## Missing
+## Implemented in this pass
 
 | Area | What |
 |---|---|
-| Hooks | `HEXMOVEBLOCKING`, `HEXAIBLOCKING`, `HEXSHOOTBLOCKING`, `HEXSIGHTBLOCKING` |
-| Combat | knockback (6 functions), `set_spray_settings` |
-| Perks and skills | `set_perk_level_mod`, NPC fake perks and traits (5 functions), `perk_add_mode` other than 2, `Perks.ini` IDs 119 to 255 |
-| Hero appearance | `set_dm_model`, `set_df_model`, `hero_select_win`, `set_hero_race`, `set_hero_style` |
-| Interface | `interface_print`, `interface_overlay` |
+| Hooks | `HOOK_HEXMOVEBLOCKING`, `HOOK_HEXAIBLOCKING`, `HOOK_HEXSHOOTBLOCKING`, `HOOK_HEXSIGHTBLOCKING` + `hs_hex*.int` loading |
+| Combat | `set_weapon_knockback`, `set_target_knockback`, `set_attacker_knockback`, `remove_weapon_knockback`, `remove_target_knockback`, `remove_attacker_knockback`, `set_spray_settings` |
+| Perks and skills | `set_perk_level_mod`, NPC fake perks/traits (`set_fake_perk_npc`, `set_fake_trait_npc`, `set_selectable_perk_npc`, `has_fake_perk_npc`, `has_fake_trait_npc`), `perk_add_mode` bitmask (1/2/4), `Perks.ini` IDs 119 to 255 |
+| Interface | `interface_print`, `interface_overlay` (overlay compositing in `window_manager.cc`) |
 | Items and drugs | `item_make_explosive`, `set_drugs_data` |
-| Other | `get_metarule_table`, `sfall-mods.ini` load order |
-| Partial | `set_dude_obj`, `HOOK_REMOVEINVENOBJ` reasons, temporary array timing |
+| Models and load order | `set_dm_model`, `set_df_model`, `get_metarule_table`, `ddraw.ini` `[ExtraPatches]` `PatchFile0..99` (`sfall-mods.ini` is a mod-script INI read via `get_ini_setting`, not an engine load-order file) |
+
+## Remaining partial / unchecked
+
+| Area | What |
+|---|---|
+| Hero appearance | `set_hero_race` and `set_hero_style` store `HAp_Race`/`HAp_Styl` globals and `hero_select_win` is registered, but `AppHeroWin.frm` modal UI and dynamic `appearance/*.dat` hot-swapping (`EnableHeroAppearanceMod`) are not implemented |
+| `set_dude_obj` | Saves/restores PC name, traits, tag skills, level/XP/unspent skill points, sneak queue, and refreshes interface items/bar; full `PartyControl` per-NPC weapon mode caching and addiction-gvar swapping are not ported |
+| Upstream CE sfall functions | Bodies not yet compared line-by-line against sfall |
+| `ddraw.ini` & engine bug fixes | `DivisionOperatorFix` already built in (`interpreter.cc`); ported `ObjCanSeeObj_ShootThru_Fix`, `SuperStimExploitFix`, `DontTurnOffSneakIfYouRun`, `FastShotFix` (used by MegaMod / Mutants Rising). Validator and live TODO generator: `tools/check_ddraw_ini.py` -> [`DDRAW_INI_TODO.md`](DDRAW_INI_TODO.md) |
 
 **Left out on purpose:** raw memory access, shaders, `input_funcs_available`, `nb_create_char`, `modified_ini`, `set_eax_environment`, `get_string_pointer`, `set_base_skill_mod` (alias of `set_skill_max`).
 

@@ -34,6 +34,7 @@
 #include "queue.h"
 #include "random.h"
 #include "scripts.h"
+#include "sfall_config.h"
 #include "sfall_script_hooks.h"
 #include "skill.h"
 #include "stat.h"
@@ -1361,6 +1362,17 @@ UseItemResultCode objectUseItemOnInternal(Object* critter, Object* targetObj, Ob
     int hookResult = scriptHooks_UseItemOn(critter, targetObj, item);
     if (hookResult != -1) {
         return static_cast<UseItemResultCode>(hookResult);
+    }
+
+    int superStimExploitFix = 0;
+    configGetInt(&gSfallConfig, SFALL_CONFIG_MISC_KEY, "SuperStimExploitFix", &superStimExploitFix, 0);
+    if (superStimExploitFix != 0
+        && ProtoId(item) == ItemProtoTypeId::SuperStimpak
+        && targetObj != nullptr
+        && ProtoId(targetObj).objectType() == OBJ_TYPE_CRITTER
+        && targetObj->data.critter.hp >= critterGetStat(targetObj, STAT_MAXIMUM_HIT_POINTS)) {
+        displayMonitorAddMessage("You cannot use this item on someone who is not injured!");
+        return USE_ITEM_RESULT_ERROR;
     }
 
     int messageId = -1;
