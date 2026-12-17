@@ -337,6 +337,11 @@ int _GNW95_init_window(int width, int height, WindowMode mode, int scale)
 
         Uint32 windowFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI;
 
+        if (testAgentIsActive()) {
+            // Test runs are hardcoded to windowed mode (never fullscreen).
+            mode = WindowMode::Windowed;
+        }
+
         if (mode == WindowMode::Fullscreen) {
             windowFlags |= SDL_WINDOW_FULLSCREEN;
         } else if (mode == WindowMode::WindowedFullscreen) {

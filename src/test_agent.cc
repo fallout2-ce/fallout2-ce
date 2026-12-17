@@ -90,9 +90,8 @@ void testAgentParseArguments(int argc, char** argv)
             exit(EXIT_FAILURE);
         }
 
-        for (int other = 1; other < argc; other++) {
-            gTestAgentHidesWindow = gTestAgentHidesWindow || strcmp(argv[other], "--test-window=hidden") == 0;
-        }
+        // Test runs always show a background windowed instance (never hidden).
+        gTestAgentHidesWindow = false;
 
         // Opening the game must not take the keyboard from the user.
         SDL_SetHint(SDL_HINT_WINDOW_NO_ACTIVATION_WHEN_SHOWN, "1");
