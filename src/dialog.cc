@@ -14,10 +14,10 @@
 namespace fallout {
 
 // 0x501623
-const float flt_501623 = 31.0;
+const float kDialogOptionColorScale = 31.0;
 
 // 0x501627
-const float flt_501627 = 31.0;
+const float kDialogReplyColorScale = 31.0;
 
 // 0x5184B4 tods
 int _tods = -1;
@@ -59,42 +59,42 @@ int _inDialog = 0;
 int _mediaFlag = 2;
 
 // 0x56DAE0 dialog
-STRUCT_56DAE0 _dialog[4];
+Dialog _dialog[4];
 
 // Reply flags.
 //
 // 0x56DB60 defaultOption
-short word_56DB60;
+short gDialogOptionFlags;
 
 // 0x56DB64 w_option_win
-int dword_56DB64;
+int gDialogOptionWindowWidth;
 
 // 0x56DB68 h_option_win
-int dword_56DB68;
+int gDialogOptionWindowHeight;
 
 // 0x56DB6C x_option_win
-int dword_56DB6C;
+int gDialogOptionWindowX;
 
 // 0x56DB70 y_option_win
-int dword_56DB70;
+int gDialogOptionWindowY;
 
 // 0x56DB74 pcx_option_win
-char* off_56DB74;
+char* gDialogOptionWindowBackground;
 
 // 0x56DB7C
-int dword_56DB7C;
+int gDialogReplyWindowWidth;
 
 // 0x56DB80 heightFrom
-int dword_56DB80;
+int gDialogReplyWindowHeight;
 
 // 0x56DB84
-int dword_56DB84;
+int gDialogReplyWindowX;
 
 // 0x56DB88
-int dword_56DB88;
+int gDialogReplyWindowY;
 
 // 0x56DB8C
-char* off_56DB8C;
+char* gDialogReplyWindowBackground;
 
 // 0x56DB90 replyPlaying
 int _replyPlaying;
@@ -121,134 +121,134 @@ int gDialogOptionColorB;
 int gDialogOptionColorR;
 
 // 0x56DBB4 downButton
-int _downButton;
+int gDialogScrollDownButton;
 
 // 0x56DBB8
-int dword_56DBB8;
+int gDialogScrollDownButtonX;
 
 // 0x56DBBC
-int dword_56DBBC;
+int gDialogScrollDownButtonY;
 
 // 0x56DBC0
-char* off_56DBC0;
+char* gDialogScrollDownNormalImage;
 
 // 0x56DBC4
-char* off_56DBC4;
+char* gDialogScrollDownPressedImage;
 
 // 0x56DBC8
-char* off_56DBC8;
+char* gDialogScrollDownHoverImage;
 
 // 0x56DBCC
-char* off_56DBCC;
+char* gDialogScrollDownDisabledImage;
 
 // 0x56DBD0 replyTitleDefault
 char* gDialogReplyTitle;
 
 // 0x56DBD4 upButton
-int _upButton;
+int gDialogScrollUpButton;
 
 // 0x56DBD8
-int dword_56DBD8;
+int gDialogScrollUpButtonX;
 
 // 0x56DBDC
-int dword_56DBDC;
+int gDialogScrollUpButtonY;
 
 // 0x56DBE0 mem
-char* off_56DBE0;
+char* gDialogScrollUpNormalImage;
 
 // 0x56DBE4
-char* off_56DBE4;
+char* gDialogScrollUpPressedImage;
 
 // 0x56DBE8
-char* off_56DBE8;
+char* gDialogScrollUpHoverImage;
 
 // 0x56DBEC
-char* off_56DBEC;
+char* gDialogScrollUpDisabledImage;
 
 // 0x42F434 getReply
-STRUCT_56DAE0_FIELD_4* _getReply()
+DialogReply* _getReply()
 {
-    STRUCT_56DAE0_FIELD_4* v0;
-    STRUCT_56DAE0_FIELD_4_FIELD_C* v1;
+    DialogReply* reply;
+    DialogOption* options;
 
-    v0 = &(_dialog[_tods].field_4[_dialog[_tods].field_C]);
-    if (v0->field_C == nullptr) {
-        v0->field_14 = 1;
-        v1 = (STRUCT_56DAE0_FIELD_4_FIELD_C*)internal_malloc_safe(sizeof(STRUCT_56DAE0_FIELD_4_FIELD_C), __FILE__, __LINE__); // "..\\int\\DIALOG.C", 789
+    reply = &(_dialog[_tods].replies[_dialog[_tods].currentReply]);
+    if (reply->options == nullptr) {
+        reply->field_14 = 1;
+        options = (DialogOption*)internal_malloc_safe(sizeof(DialogOption), __FILE__, __LINE__); // "..\\int\\DIALOG.C", 789
     } else {
-        v0->field_14++;
-        v1 = (STRUCT_56DAE0_FIELD_4_FIELD_C*)internal_realloc_safe(v0->field_C, sizeof(STRUCT_56DAE0_FIELD_4_FIELD_C) * v0->field_14, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 793
+        reply->field_14++;
+        options = (DialogOption*)internal_realloc_safe(reply->options, sizeof(DialogOption) * reply->field_14, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 793
     }
-    v0->field_C = v1;
+    reply->options = options;
 
-    return v0;
+    return reply;
 }
 
 // 0x42F4C0 replyAddOption
 void _replyAddOption(const char* a1, const char* a2, int a3)
 {
-    STRUCT_56DAE0_FIELD_4* v18;
-    int v17;
-    char* v14;
-    char* v15;
+    DialogReply* reply;
+    int index;
+    char* optionTextCopy;
+    char* replyTextCopy;
 
-    v18 = _getReply();
-    v17 = v18->field_14 - 1;
-    v18->field_C[v17].kind = 2;
+    reply = _getReply();
+    index = reply->field_14 - 1;
+    reply->options[index].kind = 2;
 
     if (a1 != nullptr) {
-        v14 = (char*)internal_malloc_safe(strlen(a1) + 1, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 805
-        strcpy(v14, a1);
-        v18->field_C[v17].field_0 = v14;
+        optionTextCopy = (char*)internal_malloc_safe(strlen(a1) + 1, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 805
+        strcpy(optionTextCopy, a1);
+        reply->options[index].text = optionTextCopy;
     } else {
-        v18->field_C[v17].field_0 = nullptr;
+        reply->options[index].text = nullptr;
     }
 
     if (a2 != nullptr) {
-        v15 = (char*)internal_malloc_safe(strlen(a2) + 1, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 810
-        strcpy(v15, a2);
-        v18->field_C[v17].string = v15;
+        replyTextCopy = (char*)internal_malloc_safe(strlen(a2) + 1, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 810
+        strcpy(replyTextCopy, a2);
+        reply->options[index].string = replyTextCopy;
     } else {
-        v18->field_C[v17].string = nullptr;
+        reply->options[index].string = nullptr;
     }
 
-    v18->field_C[v17].field_18 = windowGetFont();
-    v18->field_C[v17].field_1A = word_56DB60;
-    v18->field_C[v17].field_14 = a3;
+    reply->options[index].font = windowGetFont();
+    reply->options[index].drawFlags = gDialogOptionFlags;
+    reply->options[index].flags = a3;
 }
 
 // 0x42F624 replyAddOptionProc
 void _replyAddOptionProc(const char* a1, int a2, int a3)
 {
-    STRUCT_56DAE0_FIELD_4* v5;
-    int v13;
-    char* v11;
+    DialogReply* reply;
+    int index;
+    char* optionTextCopy;
 
-    v5 = _getReply();
-    v13 = v5->field_14 - 1;
+    reply = _getReply();
+    index = reply->field_14 - 1;
 
-    v5->field_C[v13].kind = 1;
+    reply->options[index].kind = 1;
 
     if (a1 != nullptr) {
-        v11 = (char*)internal_malloc_safe(strlen(a1) + 1, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 830
-        strcpy(v11, a1);
-        v5->field_C[v13].field_0 = v11;
+        optionTextCopy = (char*)internal_malloc_safe(strlen(a1) + 1, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 830
+        strcpy(optionTextCopy, a1);
+        reply->options[index].text = optionTextCopy;
     } else {
-        v5->field_C[v13].field_0 = nullptr;
+        reply->options[index].text = nullptr;
     }
 
-    v5->field_C[v13].proc = a2;
+    reply->options[index].proc = a2;
 
-    v5->field_C[v13].field_18 = windowGetFont();
-    v5->field_C[v13].field_1A = word_56DB60;
-    v5->field_C[v13].field_14 = a3;
+    reply->options[index].font = windowGetFont();
+    reply->options[index].drawFlags = gDialogOptionFlags;
+    reply->options[index].flags = a3;
 }
 
 // 0x42F714 optionFree
-void _optionFree(STRUCT_56DAE0_FIELD_4_FIELD_C* a1)
+void _optionFree(DialogOption* a1)
 {
-    if (a1->field_0 != nullptr) {
-        internal_free_safe(a1->field_0, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 844
+    if (a1->text != nullptr) {
+        internal_free_safe(a1->text, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 844
     }
 
     if (a1->kind == 2) {
@@ -263,36 +263,36 @@ void _replyFree()
 {
     int i;
     int j;
-    STRUCT_56DAE0* ptr;
-    STRUCT_56DAE0_FIELD_4* v6;
+    Dialog* dialog;
+    DialogReply* reply;
 
-    ptr = &(_dialog[_tods]);
-    for (i = 0; i < ptr->field_8; i++) {
-        v6 = &(_dialog[_tods].field_4[i]);
+    dialog = &(_dialog[_tods]);
+    for (i = 0; i < dialog->repliesCount; i++) {
+        reply = &(_dialog[_tods].replies[i]);
 
-        if (v6->field_C != nullptr) {
-            for (j = 0; j < v6->field_14; j++) {
-                _optionFree(&(v6->field_C[j]));
+        if (reply->options != nullptr) {
+            for (j = 0; j < reply->field_14; j++) {
+                _optionFree(&(reply->options[j]));
             }
 
-            internal_free_safe(v6->field_C, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 857
+            internal_free_safe(reply->options, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 857
         }
 
-        if (v6->field_8 != nullptr) {
-            internal_free_safe(v6->field_8, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 860
+        if (reply->audio != nullptr) {
+            internal_free_safe(reply->audio, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 860
         }
 
-        if (v6->field_4 != nullptr) {
-            internal_free_safe(v6->field_4, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 862
+        if (reply->label != nullptr) {
+            internal_free_safe(reply->label, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 862
         }
 
-        if (v6->field_0 != nullptr) {
-            internal_free_safe(v6->field_0, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 864
+        if (reply->text != nullptr) {
+            internal_free_safe(reply->text, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 864
         }
     }
 
-    if (ptr->field_4 != nullptr) {
-        internal_free_safe(ptr->field_4, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 867
+    if (dialog->replies != nullptr) {
+        internal_free_safe(dialog->replies, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 867
     }
 }
 
@@ -303,7 +303,7 @@ int _endDialog()
         return -1;
     }
 
-    _topDialogReply = _dialog[_tods].field_10;
+    _topDialogReply = _dialog[_tods].currentReplyIndex;
     _replyFree();
 
     if (gDialogReplyTitle != nullptr) {
@@ -320,11 +320,11 @@ int _endDialog()
 void _printLine(int win, char** strings, int strings_num, int a4, int a5, int a6, int a7, ColorWithFlags color, TextAlignment textAlignment)
 {
     int i;
-    int v11;
+    int lineY;
 
     for (i = 0; i < strings_num; i++) {
-        v11 = a7 + i * fontGetLineHeight();
-        windowPrintBuf(win, strings[i], strlen(strings[i]), a4, a5 + a7, a6, v11, color, textAlignment);
+        lineY = a7 + i * fontGetLineHeight();
+        windowPrintBuf(win, strings[i], strlen(strings[i]), a4, a5 + a7, a6, lineY, color, textAlignment);
     }
 }
 
@@ -407,7 +407,7 @@ void _drawStr(int win, char* str, int font, int width, int height, int left, int
 // 0x430D40 dialogStart
 int _dialogStart(Program* a1)
 {
-    STRUCT_56DAE0* ptr;
+    Dialog* ptr;
 
     if (_tods == 3) {
         return 1;
@@ -416,11 +416,11 @@ int _dialogStart(Program* a1)
     _tods++;
 
     ptr = &(_dialog[_tods]);
-    ptr->field_0 = a1;
-    ptr->field_4 = nullptr;
-    ptr->field_8 = 0;
-    ptr->field_C = -1;
-    ptr->field_10 = -1;
+    ptr->program = a1;
+    ptr->replies = nullptr;
+    ptr->repliesCount = 0;
+    ptr->currentReply = -1;
+    ptr->currentReplyIndex = -1;
     ptr->field_14 = 1;
     ptr->field_18 = 1;
 
@@ -434,7 +434,7 @@ int _dialogRestart()
         return 1;
     }
 
-    _dialog[_tods].field_10 = 0;
+    _dialog[_tods].currentReplyIndex = 0;
 
     return 0;
 }
@@ -442,8 +442,8 @@ int _dialogRestart()
 // 0x430DE4 dialogGotoReply
 int _dialogGotoReply(const char* a1)
 {
-    STRUCT_56DAE0* ptr;
-    STRUCT_56DAE0_FIELD_4* v5;
+    Dialog* dialog;
+    DialogReply* reply;
     int i;
 
     if (_tods == -1) {
@@ -451,11 +451,11 @@ int _dialogGotoReply(const char* a1)
     }
 
     if (a1 != nullptr) {
-        ptr = &(_dialog[_tods]);
-        for (i = 0; i < ptr->field_8; i++) {
-            v5 = &(ptr->field_4[i]);
-            if (v5->field_4 != nullptr && compat_stricmp(v5->field_4, a1) == 0) {
-                ptr->field_10 = i;
+        dialog = &(_dialog[_tods]);
+        for (i = 0; i < dialog->repliesCount; i++) {
+            reply = &(dialog->replies[i]);
+            if (reply->label != nullptr && compat_stricmp(reply->label, a1) == 0) {
+                dialog->currentReplyIndex = i;
                 return 0;
             }
         }
@@ -463,7 +463,7 @@ int _dialogGotoReply(const char* a1)
         return 1;
     }
 
-    _dialog[_tods].field_10 = 0;
+    _dialog[_tods].currentReplyIndex = 0;
 
     return 0;
 }
@@ -496,7 +496,7 @@ int _dialogReply(const char* a1, const char* a2)
 // 0x430F04 dialogOption
 int _dialogOption(const char* a1, const char* a2)
 {
-    if (_dialog[_tods].field_C == -1) {
+    if (_dialog[_tods].currentReply == -1) {
         return 0;
     }
 
@@ -508,7 +508,7 @@ int _dialogOption(const char* a1, const char* a2)
 // 0x430F38 dialogOptionProc
 int _dialogOptionProc(const char* a1, int a2)
 {
-    if (_dialog[_tods].field_C == -1) {
+    if (_dialog[_tods].currentReply == -1) {
         return 1;
     }
 
@@ -552,22 +552,22 @@ int _dialogQuit()
 // 0x4311B8 dialogSetOptionWindow
 int dialogSetOptionWindow(int a1, int a2, int a3, int a4, char* a5)
 {
-    dword_56DB6C = a1;
-    dword_56DB70 = a2;
-    dword_56DB64 = a3;
-    dword_56DB68 = a4;
-    off_56DB74 = a5;
+    gDialogOptionWindowX = a1;
+    gDialogOptionWindowY = a2;
+    gDialogOptionWindowWidth = a3;
+    gDialogOptionWindowHeight = a4;
+    gDialogOptionWindowBackground = a5;
     return 0;
 }
 
 // 0x4311E0 dialogSetReplyWindow
 int dialogSetReplyWindow(int a1, int a2, int a3, int a4, char* a5)
 {
-    dword_56DB84 = a1;
-    dword_56DB88 = a2;
-    dword_56DB7C = a3;
-    dword_56DB80 = a4;
-    off_56DB8C = a5;
+    gDialogReplyWindowX = a1;
+    gDialogReplyWindowY = a2;
+    gDialogReplyWindowWidth = a3;
+    gDialogReplyWindowHeight = a4;
+    gDialogReplyWindowBackground = a5;
 
     return 0;
 }
@@ -584,30 +584,30 @@ int dialogSetBorder(int a1, int a2)
 // 0x431218 dialogSetScrollUp
 int _dialogSetScrollUp(int a1, int a2, char* a3, char* a4, char* a5, char* a6, int a7)
 {
-    _upButton = a1;
-    dword_56DBD8 = a2;
+    gDialogScrollUpButton = a1;
+    gDialogScrollUpButtonX = a2;
 
-    if (off_56DBE0 != nullptr) {
-        internal_free_safe(off_56DBE0, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2750
+    if (gDialogScrollUpNormalImage != nullptr) {
+        internal_free_safe(gDialogScrollUpNormalImage, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2750
     }
-    off_56DBE0 = a3;
+    gDialogScrollUpNormalImage = a3;
 
-    if (off_56DBE4 != nullptr) {
-        internal_free_safe(off_56DBE4, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2752
+    if (gDialogScrollUpPressedImage != nullptr) {
+        internal_free_safe(gDialogScrollUpPressedImage, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2752
     }
-    off_56DBE4 = a4;
+    gDialogScrollUpPressedImage = a4;
 
-    if (off_56DBE8 != nullptr) {
-        internal_free_safe(off_56DBE8, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2754
+    if (gDialogScrollUpHoverImage != nullptr) {
+        internal_free_safe(gDialogScrollUpHoverImage, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2754
     }
-    off_56DBE8 = a5;
+    gDialogScrollUpHoverImage = a5;
 
-    if (off_56DBEC != nullptr) {
-        internal_free_safe(off_56DBEC, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2756
+    if (gDialogScrollUpDisabledImage != nullptr) {
+        internal_free_safe(gDialogScrollUpDisabledImage, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2756
     }
-    off_56DBEC = a6;
+    gDialogScrollUpDisabledImage = a6;
 
-    dword_56DBDC = a7;
+    gDialogScrollUpButtonY = a7;
 
     return 0;
 }
@@ -615,30 +615,30 @@ int _dialogSetScrollUp(int a1, int a2, char* a3, char* a4, char* a5, char* a6, i
 // 0x4312C0 dialogSetScrollDown
 int _dialogSetScrollDown(int a1, int a2, char* a3, char* a4, char* a5, char* a6, int a7)
 {
-    _downButton = a1;
-    dword_56DBB8 = a2;
+    gDialogScrollDownButton = a1;
+    gDialogScrollDownButtonX = a2;
 
-    if (off_56DBC0 != nullptr) {
-        internal_free_safe(off_56DBC0, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2765
+    if (gDialogScrollDownNormalImage != nullptr) {
+        internal_free_safe(gDialogScrollDownNormalImage, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2765
     }
-    off_56DBC0 = a3;
+    gDialogScrollDownNormalImage = a3;
 
-    if (off_56DBC4 != nullptr) {
-        internal_free_safe(off_56DBC4, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2767
+    if (gDialogScrollDownPressedImage != nullptr) {
+        internal_free_safe(gDialogScrollDownPressedImage, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2767
     }
-    off_56DBC4 = a4;
+    gDialogScrollDownPressedImage = a4;
 
-    if (off_56DBC8 != nullptr) {
-        internal_free_safe(off_56DBC8, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2769
+    if (gDialogScrollDownHoverImage != nullptr) {
+        internal_free_safe(gDialogScrollDownHoverImage, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2769
     }
-    off_56DBC8 = a5;
+    gDialogScrollDownHoverImage = a5;
 
-    if (off_56DBCC != nullptr) {
-        internal_free_safe(off_56DBCC, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2771
+    if (gDialogScrollDownDisabledImage != nullptr) {
+        internal_free_safe(gDialogScrollDownDisabledImage, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2771
     }
-    off_56DBCC = a6;
+    gDialogScrollDownDisabledImage = a6;
 
-    dword_56DBBC = a7;
+    gDialogScrollDownButtonY = a7;
 
     return 0;
 }
@@ -654,9 +654,9 @@ int dialogSetOptionSpacing(int value)
 // 0x431370 dialogSetOptionColor
 int dialogSetOptionColor(float a1, float a2, float a3)
 {
-    gDialogOptionColorR = (int)(a1 * flt_501623);
-    gDialogOptionColorG = (int)(a2 * flt_501623);
-    gDialogOptionColorB = (int)(a3 * flt_501623);
+    gDialogOptionColorR = (int)(a1 * kDialogOptionColorScale);
+    gDialogOptionColorG = (int)(a2 * kDialogOptionColorScale);
+    gDialogOptionColorB = (int)(a3 * kDialogOptionColorScale);
 
     _optionRGBset = 1;
 
@@ -666,9 +666,9 @@ int dialogSetOptionColor(float a1, float a2, float a3)
 // 0x4313C8 dialogSetReplyColor
 int dialogSetReplyColor(float a1, float a2, float a3)
 {
-    gDialogReplyColorR = (int)(a1 * flt_501627);
-    gDialogReplyColorG = (int)(a2 * flt_501627);
-    gDialogReplyColorB = (int)(a3 * flt_501627);
+    gDialogReplyColorR = (int)(a1 * kDialogReplyColorScale);
+    gDialogReplyColorG = (int)(a2 * kDialogReplyColorScale);
+    gDialogReplyColorB = (int)(a3 * kDialogReplyColorScale);
 
     _replyRGBset = 1;
 
@@ -678,7 +678,7 @@ int dialogSetReplyColor(float a1, float a2, float a3)
 // 0x431420 dialogSetOptionFlags
 int _dialogSetOptionFlags(int flags)
 {
-    word_56DB60 = flags & 0xFFFF;
+    gDialogOptionFlags = flags & 0xFFFF;
 
     return 1;
 }
@@ -691,36 +691,36 @@ void dialogInit()
 // 0x431434 dialogClose
 void _dialogClose()
 {
-    if (off_56DBE0) {
-        internal_free_safe(off_56DBE0, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2818
+    if (gDialogScrollUpNormalImage) {
+        internal_free_safe(gDialogScrollUpNormalImage, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2818
     }
 
-    if (off_56DBE4) {
-        internal_free_safe(off_56DBE4, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2819
+    if (gDialogScrollUpPressedImage) {
+        internal_free_safe(gDialogScrollUpPressedImage, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2819
     }
 
-    if (off_56DBE8) {
-        internal_free_safe(off_56DBE8, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2820
+    if (gDialogScrollUpHoverImage) {
+        internal_free_safe(gDialogScrollUpHoverImage, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2820
     }
 
-    if (off_56DBEC) {
-        internal_free_safe(off_56DBEC, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2821
+    if (gDialogScrollUpDisabledImage) {
+        internal_free_safe(gDialogScrollUpDisabledImage, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2821
     }
 
-    if (off_56DBC0) {
-        internal_free_safe(off_56DBC0, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2823
+    if (gDialogScrollDownNormalImage) {
+        internal_free_safe(gDialogScrollDownNormalImage, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2823
     }
 
-    if (off_56DBC4) {
-        internal_free_safe(off_56DBC4, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2824
+    if (gDialogScrollDownPressedImage) {
+        internal_free_safe(gDialogScrollDownPressedImage, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2824
     }
 
-    if (off_56DBC8) {
-        internal_free_safe(off_56DBC8, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2825
+    if (gDialogScrollDownHoverImage) {
+        internal_free_safe(gDialogScrollDownHoverImage, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2825
     }
 
-    if (off_56DBCC) {
-        internal_free_safe(off_56DBCC, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2826
+    if (gDialogScrollDownDisabledImage) {
+        internal_free_safe(gDialogScrollDownDisabledImage, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 2826
     }
 }
 
