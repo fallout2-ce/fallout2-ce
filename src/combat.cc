@@ -2017,6 +2017,7 @@ int combatInit()
     char path[COMPAT_MAX_PATH];
 
     _combat_turn_running = 0;
+    combatSetBlocked(false);
     _combatNumTurns = 0;
     combatTurnHookResult = 0;
     _combat_list = nullptr;
@@ -2067,6 +2068,7 @@ void combatReset()
     int max_action_points;
 
     _combat_turn_running = 0;
+    combatSetBlocked(false);
     _combatNumTurns = 0;
     combatTurnHookResult = 0;
     _combat_list = nullptr;
