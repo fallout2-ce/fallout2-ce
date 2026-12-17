@@ -697,6 +697,16 @@ int killsIncByType(KillType killType)
     return -1;
 }
 
+int killsModByType(KillType killType, int amount)
+{
+    if (killTypeIsValid(killType)) {
+        gKillsByType[killType] += amount;
+        return 0;
+    }
+
+    return -1;
+}
+
 // 0x42D8A8 critter_kill_count
 int killsGetByType(KillType killType)
 {

@@ -79,6 +79,11 @@ void sfallPerksSetSelectablePerk(const char* name, int active, int image, const 
     setFakePerk(collections[selectablePerksIndex], name, std::min(active, 1), image, description);
 }
 
+void sfallPerksClearSelectablePerks()
+{
+    collections[selectablePerksIndex].clear();
+}
+
 const std::vector<SfallFakePerk>& sfallPerksGetSelectablePerks()
 {
     return collections[selectablePerksIndex];

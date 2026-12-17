@@ -24,6 +24,7 @@ void sfallPerksSetFakePerk(const char* name, int rank, int image, const char* de
 int sfallPerksGetFakePerkRank(const char* name);
 const std::vector<SfallFakePerk>& sfallPerksGetFakePerks();
 void sfallPerksSetSelectablePerk(const char* name, int active, int image, const char* description);
+void sfallPerksClearSelectablePerks();
 const std::vector<SfallFakePerk>& sfallPerksGetSelectablePerks();
 // Selections remain provisional until the character screen is accepted.
 void sfallPerksBeginSelection();

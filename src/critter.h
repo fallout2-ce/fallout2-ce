@@ -71,6 +71,7 @@ int radiationEventRead(File* stream, void** dataPtr);
 int radiationEventWrite(File* stream, void* data);
 DamageType critterGetDamageType(Object* critter);
 int killsIncByType(KillType killType);
+int killsModByType(KillType killType, int amount);
 int killsGetByType(KillType killType);
 int killsLoad(File* stream);
 int killsSave(File* stream);

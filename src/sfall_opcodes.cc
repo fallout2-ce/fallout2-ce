@@ -2165,6 +2165,24 @@ static void op_set_fake_trait(Program* program)
     programPrintError("set_fake_trait: not implemented!");
 }
 
+static void op_get_kill_counter(Program* program)
+{
+    int critterType = programStackPopInteger(program);
+    programStackPushInteger(program, killsGetByType(static_cast<KillType>(critterType)));
+}
+
+static void op_mod_kill_counter(Program* program)
+{
+    int amount = programStackPopInteger(program);
+    int critterType = programStackPopInteger(program);
+    killsModByType(static_cast<KillType>(critterType), amount);
+}
+
+static void op_clear_selectable_perks(Program* program)
+{
+    sfallPerksClearSelectablePerks();
+}
+
 static void op_show_iface_tag(Program* program)
 {
     int tag = programStackPopInteger(program);
@@ -2173,6 +2191,8 @@ static void op_show_iface_tag(Program* program)
         DudeState state = static_cast<DudeState>(tag);
         switch (state) {
         case DUDE_STATE_SNEAKING:
+        case DUDE_STATE_POISONED:
+        case DUDE_STATE_RADIATED:
         case DUDE_STATE_LEVEL_UP_AVAILABLE:
         case DUDE_STATE_ADDICTED:
             dudeEnableState(state);
@@ -2194,6 +2214,8 @@ static void op_hide_iface_tag(Program* program)
         DudeState state = static_cast<DudeState>(tag);
         switch (state) {
         case DUDE_STATE_SNEAKING:
+        case DUDE_STATE_POISONED:
+        case DUDE_STATE_RADIATED:
         case DUDE_STATE_LEVEL_UP_AVAILABLE:
         case DUDE_STATE_ADDICTED:
             dudeDisableState(state);
@@ -2565,7 +2587,9 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x818B, op_set_pipboy_available);
 
     // 0x818c - int get_kill_counter(int critterType)
+    interpreterRegisterOpcode(0x818C, op_get_kill_counter);
     // 0x818d - void mod_kill_counter(int critterType, int amount)
+    interpreterRegisterOpcode(0x818D, op_mod_kill_counter);
 
     // 0x818e - int get_perk_owed()
     interpreterRegisterOpcode(0x818E, op_get_perk_owed);
@@ -2687,6 +2711,7 @@ void sfallOpcodesInit()
     // 0x81c3 - void perk_add_mode(int type)
     interpreterRegisterOpcode(0x81C3, op_perk_add_mode);
     // 0x81c4 - void clear_selectable_perks()
+    interpreterRegisterOpcode(0x81C4, op_clear_selectable_perks);
     // 0x8225 - void remove_trait(Trait trait)
 
     // 0x81cb - void set_pyromaniac_mod(int bonus)
