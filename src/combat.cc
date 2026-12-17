@@ -4974,6 +4974,8 @@ static void attackComputeDamage(Attack* attack, int numRounds, int baseDamageMul
         }
     }
 
+    scriptHooks_SubCombatDamage(attack->attacker, critter, attack->weapon, attack->hitMode, numRounds, baseDamageMult, damagePtr);
+
     const ProtoId& critterProtoId = critter;
     if (knockbackDistancePtr != nullptr
         && (critter->flags & OBJECT_MULTIHEX) == OBJECT_NONE

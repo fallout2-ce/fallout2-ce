@@ -2205,7 +2205,8 @@ Object* _ai_search_inven_weap(Object* critter, bool checkRequiredActionPoints, O
             }
         }
 
-        bestWeapon = _ai_best_weapon(critter, bestWeapon, weapon, defender);
+        Object* defaultBest = _ai_best_weapon(critter, bestWeapon, weapon, defender);
+        bestWeapon = scriptHooks_BestWeapon(critter, bestWeapon, weapon, defender, defaultBest);
     }
 
     return bestWeapon;

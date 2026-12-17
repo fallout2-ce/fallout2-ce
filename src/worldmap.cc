@@ -3608,9 +3608,11 @@ static int wmWorldMapFunc(int a1)
                     wmPartyWalkingStep();
                 }
 
-                if (gameGetGlobalVar(GVAR_NEW_RENO_SUPER_CAR)) {
-                    wmPartyWalkingStep();
-                    wmPartyWalkingStep();
+                int carExtraSteps = gameGetGlobalVar(GVAR_NEW_RENO_SUPER_CAR) ? 3 : 0;
+                int carFuelUsage = 100;
+                scriptHooks_CarTravel(&carExtraSteps, &carFuelUsage);
+
+                for (int step = 0; step < carExtraSteps; step++) {
                     wmPartyWalkingStep();
                 }
 
@@ -3619,7 +3621,7 @@ static int wmWorldMapFunc(int a1)
                     wmGenData.carImageCurrentFrameIndex = 0;
                 }
 
-                wmCarUseGas(100);
+                wmCarUseGas(carFuelUsage);
 
                 if (wmGenData.carFuel <= 0) {
                     wmGenData.walkDestinationX = 0;

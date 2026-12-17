@@ -124,7 +124,7 @@ typedef enum {
     HOOK_USESKILLON = 35,
 
     HOOK_ONEXPLOSION = 36,
-    //    HOOK_SUBCOMBATDAMAGE = 37,
+    HOOK_SUBCOMBATDAMAGE = 37,
     HOOK_SETLIGHTING = 38,
 
     // A continuous sneak check.
@@ -379,6 +379,9 @@ Roll scriptHooks_RollCheck(int eventType, Roll roll, int chance, int bonus, int 
 bool scriptHooks_OnExplosion(Object* attacker, int tile, MapElevation elevation, int minDamage, int maxDamage, bool isThrow);
 void scriptHooks_SetLighting(Object* obj, int* lightIntensity, int* lightDistance);
 void scriptHooks_Sneak(int* sneakResult, int* duration, Object* critter);
+void scriptHooks_CarTravel(int* carSpeed, int* fuelUsage);
+void scriptHooks_SubCombatDamage(Object* attacker, Object* target, Object* weapon, HitMode hitMode, int numRounds, int baseDamageMult, int* damagePtr);
+Object* scriptHooks_BestWeapon(Object* attacker, Object* weapon1, Object* weapon2, Object* defender, Object* defaultResult);
 void scriptHooks_RemoveInventoryObject(Object* owner, Object* item, int quantity, RemoveInventoryObjectHookReason reason, Object* target);
 void scriptHooks_ComputeDamage(Attack* attack, int numRounds, int baseDmgMult);
 void scriptHooks_BarterPrice(BarterPriceContext* ctx);

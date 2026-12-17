@@ -33,3 +33,4 @@ Chronological log of all fork-specific changes on `test-agent` above upstream CE
 - Tier 3 batch 8 — Implemented `get_last_target` (`0x8248`), `set_base_hit_chance_mod` (`0x81c6`), and `set_critter_hit_chance_mod` (`0x81c5`).
 - Tier 3 batch 9 — Implemented `get_map_enter_position`, `set_map_enter_position`, `set_palette` (`0x81f2`), and registered `apply_heaveho_fix` (`0x81cc`) and `set_hp_per_level_mod` (`0x81ce`).
 - Tier 3 batch 10 — Implemented `HOOK_ONEXPLOSION` (`36`), `HOOK_SETLIGHTING` (`38`), and `HOOK_SNEAK` (`39`).
+- Tier 3 batch 11 — Implemented `HOOK_CARTRAVEL` (`28`), `HOOK_SUBCOMBATDAMAGE` (`37`), and `HOOK_BESTWEAPON` (`47`), completing all high-priority missing hooks.

@@ -1129,6 +1129,47 @@ void scriptHooks_Sneak(int* sneakResult, int* duration, Object* critter)
     }
 }
 
+void scriptHooks_CarTravel(int* carSpeed, int* fuelUsage)
+{
+    ScriptHookCall hook(HOOK_CARTRAVEL, 2, { *carSpeed, *fuelUsage });
+    hook.call();
+
+    if (hook.numReturnValues() > 0) {
+        int newSpeed = hook.getReturnValueAt(0).asInt();
+        if (newSpeed >= 0) {
+            *carSpeed = newSpeed;
+        }
+    }
+    if (hook.numReturnValues() > 1) {
+        int newFuel = hook.getReturnValueAt(1).asInt();
+        if (newFuel >= 0) {
+            *fuelUsage = newFuel;
+        }
+    }
+}
+
+void scriptHooks_SubCombatDamage(Object* attacker, Object* target, Object* weapon, HitMode hitMode, int numRounds, int baseDamageMult, int* damagePtr)
+{
+    ScriptHookCall hook(HOOK_SUBCOMBATDAMAGE, 1, { attacker, target, weapon, static_cast<int>(hitMode), numRounds, baseDamageMult, *damagePtr });
+    hook.call();
+
+    if (hook.numReturnValues() > 0) {
+        *damagePtr = hook.getReturnValueAt(0).asInt();
+    }
+}
+
+Object* scriptHooks_BestWeapon(Object* attacker, Object* weapon1, Object* weapon2, Object* defender, Object* defaultResult)
+{
+    ScriptHookCall hook(HOOK_BESTWEAPON, 1, { attacker, weapon1, weapon2, defender });
+    hook.call();
+
+    if (hook.numReturnValues() > 0) {
+        return hook.getReturnValueAt(0).asObject();
+    }
+
+    return defaultResult;
+}
+
 /*
 Runs when an object is removed from a container or critter's inventory for any reason.
 
