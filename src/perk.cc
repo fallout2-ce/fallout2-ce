@@ -641,6 +641,11 @@ int perkAdd(Object* critter, Perk perk)
     return perkAddAtLevel(critter, perk, pcGetStat(PC_STAT_LEVEL));
 }
 
+bool perkCanAdd(Object* critter, Perk perk)
+{
+    return perkIsValid(perk) && perkCanAddAtLevel(critter, perk, pcGetStat(PC_STAT_LEVEL));
+}
+
 int perkAddAtLevel(Object* critter, Perk perk, int level)
 {
     if (!perkIsValid(perk)) {

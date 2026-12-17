@@ -50,6 +50,7 @@
 #include "sfall_script_hooks.h"
 #include "skill.h"
 #include "stat.h"
+#include "trait.h"
 #include "svga.h"
 #include "tile.h"
 #include "window_manager.h"
@@ -2133,8 +2134,7 @@ static void op_has_fake_perk(Program* program)
     if (value.isString()) {
         programStackPushInteger(program, sfallPerksGetFakePerkRank(value.asString(program)));
     } else {
-        // Integer extra-perk IDs require the extended Perks.ini subsystem.
-        programStackPushInteger(program, 0);
+        programStackPushInteger(program, sfallPerksGetFakePerkRankById(value.asInt()));
     }
 }
 
@@ -2162,7 +2162,51 @@ static void op_set_fake_trait(Program* program)
     int active = programStackPopInteger(program);
     char* name = programStackPopString(program);
 
-    programPrintError("set_fake_trait: not implemented!");
+    sfallPerksSetFakeTrait(name, active, image, desc);
+}
+
+static void op_has_fake_trait(Program* program)
+{
+    char* name = programStackPopString(program);
+    programStackPushInteger(program, sfallPerksGetFakeTraitRank(name));
+}
+
+static void op_set_perkbox_title(Program* program)
+{
+    char* title = programStackPopString(program);
+    sfallPerksSetPerkboxTitle(title);
+}
+
+static void op_hide_real_perks(Program* program)
+{
+    sfallPerksSetHideRealPerks(true);
+}
+
+static void op_show_real_perks(Program* program)
+{
+    sfallPerksSetHideRealPerks(false);
+}
+
+static void op_get_perk_available(Program* program)
+{
+    int perk = programStackPopInteger(program);
+    programStackPushInteger(program, (gDude != nullptr && perkCanAdd(gDude, static_cast<Perk>(perk))) ? 1 : 0);
+}
+
+static void op_remove_trait(Program* program)
+{
+    int traitId = programStackPopInteger(program);
+    Trait t1 = static_cast<Trait>(-1);
+    Trait t2 = static_cast<Trait>(-1);
+    traitsGetSelected(&t1, &t2);
+    if (static_cast<int>(t1) == traitId) {
+        t1 = t2;
+        t2 = static_cast<Trait>(-1);
+        traitsSetSelected(t1, t2);
+    } else if (static_cast<int>(t2) == traitId) {
+        t2 = static_cast<Trait>(-1);
+        traitsSetSelected(t1, t2);
+    }
 }
 
 static void op_get_kill_counter(Program* program)
@@ -2687,6 +2731,7 @@ void sfallOpcodesInit()
     // 0x818f - void set_perk_owed(int value)
     interpreterRegisterOpcode(0x818F, op_set_perk_owed);
     // 0x8190 - int get_perk_available(Perk perk)
+    interpreterRegisterOpcode(0x8190, op_get_perk_available);
 
     // 0x8191 - int get_critter_current_ap(object critter)
     interpreterRegisterOpcode(0x8191, op_get_critter_current_ap);
@@ -2794,16 +2839,21 @@ void sfallOpcodesInit()
     // 0x81bd - void set_selectable_perk(string name, int active, int image, string desc)
     interpreterRegisterOpcode(0x81BD, op_set_selectable_perk);
     // 0x81be - void set_perkbox_title(string title)
+    interpreterRegisterOpcode(0x81BE, op_set_perkbox_title);
     // 0x81bf - void hide_real_perks()
+    interpreterRegisterOpcode(0x81BF, op_hide_real_perks);
     // 0x81c0 - void show_real_perks()
+    interpreterRegisterOpcode(0x81C0, op_show_real_perks);
     // 0x81c1 - int has_fake_perk(string name/int extraPerkID)
     interpreterRegisterOpcode(0x81C1, op_has_fake_perk);
     // 0x81c2 - int has_fake_trait(string name)
+    interpreterRegisterOpcode(0x81C2, op_has_fake_trait);
     // 0x81c3 - void perk_add_mode(int type)
     interpreterRegisterOpcode(0x81C3, op_perk_add_mode);
     // 0x81c4 - void clear_selectable_perks()
     interpreterRegisterOpcode(0x81C4, op_clear_selectable_perks);
     // 0x8225 - void remove_trait(Trait trait)
+    interpreterRegisterOpcode(0x8225, op_remove_trait);
 
     // 0x81cb - void set_pyromaniac_mod(int bonus)
     // 0x81cc - void apply_heaveho_fix()

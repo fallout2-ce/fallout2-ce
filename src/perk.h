@@ -35,6 +35,7 @@ void perksExit();
 int perksLoad(File* stream);
 int perksSave(File* stream);
 int perkAdd(Object* critter, Perk perk);
+bool perkCanAdd(Object* critter, Perk perk);
 int perkAddAtLevel(Object* critter, Perk perk, int level);
 int perkAddForce(Object* critter, Perk perk);
 int perkRemove(Object* critter, Perk perk);

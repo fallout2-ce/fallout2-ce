@@ -11,10 +11,13 @@ namespace fallout {
 // Keep all three collections, including currently unsupported traits and NPC
 // entries, so loading/saving does not discard sfall save data.
 static std::array<std::vector<SfallFakePerk>, 3> collections;
+static constexpr size_t fakeTraitsIndex = 0;
 static constexpr size_t ownedPerksIndex = 1;
 static constexpr size_t selectablePerksIndex = 2;
 static constexpr size_t fakePerkRecordSize = 1096;
 static std::vector<std::string> selectedPerkNames;
+static bool hideRealPerks = false;
+static std::string perkboxTitle;
 
 static uint32_t readLittleEndian(const unsigned char* bytes)
 {
@@ -37,6 +40,8 @@ void sfallPerksReset()
         collection.clear();
     }
     selectedPerkNames.clear();
+    hideRealPerks = false;
+    perkboxTitle.clear();
 }
 
 static void setFakePerk(std::vector<SfallFakePerk>& perks, const char* name, int rank, int image, const char* description)
@@ -72,6 +77,62 @@ static void setFakePerk(std::vector<SfallFakePerk>& perks, const char* name, int
 void sfallPerksSetFakePerk(const char* name, int rank, int image, const char* description)
 {
     setFakePerk(collections[ownedPerksIndex], name, std::min(rank, 100), image, description);
+}
+
+int sfallPerksGetFakePerkRankById(int id)
+{
+    if (id < 0) {
+        return 0;
+    }
+    for (const auto& perk : collections[ownedPerksIndex]) {
+        if (perk.ownerId == 0 && perk.id == id) {
+            return perk.rank;
+        }
+    }
+    return 0;
+}
+
+void sfallPerksSetFakeTrait(const char* name, int active, int image, const char* description)
+{
+    setFakePerk(collections[fakeTraitsIndex], name, std::min(active, 1), image, description);
+}
+
+int sfallPerksGetFakeTraitRank(const char* name)
+{
+    if (name == nullptr) {
+        return 0;
+    }
+    for (const auto& trait : collections[fakeTraitsIndex]) {
+        if (trait.ownerId == 0 && strcmp(trait.name.data(), name) == 0) {
+            return trait.rank;
+        }
+    }
+    return 0;
+}
+
+const std::vector<SfallFakePerk>& sfallPerksGetFakeTraits()
+{
+    return collections[fakeTraitsIndex];
+}
+
+void sfallPerksSetHideRealPerks(bool hide)
+{
+    hideRealPerks = hide;
+}
+
+bool sfallPerksGetHideRealPerks()
+{
+    return hideRealPerks;
+}
+
+void sfallPerksSetPerkboxTitle(const char* title)
+{
+    perkboxTitle = title != nullptr ? title : "";
+}
+
+const char* sfallPerksGetPerkboxTitle()
+{
+    return perkboxTitle.c_str();
 }
 
 void sfallPerksSetSelectablePerk(const char* name, int active, int image, const char* description)

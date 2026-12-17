@@ -54,7 +54,7 @@ Used by Mutants Rising, Mega-Mod, Restoration Project, Unofficial Patch, or Sono
 | S2-04 | Selectable perk reset (Mega-Mod blocker) | `clear_selectable_perks` (`0x81c4`) | `implemented` | pending | - |
 | S2-05 | Mega-Mod hook registration errors | Audit `HOOK_USEOBJ` (`18`) and `HOOK_INVENTORYMOVE` (`24`) failures seen in `_runs/megamod` | `gap` | pending | - |
 | S2-06 | Built-in interface tags 1 & 2 | Support `show_iface_tag` / `hide_iface_tag` for Poisoned (`1`) and Radiated (`2`) | `implemented` | pending | - |
-| S2-07 | Perks & traits completeness | `has_fake_perk` by ID, `perk_add_mode` modes != 2, `set/has_fake_trait`, `hide/show_real_perks`, `set_perkbox_title`, `get_perk_available`, `add/remove_trait`, NPC fake perk/trait metarules, `Perks.ini` IDs `119..255` | `gap` | pending | - |
+| S2-07 | Perks & traits completeness | `has_fake_perk` by ID, `set/has_fake_trait`, `hide/show_real_perks`, `set_perkbox_title`, `get_perk_available`, `remove_trait` implemented; `perk_add_mode` != 2, `add_trait`, NPC metarules, `Perks.ini` 119..255 pending | `implemented` | pending | - |
 
 ---
 

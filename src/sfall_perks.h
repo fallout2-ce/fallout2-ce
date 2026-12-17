@@ -22,10 +22,18 @@ struct SfallFakePerk {
 void sfallPerksReset();
 void sfallPerksSetFakePerk(const char* name, int rank, int image, const char* description);
 int sfallPerksGetFakePerkRank(const char* name);
+int sfallPerksGetFakePerkRankById(int id);
 const std::vector<SfallFakePerk>& sfallPerksGetFakePerks();
+void sfallPerksSetFakeTrait(const char* name, int active, int image, const char* description);
+int sfallPerksGetFakeTraitRank(const char* name);
+const std::vector<SfallFakePerk>& sfallPerksGetFakeTraits();
 void sfallPerksSetSelectablePerk(const char* name, int active, int image, const char* description);
 void sfallPerksClearSelectablePerks();
 const std::vector<SfallFakePerk>& sfallPerksGetSelectablePerks();
+void sfallPerksSetHideRealPerks(bool hide);
+bool sfallPerksGetHideRealPerks();
+void sfallPerksSetPerkboxTitle(const char* title);
+const char* sfallPerksGetPerkboxTitle();
 // Selections remain provisional until the character screen is accepted.
 void sfallPerksBeginSelection();
 bool sfallPerksSelectPerk(const SfallFakePerk& perk);
