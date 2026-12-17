@@ -2199,13 +2199,20 @@ static void op_remove_trait(Program* program)
     Trait t1 = static_cast<Trait>(-1);
     Trait t2 = static_cast<Trait>(-1);
     traitsGetSelected(&t1, &t2);
+    bool changed = false;
     if (static_cast<int>(t1) == traitId) {
         t1 = t2;
         t2 = static_cast<Trait>(-1);
-        traitsSetSelected(t1, t2);
+        changed = true;
     } else if (static_cast<int>(t2) == traitId) {
         t2 = static_cast<Trait>(-1);
+        changed = true;
+    }
+    if (changed) {
         traitsSetSelected(t1, t2);
+        if (gDude != nullptr) {
+            critterUpdateDerivedStats(gDude);
+        }
     }
 }
 

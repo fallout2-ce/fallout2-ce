@@ -3275,14 +3275,14 @@ int scriptGetLocalVar(int sid, int variable, ProgramValue& value)
         debugPrint(":%s\n", gDebugScriptFileName);
 
         value.opcode = VALUE_TYPE_INT;
-        value.integerValue = -1;
+        value.integerValue = 0;
         return -1;
     }
 
     Script* script;
     if (scriptGetScript(sid, &script) == -1) {
         value.opcode = VALUE_TYPE_INT;
-        value.integerValue = -1;
+        value.integerValue = 0;
         return -1;
     }
 

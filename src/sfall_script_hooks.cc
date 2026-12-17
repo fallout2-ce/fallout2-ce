@@ -209,8 +209,12 @@ bool scriptHooksRegister(Program* program, const HookType hookType, const int pr
                 hooksByType.erase(it);
                 return true;
             }
-            it->procedureIndex = procedureIndex;
-            return true;
+            if (!spec) {
+                it->procedureIndex = procedureIndex;
+                return true;
+            }
+            hooksByType.erase(it);
+            break;
         }
     }
     for (auto it = specHooksByType.begin(); it != specHooksByType.end(); ++it) {
@@ -219,8 +223,12 @@ bool scriptHooksRegister(Program* program, const HookType hookType, const int pr
                 specHooksByType.erase(it);
                 return true;
             }
-            it->procedureIndex = procedureIndex;
-            return true;
+            if (spec) {
+                it->procedureIndex = procedureIndex;
+                return true;
+            }
+            specHooksByType.erase(it);
+            break;
         }
     }
     if (isUnregisterRequest) {

@@ -378,7 +378,45 @@ static int sdl_scancode_to_vk(SDL_Scancode scancode)
     if (scancode >= SDL_SCANCODE_F1 && scancode <= SDL_SCANCODE_F12) {
         return 0x70 + (scancode - SDL_SCANCODE_F1); // VK_F1..VK_F12
     }
+    if (scancode >= SDL_SCANCODE_KP_1 && scancode <= SDL_SCANCODE_KP_9) {
+        return 0x61 + (scancode - SDL_SCANCODE_KP_1); // VK_NUMPAD1..VK_NUMPAD9
+    }
+    if (scancode == SDL_SCANCODE_KP_0) {
+        return 0x60; // VK_NUMPAD0
+    }
     switch (scancode) {
+    case SDL_SCANCODE_KP_MULTIPLY:
+        return 0x6A; // VK_MULTIPLY
+    case SDL_SCANCODE_KP_PLUS:
+        return 0x6B; // VK_ADD
+    case SDL_SCANCODE_KP_MINUS:
+        return 0x6D; // VK_SUBTRACT
+    case SDL_SCANCODE_KP_PERIOD:
+        return 0x6E; // VK_DECIMAL
+    case SDL_SCANCODE_KP_DIVIDE:
+        return 0x6F; // VK_DIVIDE
+    case SDL_SCANCODE_MINUS:
+        return 0xBD; // VK_OEM_MINUS
+    case SDL_SCANCODE_EQUALS:
+        return 0xBB; // VK_OEM_PLUS
+    case SDL_SCANCODE_LEFTBRACKET:
+        return 0xDB; // VK_OEM_4
+    case SDL_SCANCODE_RIGHTBRACKET:
+        return 0xDD; // VK_OEM_6
+    case SDL_SCANCODE_BACKSLASH:
+        return 0xDC; // VK_OEM_5
+    case SDL_SCANCODE_SEMICOLON:
+        return 0xBA; // VK_OEM_1
+    case SDL_SCANCODE_APOSTROPHE:
+        return 0xDE; // VK_OEM_7
+    case SDL_SCANCODE_GRAVE:
+        return 0xC0; // VK_OEM_3
+    case SDL_SCANCODE_COMMA:
+        return 0xBC; // VK_OEM_COMMA
+    case SDL_SCANCODE_PERIOD:
+        return 0xBE; // VK_OEM_PERIOD
+    case SDL_SCANCODE_SLASH:
+        return 0xBF; // VK_OEM_2
     case SDL_SCANCODE_RETURN:
     case SDL_SCANCODE_KP_ENTER:
         return 0x0D; // VK_RETURN

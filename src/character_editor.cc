@@ -6083,7 +6083,10 @@ static int perkDialogShow()
     const char* msg;
 
     // PICK A NEW PERK
-    msg = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 152);
+    const char* customTitle = sfallPerksGetPerkboxTitle();
+    msg = (customTitle != nullptr && customTitle[0] != '\0')
+        ? customTitle
+        : getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 152);
     fontDrawText(gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * 16 + 49, msg, PERK_WINDOW_WIDTH, PERK_WINDOW_WIDTH, COLOR_DARK_YELLOW);
 
     // DONE
@@ -6448,7 +6451,9 @@ static int perkDialogDrawPerks()
     fontSetCurrent(101);
 
     Perk perks[PERK_COUNT];
-    int count = perkGetAvailablePerks(gDude, characterEditorGetPerkSelectionLevel(), perks);
+    int count = sfallPerksGetHideRealPerks()
+        ? 0
+        : perkGetAvailablePerks(gDude, characterEditorGetPerkSelectionLevel(), perks);
 
     for (int index = 0; index < count; index++) {
         gPerkDialogOptionList[index].value = perks[index];
