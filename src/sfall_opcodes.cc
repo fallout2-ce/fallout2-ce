@@ -2295,52 +2295,39 @@ static void op_force_graphics_refresh(Program* program)
     programStackPopInteger(program);
 }
 
+// sfall reads and writes the engine variable wmWorldOffsetX/Y (0x51DE2C), the world map scroll offset.
 static void op_get_viewport_x(Program* program)
 {
-    int originX = 0;
-    int originY = 0;
-    tileToScreenXY(0, &originX, &originY);
-    programStackPushInteger(program, -originX);
+    int x = 0;
+    int y = 0;
+    wmGetWorldOffset(&x, &y);
+    programStackPushInteger(program, x);
 }
 
 static void op_get_viewport_y(Program* program)
 {
-    int originX = 0;
-    int originY = 0;
-    tileToScreenXY(0, &originX, &originY);
-    programStackPushInteger(program, -originY);
+    int x = 0;
+    int y = 0;
+    wmGetWorldOffset(&x, &y);
+    programStackPushInteger(program, y);
 }
 
 static void op_set_viewport_x(Program* program)
 {
-    int targetViewX = programStackPopInteger(program);
-    int originX = 0;
-    int originY = 0;
-    tileToScreenXY(0, &originX, &originY);
-    int dx = targetViewX - (-originX);
-    int centerX = 0;
-    int centerY = 0;
-    tileToScreenXY(gCenterTile, &centerX, &centerY);
-    int tile = tileFromScreenXY(centerX + dx, centerY, gElevation);
-    if (tile != -1) {
-        tileSetCenter(tile, TILE_SET_CENTER_REFRESH_WINDOW);
-    }
+    int value = programStackPopInteger(program);
+    int x = 0;
+    int y = 0;
+    wmGetWorldOffset(&x, &y);
+    wmSetWorldOffset(value, y);
 }
 
 static void op_set_viewport_y(Program* program)
 {
-    int targetViewY = programStackPopInteger(program);
-    int originX = 0;
-    int originY = 0;
-    tileToScreenXY(0, &originX, &originY);
-    int dy = targetViewY - (-originY);
-    int centerX = 0;
-    int centerY = 0;
-    tileToScreenXY(gCenterTile, &centerX, &centerY);
-    int tile = tileFromScreenXY(centerX, centerY + dy, gElevation);
-    if (tile != -1) {
-        tileSetCenter(tile, TILE_SET_CENTER_REFRESH_WINDOW);
-    }
+    int value = programStackPopInteger(program);
+    int x = 0;
+    int y = 0;
+    wmGetWorldOffset(&x, &y);
+    wmSetWorldOffset(x, value);
 }
 
 static void op_get_last_attacker(Program* program)
@@ -3248,10 +3235,10 @@ void sfallOpcodesInit()
     // 0x8240 - void mark_movie_played(int id)
     interpreterRegisterOpcode(0x8240, op_mark_movie_played);
 
-    // 0x8248 - object get_last_target(object critter)
-    interpreterRegisterOpcode(0x8248, op_get_last_target);
-    // 0x8249 - object get_last_attacker(object critter)
-    interpreterRegisterOpcode(0x8249, op_get_last_attacker);
+    // 0x8248 - object get_last_attacker(object critter)
+    interpreterRegisterOpcode(0x8248, op_get_last_attacker);
+    // 0x8249 - object get_last_target(object critter)
+    interpreterRegisterOpcode(0x8249, op_get_last_target);
     // 0x824a - void block_combat(int enable)
     interpreterRegisterOpcode(0x824A, op_block_combat);
 

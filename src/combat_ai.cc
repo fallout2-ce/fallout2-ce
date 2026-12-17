@@ -1579,10 +1579,7 @@ static int aiFindAttackers(Object* critter, Object* (&targets)[4])
         }
     }
 
-    Object* overrideTarget = scriptHooks_FindTarget(critter, targets[0], targets[1], targets[2], targets[3], targets[0]);
-    if (overrideTarget != targets[0]) {
-        targets[0] = overrideTarget;
-    }
+    scriptHooks_FindTarget(critter, targets);
 
     return 0;
 }
@@ -2027,7 +2024,7 @@ static Object* _ai_best_weapon(Object* attacker, Object* weapon1, Object* weapon
         avgDamage1 = (maxDamage + minDamage) / 2;
         if (weaponGetDamageRadius(weapon1, HIT_MODE_RIGHT_WEAPON_PRIMARY) > 0 && defender != nullptr) {
             attack.weapon = weapon1;
-            _compute_explosion_on_extras(&attack, 0, weaponIsGrenade(weapon1), 1);
+            _compute_explosion_on_extras(&attack, 0, weaponIsGrenade(weapon1), 1, -1);
             avgDamage1 *= attack.extrasLength + 1;
         }
 
@@ -2072,7 +2069,7 @@ static Object* _ai_best_weapon(Object* attacker, Object* weapon1, Object* weapon
         avgDamage2 = (maxDamage + minDamage) / 2;
         if (weaponGetDamageRadius(weapon2, HIT_MODE_RIGHT_WEAPON_PRIMARY) > 0 && defender != nullptr) {
             attack.weapon = weapon2;
-            _compute_explosion_on_extras(&attack, 0, weaponIsGrenade(weapon2), 1);
+            _compute_explosion_on_extras(&attack, 0, weaponIsGrenade(weapon2), 1, -1);
             avgDamage2 *= attack.extrasLength + 1;
         }
 

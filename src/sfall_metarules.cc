@@ -45,6 +45,7 @@
 #include "sfall_script_hooks.h"
 #include "svga.h"
 #include "trait.h"
+#include "trait_defs.h"
 #include "skilldex.h"
 #include "stat.h"
 #include "text_font.h"
@@ -941,7 +942,7 @@ const MetaruleInfo kMetarules[] = {
     { "set_combat_free_move", mf_set_combat_free_move, 1, 1, -1, { ARG_INT } },
     { "set_cursor_mode", mf_set_cursor_mode, 1, 1, -1, { ARG_INT } },
     // {"set_drugs_data",            mf_set_drugs_data,            3, 3, -1, {ARG_INT, ARG_INT, ARG_INT}},
-    { "set_dude_obj", mf_set_dude_obj, 1, 1, -1, { ARG_INT } },
+    { "set_dude_obj", mf_set_dude_obj, 1, 1, -1, { ARG_ANY } },
     // {"set_fake_perk_npc",         mf_set_fake_perk_npc,         5, 5, -1, {ARG_OBJECT, ARG_STRING, ARG_INT, ARG_INT, ARG_STRING}},
     // {"set_fake_trait_npc",        mf_set_fake_trait_npc,        5, 5, -1, {ARG_OBJECT, ARG_STRING, ARG_INT, ARG_INT, ARG_STRING}},
     { "set_flags", mf_set_flags, 2, 2, -1, { ARG_OBJECT, ARG_INT } },
@@ -1677,6 +1678,11 @@ static void mf_interface_art_draw(OpcodeContext& ctx)
 void mf_add_trait(OpcodeContext& ctx)
 {
     int traitId = ctx.arg(0).asInt();
+    if (traitId < TRAIT_FIRST || traitId >= TRAIT_COUNT) {
+        ctx.printError("%s() - invalid trait id.", ctx.name());
+        ctx.setReturn(-1);
+        return;
+    }
     Trait t1 = static_cast<Trait>(-1);
     Trait t2 = static_cast<Trait>(-1);
     traitsGetSelected(&t1, &t2);
@@ -1696,20 +1702,48 @@ void mf_add_trait(OpcodeContext& ctx)
     }
 }
 
+// The player object before the first set_dude_obj call, nullptr while not swapped.
+static Object* gSfallRealDude = nullptr;
+
+// Partial port: swaps gDude only. sfall's PartyControl also moves inventory, sneak and
+// combat state, which CE does not do.
 void mf_set_dude_obj(OpcodeContext& ctx)
 {
-    Object* obj = ctx.arg(0).asObject();
-    if (obj != nullptr && ProtoId(obj).objectType() == OBJ_TYPE_CRITTER) {
-        gDude = obj;
-        if (!interfaceBarIsHidden()) {
-            interfaceBarRefresh();
+    // An object, or 0 to return control. ARG_OBJECT would reject 0.
+    const ProgramValue& value = ctx.arg(0);
+    if (!value.isPointer() && !(value.isInt() && value.integerValue == 0)) {
+        ctx.printError("%s() - argument #1 is not an object.", ctx.name());
+        ctx.setReturn(-1);
+        return;
+    }
+    Object* obj = value.asObject();
+    if (obj != nullptr && ProtoId(obj).objectType() != OBJ_TYPE_CRITTER) {
+        ctx.printError("%s() - the object is not a critter.", ctx.name());
+        ctx.setReturn(-1);
+        return;
+    }
+
+    if (obj == nullptr || obj == gSfallRealDude) {
+        // 0 returns control to the real dude.
+        if (gSfallRealDude != nullptr) {
+            gDude = gSfallRealDude;
+            gSfallRealDude = nullptr;
         }
+    } else {
+        if (gSfallRealDude == nullptr) {
+            gSfallRealDude = gDude;
+        }
+        gDude = obj;
+    }
+
+    if (!interfaceBarIsHidden()) {
+        interfaceBarRefresh();
     }
 }
 
 static int gSfallQuestFailureGvar = -1;
 static int gSfallQuestFailureValue = 0;
-static int gSfallWorldmapHealTime = 180;
+static int gSfallWorldmapHealTime = 0; // minutes, 0 is vanilla, -1 disables
 static int gSfallUnjamLocksTime = 24;
 
 void mf_set_quest_failure_value(OpcodeContext& ctx)
@@ -1721,9 +1755,7 @@ void mf_set_quest_failure_value(OpcodeContext& ctx)
 void mf_set_worldmap_heal_time(OpcodeContext& ctx)
 {
     int minutes = ctx.arg(0).asInt();
-    if (minutes >= 0) {
-        gSfallWorldmapHealTime = minutes;
-    }
+    gSfallWorldmapHealTime = minutes >= 0 ? minutes : -1;
 }
 
 void mf_set_unjam_locks_time(OpcodeContext& ctx)
@@ -1736,9 +1768,11 @@ void mf_set_unjam_locks_time(OpcodeContext& ctx)
 
 void sfallMetarulesReset()
 {
+    // gDude is rebuilt by new game or load, so only forget the saved pointer.
+    gSfallRealDude = nullptr;
     gSfallQuestFailureGvar = -1;
     gSfallQuestFailureValue = 0;
-    gSfallWorldmapHealTime = 180;
+    gSfallWorldmapHealTime = 0;
     gSfallUnjamLocksTime = 24;
 }
 
@@ -2033,7 +2067,7 @@ void mf_outlined_object(OpcodeContext& ctx)
 
 void mf_real_dude_obj(OpcodeContext& ctx)
 {
-    ctx.setReturn(gDude);
+    ctx.setReturn(gSfallRealDude != nullptr ? gSfallRealDude : gDude);
 }
 
 void mf_set_combat_free_move(OpcodeContext& ctx)

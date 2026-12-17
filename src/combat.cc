@@ -4026,7 +4026,7 @@ static Roll _compute_spray(Attack* attack, int accuracy, int* roundsHitMainTarge
     int ammoQuantity = *roundsFiredPtr;
 
     int criticalChance = critterGetStat(attack->attacker, STAT_CRITICAL_CHANCE);
-    Roll roll = randomRoll(accuracy, criticalChance, nullptr);
+    Roll roll = randomRoll(accuracy, criticalChance, nullptr, RollCheckEvent::AttackHit);
 
     if (roll == Roll::CriticalFailure) {
         return roll;
@@ -4066,7 +4066,7 @@ static Roll _compute_spray(Attack* attack, int accuracy, int* roundsHitMainTarge
     }
 
     for (int index = 0; index < mainTargetRounds; index += 1) {
-        if (rollIsSuccess(randomRoll(accuracy, 0, nullptr))) {
+        if (rollIsSuccess(randomRoll(accuracy, 0, nullptr, RollCheckEvent::BurstBulletHit))) {
             *roundsHitMainTargetPtr += 1;
         }
     }
@@ -4163,7 +4163,7 @@ static int attackCompute(Attack* attack)
         roll = _compute_spray(attack, accuracy, &roundsHitMainTarget, &roundsFired, anim);
     } else {
         int chance = critterGetStat(attack->attacker, STAT_CRITICAL_CHANCE);
-        roll = randomRoll(accuracy, chance - hit_location_penalty[attack->defenderHitLocation], nullptr);
+        roll = randomRoll(accuracy, chance - hit_location_penalty[attack->defenderHitLocation], nullptr, RollCheckEvent::AttackHit);
     }
 
     if (roll == Roll::Failure) {
@@ -4307,7 +4307,7 @@ static int attackCompute(Attack* attack)
 
 // compute_explosion_on_extras
 // 0x423C10
-void _compute_explosion_on_extras(Attack* attack, bool isFromAttacker, bool isGrenade, bool noDamage)
+void _compute_explosion_on_extras(Attack* attack, bool isFromAttacker, bool isGrenade, bool noDamage, int hookEvent)
 {
     Object* targetObj;
 
@@ -4371,6 +4371,9 @@ void _compute_explosion_on_extras(Attack* attack, bool isFromAttacker, bool isGr
         }
 
         Object* obstacle = _obj_blocking_at(targetObj, tile, attack->attacker->elevation);
+        if (hookEvent >= 0) {
+            obstacle = scriptHooks_OnExplosion(hookEvent, attack->attacker, attack->tile, tile, obstacle, targetObj, isGrenade);
+        }
         if (obstacle != nullptr
             && FrmId(obstacle).objectType() == OBJ_TYPE_CRITTER
             && (obstacle->data.critter.combat.results & DAM_DEAD) == DAM_NONE
@@ -4913,9 +4916,20 @@ static void attackComputeDamage(Attack* attack, int numRounds, int baseDamageMul
     context.baseDamageMult = baseDamageMult;
     context.difficultyDamagePercent = difficultyDamagePercent;
 
-    // SFALL: HOOK_SUBCOMBATDAMAGE would fit here when no built-in damage
-    // formula is selected. In sfall, DamageFormula 1/2/5 bypasses that hook.
-    if (gDamageCalculationType == DamageCalculationType::Glovz || gDamageCalculationType == DamageCalculationType::GlovzWithDamageMultiplierTweak) {
+    // SFALL: HOOK_SUBCOMBATDAMAGE replaces the default formula below. In sfall,
+    // DamageFormula 1/2/5 bypasses that hook.
+    int hookDamageResistance = damageResistance;
+    int hookDamage = 0;
+    bool damageFromHook = false;
+    if (gDamageCalculationType != DamageCalculationType::Glovz
+        && gDamageCalculationType != DamageCalculationType::GlovzWithDamageMultiplierTweak
+        && gDamageCalculationType != DamageCalculationType::Yaam) {
+        damageFromHook = scriptHooks_SubCombatDamage(attack, critter, numRounds, hookDamageResistance, damageThreshold, damageBonus, baseDamageMult, difficultyDamagePercent, &hookDamage);
+    }
+
+    if (damageFromHook) {
+        *damagePtr = hookDamage;
+    } else if (gDamageCalculationType == DamageCalculationType::Glovz || gDamageCalculationType == DamageCalculationType::GlovzWithDamageMultiplierTweak) {
         damageModCalculateGlovz(&context);
     } else if (gDamageCalculationType == DamageCalculationType::Yaam) {
         damageModCalculateYaam(&context);
@@ -4973,8 +4987,6 @@ static void attackComputeDamage(Attack* attack, int numRounds, int baseDamageMul
             }
         }
     }
-
-    scriptHooks_SubCombatDamage(attack->attacker, critter, attack->weapon, attack->hitMode, numRounds, baseDamageMult, damagePtr);
 
     const ProtoId& critterProtoId = critter;
     if (knockbackDistancePtr != nullptr
@@ -6050,7 +6062,8 @@ bool _combat_to_hit(Object* target, int* accuracy)
     }
 
     bool valid = _combat_check_bad_shot(gDude, target, hitMode, aiming) == COMBAT_BAD_SHOT_OK;
-    if (!scriptHooks_TargetObject(0, valid, target)) {
+    target = scriptHooks_TargetObject(0, valid, target);
+    if (target == nullptr) {
         return false;
     }
 
@@ -6082,8 +6095,13 @@ void _combat_attack_this(Object* target)
     const char* sfx;
 
     CombatBadShot rc = _combat_check_bad_shot(gDude, target, hitMode, aiming);
-    if (!scriptHooks_TargetObject(1, rc == COMBAT_BAD_SHOT_OK, target)) {
-        return;
+    // The script can replace the target or block the attack. A bad shot still shows its message below.
+    Object* hookTarget = scriptHooks_TargetObject(1, rc == COMBAT_BAD_SHOT_OK, target);
+    if (rc == COMBAT_BAD_SHOT_OK) {
+        if (hookTarget == nullptr) {
+            return;
+        }
+        target = hookTarget;
     }
     switch (rc) {
     case COMBAT_BAD_SHOT_NO_AMMO:

@@ -49,6 +49,8 @@ void testAgentHandleFlee(const Object* critter);
 void testAgentHandleCombat(bool starting, Object* const* combatants, int count);
 void testAgentHandleDoor(const Object* door, bool open);
 void testAgentHandleGlobalVar(int variable, int from, int to);
+// One event per sfall hook call. [argsJson] and [returnsJson] are JSON arrays.
+void testAgentHandleHook(int hookType, int scriptCount, const char* argsJson, const char* returnsJson);
 void testAgentSetMainMenu(bool active);
 void testAgentSetInGame(bool active);
 

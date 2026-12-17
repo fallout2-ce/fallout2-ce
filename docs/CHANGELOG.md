@@ -39,4 +39,24 @@ Chronological log of all fork-specific changes on `test-agent` above upstream CE
 - `0694c161` — Wired `set_unjam_locks_time` into the map-load lock check.
 - `09176eff` — Wired `set_quest_failure_value` (`pipboy.cc`) and `set_dude_obj` interface-bar refresh; added `sfallMetarulesReset()` and restored the pyromaniac bonus in `sfallOnGameReset()`.
 - `2fd36d0b` — Wired `set_hp_per_level_mod` (`stat.cc`, reset to `2` in `statsReset`), `set_worldmap_heal_time` (`worldmap.cc`), and `DisableSpecialAreas` (`worldmap.cc`).
-- Review fixes 3 — Wired `HOOK_FINDTARGET` (`combat_ai.cc`) and `HOOK_TARGETOBJECT` (`combat.cc`), completing end-to-end wiring for all 13 hooks.
+- `f8a55de7` — Wired `HOOK_FINDTARGET` (`7`) into `aiFindAttackers` and `HOOK_TARGETOBJECT` (`42`) into hover and click target validation; completes end-to-end call-site wiring for the Tier 3 hooks.
+
+## Review fixes currently in the worktree (not yet committed)
+
+The focused probe run passed 17/17 checks with these fixes included; see [`SFALL_PARITY_TEST_RESULTS.md`](SFALL_PARITY_TEST_RESULTS.md) for what it covered and what remains unproven.
+
+- `HOOK_CARTRAVEL`: arg0 is now the vanilla car speed (3 to 8 steps), arg1 the final fuel use per tick after upgrades. ret0 `-1` keeps the speed, ret1 sets final consumption. Added `wmCarFuelConsumption()`.
+- `HOOK_ROLLCHECK`: event ids 1 to 7 per call site (`RollCheckEvent` in `random.h`), arg4 is `difficulty - d%`. Rolls without an event id no longer run the hook, same as sfall.
+- `HOOK_BESTWEAPON`: args are now attacker, chosen best, first choice, second choice, target.
+- `HOOK_FINDTARGET`: all four returns are used, `-1` keeps the engine's pick for that slot.
+- `set_worldmap_heal_time`: interval is game minutes. `0` is vanilla, `-1` disables, default is vanilla. Before: it scaled a real-time 1 s timer and `0` disabled healing.
+- `set_dude_obj`: `0` restores the real dude, non-critters are rejected, `real_dude_obj` returns the saved player. Still a partial port (no inventory, sneak or combat state moves).
+- `add_trait`: rejects ids outside the trait range.
+- VFS temp files: names carry a per-process random tag, and `sfallOnGameExit` removes them.
+- `HOOK_ONEXPLOSION`: now runs per checked tile inside `_compute_explosion_on_extras` with sfall's 7 args, ret0 replaces the found object (0 skips). Removed the old whole-explosion cancel in `actionExplode`. AI weapon assessment calls skip the hook (`hookEvent = -1`).
+- `HOOK_SUBCOMBATDAMAGE`: moved into the default damage formula (skipped for formulas 1, 2, 5, as in sfall), sends sfall's 12 args (DR, DT, ranged bonus, multiplier, difficulty, accumulated damage, attack data). A returned value replaces the vanilla loop result.
+- `HOOK_TARGETOBJECT`: ret0 is an object override, `-1` blocks the attack, `0` keeps the default. A bad shot no longer returns before its message is shown.
+- `HOOK_ADJUSTPOISON` gets arg2 (always 0, poison-damage path not wired). `HOOK_DEATHANIM1` gets arg4 `-1`.
+- `set_dude_obj`: metarule table used `ARG_INT`, so an object argument was rejected and the function never worked. Now `ARG_ANY` with an explicit object-or-0 check. Found by `npm run test:fork` in the test runner.
+
+Known gaps from the probe review: `HOOK_ADJUSTPOISON` still needs the poison-damage call site and `ret1` application; `HOOK_SETLIGHTING` lacks its map-light call site; `set_dude_obj` does not transfer inventory, sneak, or combat state. Skill-roll `HOOK_ROLLCHECK` events, VFS spill files across two processes, and successful `add_trait` with a valid ID were not proven.

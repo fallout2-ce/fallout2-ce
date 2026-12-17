@@ -243,6 +243,8 @@ public:
     void addReturnValueFromScript(Program* program, ProgramValue value);
 
     void call();
+    // Sends the call to the test agent when one is attached.
+    void reportToTestAgent() const;
 
     ProgramValue getNextArgFromScript(Program* program);
 
@@ -375,16 +377,17 @@ AnimationType scriptHooks_UseAnimObj(Object* user, Object* target, AnimationType
 int scriptHooks_AdjustRads(Object* critter, int amount);
 int scriptHooks_AdjustPoison(Object* critter, int amount);
 int scriptHooks_SetGlobalVar(int var, int value);
-Roll scriptHooks_RollCheck(int eventType, Roll roll, int chance, int bonus, int randomRollVal);
-bool scriptHooks_OnExplosion(Object* attacker, int tile, MapElevation elevation, int minDamage, int maxDamage, bool isThrow);
+Roll scriptHooks_RollCheck(int eventType, Roll roll, int chance, int bonus, int randomChance);
+Object* scriptHooks_OnExplosion(int eventType, Object* attacker, int explosionTile, int checkedTile, Object* object, Object* target, bool isThrow);
 void scriptHooks_SetLighting(Object* obj, int* lightIntensity, int* lightDistance);
 void scriptHooks_Sneak(int* sneakResult, int* duration, Object* critter);
 void scriptHooks_CarTravel(int* carSpeed, int* fuelUsage);
-void scriptHooks_SubCombatDamage(Object* attacker, Object* target, Object* weapon, HitMode hitMode, int numRounds, int baseDamageMult, int* damagePtr);
+bool scriptHooks_SubCombatDamage(Attack* attack, Object* target, int numRounds, int damageResistance, int damageThreshold, int bonusRangedDamage, int damageMultiplier, int difficultyPercent, int* damagePtr);
 Object* scriptHooks_BestWeapon(Object* attacker, Object* weapon1, Object* weapon2, Object* defender, Object* defaultResult);
 void scriptHooks_BuildSfxWeapon(int effectType, Object* weapon, HitMode hitMode, Object* target, char* sfxName, size_t sfxNameSize);
-Object* scriptHooks_FindTarget(Object* attacker, Object* target1, Object* target2, Object* target3, Object* target4, Object* defaultTarget);
-bool scriptHooks_TargetObject(int isClick, bool isValid, Object* target);
+void scriptHooks_FindTarget(Object* attacker, Object* targets[4]);
+// Returns the object to attack, nullptr when invalid or blocked by the script.
+Object* scriptHooks_TargetObject(int eventType, bool isValid, Object* target);
 void scriptHooks_RemoveInventoryObject(Object* owner, Object* item, int quantity, RemoveInventoryObjectHookReason reason, Object* target);
 void scriptHooks_ComputeDamage(Attack* attack, int numRounds, int baseDmgMult);
 void scriptHooks_BarterPrice(BarterPriceContext* ctx);

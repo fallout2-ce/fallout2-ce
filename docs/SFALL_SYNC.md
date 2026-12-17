@@ -14,7 +14,7 @@ Fork-owned parity tracker for `jookoi-fallout2-ce-forked`. Kept separate from up
 - `gap`: confirmed difference or missing feature on `main`
 - `planned`: accepted for implementation in this fork, not yet implemented
 - `tested-on-sfall`: self-checking test written in `sfall_testing/` and confirmed passing on `sfall`, failing on stock `ce`
-- `implemented`: clean-room fix committed on `sfall-alignment`
+- `implemented`: clean-room fix committed in this fork (testing status is tracked separately)
 - `verified-both`: passes on both `sfall` and `ce-aligned`, with no regressions across existing `sfall_testing/` scripts
 - `upstreamed`: merged into `fallout2-ce/fallout2-ce`
 
@@ -39,7 +39,7 @@ Silent or fatal differences where scripts compile on both engines or abort immed
 | S1-11 | `game_loaded()` in non-global scripts | Always returns `1` on every call | Match sfall per-script load tracking | `implemented` | Yes | pending | `3384d67e` |
 | S1-12 | Temporary array cleanup timing | Cleared during main script-processing turn | Align cleanup boundary with global-script pass | `planned` | Check | pending | - |
 | S1-13 | `op_set_obj_visibility` during load/save | Logs error and skips visibility change (`FINDINGS.md` F009) | Verify exact sfall/vanilla behavior and align | `planned` | Check | pending | - |
-| S1-14 | `DisableArroyoEvents` / `DisableSpecialAreas` | Missing config switches | Both config switches implemented in `[Misc]` | `implemented` | Yes | pending | `e4357228`, `9c5daadf` |
+| S1-14 | `DisableArroyoEvents` / `DisableSpecialAreas` | Missing config switches | Both config switches implemented in `[Misc]` and wired to world-map behavior | `implemented` | Yes | pending | `e4357228`, `9c5daadf`, `2fd36d0b` |
 
 ---
 
@@ -55,7 +55,7 @@ Used by Mutants Rising, Mega-Mod, Restoration Project, Unofficial Patch, or Sono
 | S2-04 | Selectable perk reset (Mega-Mod blocker) | `clear_selectable_perks` (`0x81c4`) | `implemented` | pending | `f63aa9e5` |
 | S2-05 | Mega-Mod hook registration errors | Made `scriptHooksRegister` idempotent for re-registration and unregistered `proc == 0` unregisters (fixes spurious `HOOK_USEOBJ`/`HOOK_INVENTORYMOVE` errors) | `implemented` | pending | `ac81d311`, `d125e973` |
 | S2-06 | Built-in interface tags 1 & 2 | Support `show_iface_tag` / `hide_iface_tag` for Poisoned (`1`) and Radiated (`2`) | `implemented` | pending | `f63aa9e5` |
-| S2-07 | Perks & traits completeness | Fake-trait/perk APIs, perkbox UI, `remove_trait`, and `add_trait` implemented. Remaining: `perk_add_mode` mode 2, NPC fake perk/trait metarules, `Perks.ini` IDs 119..255 | Continue implementing the remaining sfall behavior | `planned` | pending | `84cb7364`, `d125e973`, `9c5daadf` |
+| S2-07 | Perks & traits completeness | Fake-trait/perk APIs, perkbox UI, `remove_trait`, and `add_trait` implemented. Remaining: `perk_add_mode` mode 2, NPC fake perk/trait metarules, `Perks.ini` IDs 119..255. Invalid `add_trait` IDs were tested; valid-ID behavior remains unproven. | Continue implementing and verify the remaining sfall behavior | `planned` | partial | `84cb7364`, `d125e973`, `9c5daadf` |
 
 
 ## Tier 3: Gameplay APIs and hooks (Phase 5)
@@ -65,10 +65,10 @@ Implemented in priority order as mods or tests exercise them.
 | Group | Missing / Empty Items | Status |
 |---|---|---|
 | Combat & balance | `get_last_attacker`, `get_last_target`, XP/Swift Learner modifiers, `block_combat`, hit-chance modifiers, `set_pyromaniac_mod`, `apply_heaveho_fix`, `set_hp_per_level_mod` implemented/registered. Remaining: `set/remove_{weapon,target,attacker}_knockback`, `set_spray_settings`, `roll_dice`, `skill_contest` | `planned` |
-| World, locks & objects | `exec_map_update_scripts`, `get_current_inven_size`, `available_global_script_types`, lock APIs, map-enter position APIs, `set_dude_obj`, `set_worldmap_heal_time`, `set_unjam_locks_time`, `set_quest_failure_value` implemented/registered. Remaining: `item_make_explosive`, `set_drugs_data` | `planned` |
+| World, locks & objects | `exec_map_update_scripts`, `get_current_inven_size`, `available_global_script_types`, lock APIs, map-enter position APIs, `set_worldmap_heal_time`, `set_unjam_locks_time`, `set_quest_failure_value`, and `set_hp_per_level_mod` implemented and wired (`0694c161`, `09176eff`, `2fd36d0b`); temporary modifier state resets at game/stat reset. `set_dude_obj` switches control and preserves `real_dude_obj`, but inventory, sneak, and combat state do not follow yet. Remaining: complete `set_dude_obj`, `item_make_explosive`, `set_drugs_data` | `in-progress` |
 | UI & overlays | Interface visibility APIs, graphics availability/refresh, viewport, and palette APIs implemented. Remaining: `interface_print`, `interface_overlay` (`overlay_*`) | `planned` |
 | Hero Appearance | `set_dm_model`, `set_df_model`, `hero_select_win`, `set_hero_race`, `set_hero_style` | `planned` |
-| Hooks (all priority levels) | `HOOK_SETGLOBALVAR`, `HOOK_ADJUSTPOISON`, `HOOK_ROLLCHECK`, `HOOK_SNEAK`, `HOOK_ONEXPLOSION`, `HOOK_SUBCOMBATDAMAGE`, `HOOK_CARTRAVEL`, `HOOK_SETLIGHTING`, `HOOK_BESTWEAPON`, `HOOK_FINDTARGET`, `HOOK_TARGETOBJECT`, `HOOK_BUILDSFXWEAPON`, and legacy `HOOK_DEATHANIM1` implemented; the latter is superseded by CE's `HOOK_DEATHANIM2` | `implemented` |
+| Hooks (all priority levels) | Tier 3 hook entry points are implemented, but call-site coverage is incomplete. `HOOK_FINDTARGET` is called by `aiFindAttackers`, and `HOOK_TARGETOBJECT` participates in hover/click target validation (`3c897bcf`, `f8a55de7`). Review probes passed for 11 hook checks, but `HOOK_ADJUSTPOISON` still lacks its poison-damage call site and `ret1` application, and `HOOK_SETLIGHTING` lacks a map-light call site. `HOOK_ROLLCHECK` skill events 3–7 are not proven. `HOOK_DEATHANIM1` is legacy and superseded by CE's `HOOK_DEATHANIM2`. | `in-progress` |
 
 ---
 
@@ -84,6 +84,9 @@ Implemented in priority order as mods or tests exercise them.
 
 ## Validation plan
 
-- Run `sfall_testing/` against `out/build/windows-x64/Debug/fallout2-ce.exe` for the landed parity work from `3384d67e` through the latest commit `9c5daadf` (including `b48d9379` and the later hook/metarule commits).
+- [`SFALL_PARITY_TEST_RESULTS.md`](SFALL_PARITY_TEST_RESULTS.md) records 17/17 probe checks passing on vanilla Fallout 2 on 2026-12-17, with uncommitted review fixes included. This is a focused probe run, not full mod validation or proof against the sfall executable.
+- A clean `fallout2-ce` build through `f8a55de7` was reported on 2026-12-17. The probe report also identifies the engine build used and limits of its coverage.
+- Tests live in `jookoi-fallout2-testrunner`. Re-run `npm run test:fork` there with `F2_ENGINE_EXE` explicitly set to this fork's `out/build/windows-x64/Debug/fallout2-ce.exe`; without it, the runner can silently use its pinned old `engines/ce-baseline.exe`.
+- Still unproven: `HOOK_ROLLCHECK` skill events 3–7, VFS temp-file spill under two game processes, and `add_trait` with a valid ID.
 - Run target mod smoke tests for Mutants Rising and Mega-Mod against the same executable.
-- Use actual test/mod failures to prioritize the planned Tier 3 niche APIs. The remaining Tier 1/2 items and Tier 3 APIs above remain planned until implemented and verified.
+- `HOOK_ADJUSTPOISON` poison damage and `HOOK_SETLIGHTING` map-light call sites, plus complete `set_dude_obj` state transfer, remain implementation gaps. Use test/mod failures to prioritize the other planned Tier 1/2 and Tier 3 work.

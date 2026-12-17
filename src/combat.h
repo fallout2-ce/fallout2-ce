@@ -44,7 +44,9 @@ void _combat(CombatStartData* csd);
 void attackInit(Attack* attack, Object* attacker, Object* defender, HitMode hitMode, HitLocation hitLocation);
 int _combat_attack(Object* attacker, Object* defender, HitMode hitMode, HitLocation hitLocation);
 int _combat_bullet_start(const Object* attacker, const Object* target);
-void _compute_explosion_on_extras(Attack* attack, bool isFromAttacker, bool isGrenade, bool noDamage);
+// [hookEvent] is the HOOK_ONEXPLOSION event type: 0 explosion, 1 check without damage (for example a
+// dropped active explosive), -1 does not run the hook (AI weapon assessment).
+void _compute_explosion_on_extras(Attack* attack, bool isFromAttacker, bool isGrenade, bool noDamage, int hookEvent = 0);
 int _determine_to_hit(Object* a1, Object* a2, HitLocation hitLocation, HitMode hitMode);
 int _determine_to_hit_no_range(Object* attacker, Object* defender, HitLocation hitLocation, HitMode hitMode, unsigned char* a5);
 int _determine_to_hit_from_tile(Object* attacker, int tile, Object* defender, HitLocation hitLocation, HitMode hitMode);

@@ -980,6 +980,18 @@ void testAgentHandleGlobalVar(int variable, int from, int to)
     testAgentSend(line.c_str());
 }
 
+void testAgentHandleHook(int hookType, int scriptCount, const char* argsJson, const char* returnsJson)
+{
+    if (!testAgentIsActive() || !gTestAgentInGame) {
+        return;
+    }
+
+    std::string line = "{\"type\":\"event\",\"name\":\"hook\",\"hook\":" + std::to_string(hookType)
+        + ",\"scripts\":" + std::to_string(scriptCount)
+        + ",\"args\":" + argsJson + ",\"returns\":" + returnsJson + "}\n";
+    testAgentSend(line.c_str());
+}
+
 static LONG WINAPI testAgentCrashFilter(EXCEPTION_POINTERS* exception)
 {
     HANDLE file = CreateFileA("test-agent-crash.dmp", GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -1452,6 +1464,10 @@ void testAgentHandleDoor(const Object* door, bool open)
 }
 
 void testAgentHandleGlobalVar(int variable, int from, int to)
+{
+}
+
+void testAgentHandleHook(int hookType, int scriptCount, const char* argsJson, const char* returnsJson)
 {
 }
 

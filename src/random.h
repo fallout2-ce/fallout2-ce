@@ -32,7 +32,19 @@ void randomReset();
 void randomExit();
 int randomSave(File* stream);
 int randomLoad(File* stream);
-Roll randomRoll(int difficulty, int criticalSuccessModifier, int* howMuchPtr);
+// Event ids of HOOK_ROLLCHECK. Rolls with [RollCheckEvent::None] do not run the hook (same as sfall).
+enum class RollCheckEvent : int {
+    None = 0,
+    AttackHit = 1,
+    BurstBulletHit = 2,
+    SkillCheck = 3,
+    Repair = 4,
+    Doctor = 5,
+    StealThief = 6,
+    StealTarget = 7,
+};
+
+Roll randomRoll(int difficulty, int criticalSuccessModifier, int* howMuchPtr, RollCheckEvent rollCheckEvent = RollCheckEvent::None);
 int randomBetween(int min, int max);
 void randomSeedPrerandom(int seed);
 

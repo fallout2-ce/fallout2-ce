@@ -3549,6 +3549,7 @@ static int wmWorldMapFunc(int a1)
     wmMatchWorldPosToArea(wmGenData.worldPosX, wmGenData.worldPosY, &(wmGenData.currentAreaId));
 
     unsigned int partyHealTime = 0;
+    unsigned int partyHealGameTime = gameTimeGetTime();
     Map map = MAP_INVALID;
     int rc = 0;
     wmResetTerrainInfo();
@@ -3598,23 +3599,21 @@ static int wmWorldMapFunc(int a1)
             wmPartyWalkingStep();
 
             if (wmGenData.isInCar) {
-                wmPartyWalkingStep();
-                wmPartyWalkingStep();
-                wmPartyWalkingStep();
-
+                // Vanilla car speed in extra steps (3 to 8) and fuel use per tick.
+                int carSpeed = 3;
                 if (gameGetGlobalVar(GVAR_CAR_BLOWER)) {
-                    wmPartyWalkingStep();
+                    carSpeed += 1;
                 }
-
                 if (gameGetGlobalVar(GVAR_NEW_RENO_CAR_UPGRADE)) {
-                    wmPartyWalkingStep();
+                    carSpeed += 1;
                 }
+                if (gameGetGlobalVar(GVAR_NEW_RENO_SUPER_CAR)) {
+                    carSpeed += 3;
+                }
+                int carFuelUsage = wmCarFuelConsumption(100);
+                scriptHooks_CarTravel(&carSpeed, &carFuelUsage);
 
-                int carExtraSteps = gameGetGlobalVar(GVAR_NEW_RENO_SUPER_CAR) ? 3 : 0;
-                int carFuelUsage = 100;
-                scriptHooks_CarTravel(&carExtraSteps, &carFuelUsage);
-
-                for (int step = 0; step < carExtraSteps; step++) {
+                for (int step = 0; step < carSpeed; step++) {
                     wmPartyWalkingStep();
                 }
 
@@ -3623,7 +3622,8 @@ static int wmWorldMapFunc(int a1)
                     wmGenData.carImageCurrentFrameIndex = 0;
                 }
 
-                wmCarUseGas(carFuelUsage);
+                // The hook value is the final consumption, upgrades are already applied.
+                wmGenData.carFuel = std::max(0, wmGenData.carFuel - carFuelUsage);
 
                 if (wmGenData.carFuel <= 0) {
                     wmGenData.walkDestinationX = 0;
@@ -3658,11 +3658,23 @@ static int wmWorldMapFunc(int a1)
 
             wmInterfaceRefresh();
 
-            if (getTicksBetween(now, partyHealTime) > 1000) {
-                int healHours = sfallGetWorldmapHealTime() / 60;
-                if (healHours > 0 && _partyMemberRestingHeal(healHours)) {
-                    interfaceRenderHitPoints(false);
-                    partyHealTime = now;
+            // sfall set_worldmap_heal_time: 0 is vanilla (real-time second), -1 disables,
+            // otherwise the interval is in game minutes (a game tick is 1/10 second).
+            int healIntervalMinutes = sfallGetWorldmapHealTime();
+            if (healIntervalMinutes == 0) {
+                if (getTicksBetween(now, partyHealTime) > 1000) {
+                    if (_partyMemberRestingHeal(3)) {
+                        interfaceRenderHitPoints(false);
+                        partyHealTime = now;
+                    }
+                }
+            } else if (healIntervalMinutes > 0) {
+                unsigned int gameTime = gameTimeGetTime();
+                if (gameTime - partyHealGameTime > static_cast<unsigned int>(healIntervalMinutes) * 600) {
+                    partyHealGameTime = gameTime;
+                    if (_partyMemberRestingHeal(3)) {
+                        interfaceRenderHitPoints(false);
+                    }
                 }
             }
 
@@ -7033,8 +7045,8 @@ static int wmTownMapExit()
     return 0;
 }
 
-// 0x4C4DA4 wmCarUseGas
-int wmCarUseGas(int amount)
+// Fuel actually used for [amount] after car upgrades.
+int wmCarFuelConsumption(int amount)
 {
     if (gameGetGlobalVar(GVAR_NEW_RENO_SUPER_CAR) != 0) {
         amount -= amount * 90 / 100;
@@ -7048,7 +7060,13 @@ int wmCarUseGas(int amount)
         amount /= 2;
     }
 
-    wmGenData.carFuel -= amount;
+    return amount;
+}
+
+// 0x4C4DA4 wmCarUseGas
+int wmCarUseGas(int amount)
+{
+    wmGenData.carFuel -= wmCarFuelConsumption(amount);
 
     if (wmGenData.carFuel < 0) {
         wmGenData.carFuel = 0;
@@ -7716,6 +7734,19 @@ void wmForceEncounter(Map map, EncounterFlag flags)
     } else {
         wmForceEncounterFlags &= ~ENCOUNTER_FLAG_LOCK2;
     }
+}
+
+// sfall get_viewport_x/y and set_viewport_x/y use this scroll offset. The world map clamps it when it redraws.
+void wmGetWorldOffset(int* x, int* y)
+{
+    *x = wmWorldOffsetX;
+    *y = wmWorldOffsetY;
+}
+
+void wmSetWorldOffset(int x, int y)
+{
+    wmWorldOffsetX = x;
+    wmWorldOffsetY = y;
 }
 
 // False when the point is outside the map part of the world map window.

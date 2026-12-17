@@ -837,7 +837,7 @@ Roll skillRoll(Object* critter, Skill skill, int modifier, int* howMuch)
     }
 
     int criticalChance = critterGetStat(critter, STAT_CRITICAL_CHANCE);
-    return randomRoll(skillValue + modifier, criticalChance, howMuch);
+    return randomRoll(skillValue + modifier, criticalChance, howMuch, RollCheckEvent::SkillCheck);
 }
 
 // 0x4AAB9C
@@ -1124,7 +1124,7 @@ int skillUse(Object* obj, Object* target, Skill skill, int skillBonus)
                 roll = Roll::Failure;
             } else {
                 int skillValue = skillGetValue(obj, skill);
-                roll = randomRoll(skillValue, skillOrCritSuccessBonus, &hpToHeal);
+                roll = randomRoll(skillValue, skillOrCritSuccessBonus, &hpToHeal, RollCheckEvent::Doctor);
             }
 
             if (roll == Roll::Success || roll == Roll::CriticalSuccess) {
@@ -1304,7 +1304,7 @@ int skillUse(Object* obj, Object* target, Skill skill, int skillBonus)
             }
 
             int skillValue = skillGetValue(obj, skill);
-            Roll roll = randomRoll(skillValue, skillOrCritSuccessBonus, &hpToHeal);
+            Roll roll = randomRoll(skillValue, skillOrCritSuccessBonus, &hpToHeal, RollCheckEvent::Repair);
 
             if (roll == Roll::Success || roll == Roll::CriticalSuccess) {
                 hpToHeal = randomBetween(minimumHpToHeal + 4, maximumHpToHeal + 10);
@@ -1446,7 +1446,7 @@ SkillStealResult skillsPerformStealing(Object* thief, Object* target, Object* it
         stealRoll = Roll::CriticalSuccess;
     } else {
         int criticalChance = critterGetStat(thief, STAT_CRITICAL_CHANCE);
-        stealRoll = randomRoll(stealChance, criticalChance, &howMuch);
+        stealRoll = randomRoll(stealChance, criticalChance, &howMuch, RollCheckEvent::StealThief);
     }
 
     Roll catchRoll;
@@ -1462,7 +1462,7 @@ SkillStealResult skillsPerformStealing(Object* thief, Object* target, Object* it
             catchChance = 30 - stealModifier;
         }
 
-        catchRoll = randomRoll(catchChance, 0, &howMuch);
+        catchRoll = randomRoll(catchChance, 0, &howMuch, RollCheckEvent::StealTarget);
     }
 
     // CE: skip "You steal/plant the..." messages when using steal to trade with companions

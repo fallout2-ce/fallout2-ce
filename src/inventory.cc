@@ -2266,7 +2266,7 @@ static void _exit_inventory(bool shouldEnableIso)
         attackInit(&attack, dropExplosiveOwner, nullptr, HIT_MODE_PUNCH, HIT_LOCATION_TORSO);
         attack.attackerFlags = DAM_HIT;
         attack.tile = dropExplosiveOwner->tile;
-        _compute_explosion_on_extras(&attack, 0, 0, 1);
+        _compute_explosion_on_extras(&attack, 0, 0, 1, 1);
 
         Object* watcher = nullptr;
         for (int index = 0; index < attack.extrasLength; index++) {

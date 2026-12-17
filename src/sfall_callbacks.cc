@@ -39,6 +39,8 @@ void sfallOnAfterGameInit()
 void sfallOnGameExit()
 {
     scriptSoundExit();
+    // Removes the temp files that back virtual files.
+    sfallFileSystemReset();
     return;
 }
 

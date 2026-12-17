@@ -1651,10 +1651,6 @@ int actionExplode(int tile, MapElevation elevation, int minDamage, int maxDamage
         return -2;
     }
 
-    if (scriptHooks_OnExplosion(sourceObj, tile, elevation, minDamage, maxDamage, false)) {
-        return 0;
-    }
-
     Attack* attack = (Attack*)internal_malloc(sizeof(*attack));
     if (attack == nullptr) {
         return -1;

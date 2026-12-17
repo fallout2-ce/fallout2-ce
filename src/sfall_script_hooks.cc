@@ -17,6 +17,7 @@
 #include "random.h"
 #include "scripts.h"
 #include "skill.h"
+#include "test_agent.h"
 #include "worldmap.h"
 
 #include <assert.h>
@@ -159,6 +160,46 @@ int ScriptHookCall::numReturnValues() const { return _numRetVals; }
 int ScriptHookCall::numScriptReturnValues() const { return _scriptRetVals; }
 HookType ScriptHookCall::hookType() const { return _hookType; }
 
+// Integers as numbers, objects as their proto id (-1 for none), strings quoted.
+static std::string hookValueToJson(const ScriptHookValue& value)
+{
+    if (value.isString()) {
+        std::string text = "\"";
+        for (const char* c = value.asString(); c != nullptr && *c != '\0'; c++) {
+            if (*c == '"' || *c == '\\') {
+                text += '\\';
+            }
+            text += static_cast<unsigned char>(*c) < 32 ? ' ' : *c;
+        }
+        return text + "\"";
+    }
+
+    if (value.isPointer()) {
+        Object* object = value.asObject();
+        return object != nullptr ? "{\"pid\":" + std::to_string(object->pid) + "}" : "null";
+    }
+
+    return std::to_string(value.asInt());
+}
+
+void ScriptHookCall::reportToTestAgent() const
+{
+    std::string args = "[";
+    for (int index = 0; index < _numArgs; index++) {
+        args += (index > 0 ? "," : "") + hookValueToJson(_args[index]);
+    }
+    args += "]";
+
+    std::string returns = "[";
+    for (int index = 0; index < _numRetVals; index++) {
+        returns += (index > 0 ? "," : "") + hookValueToJson(_retVals[index]);
+    }
+    returns += "]";
+
+    int scriptCount = static_cast<int>(scriptHooks[_hookType].size() + scriptHooksSpec[_hookType].size());
+    testAgentHandleHook(static_cast<int>(_hookType), scriptCount, args.c_str(), returns.c_str());
+}
+
 void ScriptHookCall::call()
 {
     if (_callStack.size() == MAX_HOOK_CALL_DEPTH) {
@@ -181,6 +222,10 @@ void ScriptHookCall::call()
         _scriptArgs = 0;
         _scriptRetVals = 0;
         programExecuteProcedure(hook.program, hook.procedureIndex);
+    }
+
+    if (testAgentIsActive()) {
+        reportToTestAgent();
     }
 
     assert(_callStack.back() == this);
@@ -855,7 +900,7 @@ void scriptHooks_DeathAnim(Object* attacker, Object* defender, Object* weapon, i
     int weaponPid = weapon != nullptr ? weapon->pid : -1;
 
     ScriptHookCall hook1(HOOK_DEATHANIM1, 1,
-        { weaponPid, attacker, defender, damage });
+        { weaponPid, attacker, defender, damage, -1 });
     hook1.call();
     if (hook1.numReturnValues() > 0) {
         weaponPid = hook1.getReturnValueAt(0).asInt();
@@ -1060,7 +1105,8 @@ int scriptHooks_AdjustRads(Object* critter, int amount)
 
 int scriptHooks_AdjustPoison(Object* critter, int amount)
 {
-    ScriptHookCall hook(HOOK_ADJUSTPOISON, 1, { critter, amount });
+    // arg2 is the poison damage, only set when the hook runs for poison damage (not wired yet).
+    ScriptHookCall hook(HOOK_ADJUSTPOISON, 1, { critter, amount, 0 });
     hook.call();
 
     if (hook.numReturnValues() > 0) {
@@ -1082,9 +1128,9 @@ int scriptHooks_SetGlobalVar(int var, int value)
     return value;
 }
 
-Roll scriptHooks_RollCheck(int eventType, Roll roll, int chance, int bonus, int randomRollVal)
+Roll scriptHooks_RollCheck(int eventType, Roll roll, int chance, int bonus, int randomChance)
 {
-    ScriptHookCall hook(HOOK_ROLLCHECK, 1, { eventType, static_cast<int>(roll), chance, bonus, randomRollVal });
+    ScriptHookCall hook(HOOK_ROLLCHECK, 1, { eventType, static_cast<int>(roll), chance, bonus, randomChance });
     hook.call();
 
     if (hook.numReturnValues() > 0) {
@@ -1097,16 +1143,17 @@ Roll scriptHooks_RollCheck(int eventType, Roll roll, int chance, int bonus, int 
     return roll;
 }
 
-bool scriptHooks_OnExplosion(Object* attacker, int tile, MapElevation elevation, int minDamage, int maxDamage, bool isThrow)
+Object* scriptHooks_OnExplosion(int eventType, Object* attacker, int explosionTile, int checkedTile, Object* object, Object* target, bool isThrow)
 {
-    ScriptHookCall hook(HOOK_ONEXPLOSION, 1, { 0, attacker, tile, static_cast<int>(elevation), minDamage, maxDamage, isThrow ? 1 : 0 });
+    ScriptHookCall hook(HOOK_ONEXPLOSION, 1, { eventType, attacker, explosionTile, checkedTile, object, target, isThrow ? 1 : 0 });
     hook.call();
 
+    // Returns the object found on the checked tile, 0 skips it.
     if (hook.numReturnValues() > 0) {
-        return hook.getReturnValueAt(0).asInt() == 1;
+        return hook.getReturnValueAt(0).asObject();
     }
 
-    return false;
+    return object;
 }
 
 void scriptHooks_SetLighting(Object* obj, int* lightIntensity, int* lightDistance)
@@ -1143,6 +1190,7 @@ void scriptHooks_CarTravel(int* carSpeed, int* fuelUsage)
     ScriptHookCall hook(HOOK_CARTRAVEL, 2, { *carSpeed, *fuelUsage });
     hook.call();
 
+    // sfall: -1 as speed keeps the vanilla speed so a script can override only the fuel.
     if (hook.numReturnValues() > 0) {
         int newSpeed = hook.getReturnValueAt(0).asInt();
         if (newSpeed >= 0) {
@@ -1150,26 +1198,30 @@ void scriptHooks_CarTravel(int* carSpeed, int* fuelUsage)
         }
     }
     if (hook.numReturnValues() > 1) {
-        int newFuel = hook.getReturnValueAt(1).asInt();
-        if (newFuel >= 0) {
-            *fuelUsage = newFuel;
-        }
+        *fuelUsage = hook.getReturnValueAt(1).asInt();
     }
 }
 
-void scriptHooks_SubCombatDamage(Object* attacker, Object* target, Object* weapon, HitMode hitMode, int numRounds, int baseDamageMult, int* damagePtr)
+bool scriptHooks_SubCombatDamage(Attack* attack, Object* target, int numRounds, int damageResistance, int damageThreshold, int bonusRangedDamage, int damageMultiplier, int difficultyPercent, int* damagePtr)
 {
-    ScriptHookCall hook(HOOK_SUBCOMBATDAMAGE, 1, { attacker, target, weapon, static_cast<int>(hitMode), numRounds, baseDamageMult, *damagePtr });
+    // sfall: attack type is arg3 and the last arg is the computed attack data.
+    ScriptHookCall hook(HOOK_SUBCOMBATDAMAGE, 1,
+        { attack->attacker, target, attack->weapon, static_cast<int>(attack->hitMode), numRounds, damageResistance, damageThreshold,
+            bonusRangedDamage, damageMultiplier, difficultyPercent, *damagePtr, attack });
     hook.call();
 
     if (hook.numReturnValues() > 0) {
         *damagePtr = hook.getReturnValueAt(0).asInt();
+        return true;
     }
+
+    return false;
 }
 
 Object* scriptHooks_BestWeapon(Object* attacker, Object* weapon1, Object* weapon2, Object* defender, Object* defaultResult)
 {
-    ScriptHookCall hook(HOOK_BESTWEAPON, 1, { attacker, weapon1, weapon2, defender });
+    // sfall order: attacker, best weapon chosen from the two, first choice, second choice, target.
+    ScriptHookCall hook(HOOK_BESTWEAPON, 1, { attacker, defaultResult, weapon1, weapon2, defender });
     hook.call();
 
     if (hook.numReturnValues() > 0) {
@@ -1192,28 +1244,55 @@ void scriptHooks_BuildSfxWeapon(int effectType, Object* weapon, HitMode hitMode,
     }
 }
 
-Object* scriptHooks_FindTarget(Object* attacker, Object* target1, Object* target2, Object* target3, Object* target4, Object* defaultTarget)
+void scriptHooks_FindTarget(Object* attacker, Object* targets[4])
 {
-    ScriptHookCall hook(HOOK_FINDTARGET, 1, { attacker, target1, target2, target3, target4 });
+    ScriptHookCall hook(HOOK_FINDTARGET, 4, { attacker, targets[0], targets[1], targets[2], targets[3] });
     hook.call();
 
-    if (hook.numReturnValues() > 0) {
-        return hook.getReturnValueAt(0).asObject();
+    // sfall: -1 keeps the engine's choice for that slot, 0 clears it.
+    for (int index = 0; index < hook.numReturnValues() && index < 4; index++) {
+        const ScriptHookValue& value = hook.getReturnValueAt(index);
+        if (value.isInt() && value.asInt() == -1) {
+            continue;
+        }
+        targets[index] = value.asObject();
     }
-
-    return defaultTarget;
 }
 
-bool scriptHooks_TargetObject(int isClick, bool isValid, Object* target)
+// Remembered between the hover and the click call, like sfall does.
+static bool gTargetObjectHookHasReturn = false;
+static bool gTargetObjectHookBlocks = false;
+static Object* gTargetObjectHookObject = nullptr;
+
+Object* scriptHooks_TargetObject(int eventType, bool isValid, Object* target)
 {
-    ScriptHookCall hook(HOOK_TARGETOBJECT, 1, { isClick, isValid ? 1 : 0, target });
+    ScriptHookCall hook(HOOK_TARGETOBJECT, 1, { eventType, isValid ? 1 : 0, target });
+    Object* result = isValid ? target : nullptr;
+
+    if (eventType == 0) {
+        gTargetObjectHookBlocks = false;
+        gTargetObjectHookObject = nullptr;
+    }
+
     hook.call();
 
     if (hook.numReturnValues() > 0) {
-        return hook.getReturnValueAt(0).asInt() != 0;
+        const ScriptHookValue& value = hook.getReturnValueAt(0);
+        // 0 keeps the default object, -1 prevents the attack, an object replaces the target.
+        gTargetObjectHookBlocks = value.isInt() && value.asInt() == -1;
+        gTargetObjectHookObject = (value.isInt() && value.asInt() <= 0) ? nullptr : value.asObject();
+        gTargetObjectHookHasReturn = true;
+    } else if (gTargetObjectHookHasReturn && eventType == 1) {
+        gTargetObjectHookHasReturn = false;
+    } else {
+        return result;
     }
 
-    return isValid;
+    if (gTargetObjectHookBlocks) {
+        return nullptr;
+    }
+
+    return gTargetObjectHookObject != nullptr ? gTargetObjectHookObject : result;
 }
 
 /*

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,14 @@ struct SfallVirtualFile {
 static std::vector<SfallVirtualFile> files;
 static uint64_t nextTempFileSeq = 1;
 
+// Several game processes (for example parallel test runs) share the temp directory.
+// A per-process random tag keeps their spill files apart.
+static uint64_t getProcessTempTag()
+{
+    static const uint64_t tag = (static_cast<uint64_t>(std::random_device {}()) << 32) | std::random_device {}();
+    return tag;
+}
+
 static void removeTempFile(SfallVirtualFile& entry)
 {
     if (!entry.tempPath.empty()) {
@@ -48,8 +57,10 @@ static bool materializeTempFile(SfallVirtualFile& entry)
             debugPrint("[SFALL-VFS-ERROR] temp_directory_path failed for \"%s\"\n", entry.path.c_str());
             return false;
         }
-        char name[64];
-        snprintf(name, sizeof(name), "f2ce_vfs_%llu.bin", static_cast<unsigned long long>(nextTempFileSeq++));
+        char name[96];
+        snprintf(name, sizeof(name), "f2ce_vfs_%016llx_%llu.bin",
+            static_cast<unsigned long long>(getProcessTempTag()),
+            static_cast<unsigned long long>(nextTempFileSeq++));
         entry.tempPath = (dir / name).string();
         entry.tempDirty = true;
     }
