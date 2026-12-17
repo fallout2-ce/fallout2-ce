@@ -896,17 +896,20 @@ int     arg4 - The death anim id calculated by Fallout
 
 int     ret0 - The death anim id to override with
 */
-void scriptHooks_DeathAnim(Object* attacker, Object* defender, Object* weapon, int damage, AnimationType* anim)
+bool scriptHooks_DeathAnimWeapon(Object* attacker, Object* defender, Object* weapon, int damage, int* weaponPid)
 {
-    int weaponPid = weapon != nullptr ? weapon->pid : -1;
-
-    ScriptHookCall hook1(HOOK_DEATHANIM1, 1,
-        { weaponPid, attacker, defender, damage, -1 });
-    hook1.call();
-    if (hook1.numReturnValues() > 0) {
-        weaponPid = hook1.getReturnValueAt(0).asInt();
+    ScriptHookCall hook(HOOK_DEATHANIM1, 1,
+        { weapon != nullptr ? weapon->pid : -1, attacker, defender, damage, -1 });
+    hook.call();
+    if (hook.numReturnValues() == 0) {
+        return false;
     }
+    *weaponPid = hook.getReturnValueAt(0).asInt();
+    return true;
+}
 
+void scriptHooks_DeathAnim(Object* attacker, Object* defender, int weaponPid, int damage, AnimationType* anim)
+{
     ScriptHookCall hook(HOOK_DEATHANIM2, 1,
         { weaponPid,
             attacker,
@@ -1104,14 +1107,15 @@ int scriptHooks_AdjustRads(Object* critter, int amount)
     return amount;
 }
 
-int scriptHooks_AdjustPoison(Object* critter, int amount)
+int scriptHooks_AdjustPoison(Object* critter, int amount, int* hitPointsDamage)
 {
-    // arg2 is the poison damage, only set when the hook runs for poison damage (not wired yet).
-    ScriptHookCall hook(HOOK_ADJUSTPOISON, 1, { critter, amount, 0 });
+    ScriptHookCall hook(HOOK_ADJUSTPOISON, 2, { critter, amount, hitPointsDamage != nullptr ? *hitPointsDamage : 0 });
     hook.call();
-
     if (hook.numReturnValues() > 0) {
         amount = hook.getReturnValueAt(0).asInt();
+    }
+    if (hook.numReturnValues() > 1 && hitPointsDamage != nullptr && hook.getReturnValueAt(1).asInt() < 0) {
+        *hitPointsDamage = hook.getReturnValueAt(1).asInt();
     }
 
     return amount;
@@ -1147,14 +1151,16 @@ Object* scriptHooks_OnExplosion(int eventType, Object* attacker, int explosionTi
 
 void scriptHooks_SetLighting(Object* obj, int* lightIntensity, int* lightDistance)
 {
-    ScriptHookCall hook(HOOK_SETLIGHTING, 2, { obj, *lightIntensity, *lightDistance });
+    // Map light: sfall passes -1 as the object and as the radius.
+    ScriptHookCall hook(HOOK_SETLIGHTING, 2, { obj != nullptr ? ProgramValue(obj) : ProgramValue(-1), *lightIntensity, *lightDistance });
     hook.call();
 
     if (hook.numReturnValues() > 0) {
-        *lightIntensity = hook.getReturnValueAt(0).asInt();
+        *lightIntensity = std::max(0, hook.getReturnValueAt(0).asInt());
     }
-    if (hook.numReturnValues() > 1) {
-        *lightDistance = hook.getReturnValueAt(1).asInt();
+    // Map light has no object and no radius.
+    if (hook.numReturnValues() > 1 && obj != nullptr) {
+        *lightDistance = std::max(0, hook.getReturnValueAt(1).asInt());
     }
 }
 

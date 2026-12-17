@@ -64,11 +64,11 @@ Implemented in priority order as mods or tests exercise them.
 
 | Group | Missing / Empty Items | Status |
 |---|---|---|
-| Combat & balance | `get_last_attacker`, `get_last_target`, XP/Swift Learner modifiers, `block_combat`, hit-chance modifiers, `set_pyromaniac_mod`, `apply_heaveho_fix`, `set_hp_per_level_mod` implemented/registered. Remaining: `set/remove_{weapon,target,attacker}_knockback`, `set_spray_settings`, `roll_dice`, `skill_contest` | `planned` |
+| Combat & balance | `get_last_attacker`, `get_last_target`, XP/Swift Learner modifiers, `block_combat`, hit-chance modifiers, `set_pyromaniac_mod`, `apply_heaveho_fix`, `set_hp_per_level_mod` implemented/registered. Remaining: `set/remove_{weapon,target,attacker}_knockback`, `set_spray_settings` (`roll_dice` and `skill_contest` are unimplemented in the original game too) | `planned` |
 | World, locks & objects | `exec_map_update_scripts`, `get_current_inven_size`, `available_global_script_types`, lock APIs, map-enter position APIs, `set_worldmap_heal_time`, `set_unjam_locks_time`, `set_quest_failure_value`, and `set_hp_per_level_mod` implemented and wired (`0694c161`, `09176eff`, `2fd36d0b`); temporary modifier state resets at game/stat reset. `set_dude_obj` switches control and preserves `real_dude_obj`, but inventory, sneak, and combat state do not follow yet. Remaining: complete `set_dude_obj`, `item_make_explosive`, `set_drugs_data` | `in-progress` |
 | UI & overlays | Interface visibility APIs, graphics availability/refresh, viewport, and palette APIs implemented. Remaining: `interface_print`, `interface_overlay` (`overlay_*`) | `planned` |
 | Hero Appearance | `set_dm_model`, `set_df_model`, `hero_select_win`, `set_hero_race`, `set_hero_style` | `planned` |
-| Hooks (all priority levels) | Tier 3 hook entry points are implemented, but call-site coverage is incomplete. `HOOK_FINDTARGET` is called by `aiFindAttackers`, and `HOOK_TARGETOBJECT` participates in hover/click target validation (`3c897bcf`, `f8a55de7`). Review probes passed for 11 hook checks, but `HOOK_ADJUSTPOISON` still lacks its poison-damage call site and `ret1` application, and `HOOK_SETLIGHTING` lacks a map-light call site. `HOOK_ROLLCHECK` skill events 3–7 are not proven. `HOOK_DEATHANIM1` is legacy and superseded by CE's `HOOK_DEATHANIM2`. | `in-progress` |
+| Hooks (all priority levels) | The four `HEX*BLOCKING` hooks are missing. `HOOK_ROLLCHECK` skill events 3 to 7 are not proven. | `in-progress` |
 
 ---
 
@@ -89,4 +89,4 @@ Implemented in priority order as mods or tests exercise them.
 - Tests live in `jookoi-fallout2-testrunner`. Re-run `npm run test:fork` there with `F2_ENGINE_EXE` explicitly set to this fork's `out/build/windows-x64/Debug/fallout2-ce.exe`; without it, the runner can silently use its pinned old `engines/ce-baseline.exe`.
 - Still unproven: `HOOK_ROLLCHECK` skill events 3–7, VFS temp-file spill under two game processes, and `add_trait` with a valid ID.
 - Run target mod smoke tests for Mutants Rising and Mega-Mod against the same executable.
-- `HOOK_ADJUSTPOISON` poison damage and `HOOK_SETLIGHTING` map-light call sites, plus complete `set_dude_obj` state transfer, remain implementation gaps. Use test/mod failures to prioritize the other planned Tier 1/2 and Tier 3 work.
+- What is still missing or differs from sfall: [`SFALL_AUDIT.md`](SFALL_AUDIT.md).

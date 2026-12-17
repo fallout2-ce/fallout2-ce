@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 #include <algorithm>
+#include <cmath>
 #include <string_view>
 
 #include "art.h"
@@ -957,7 +958,7 @@ static int gSfallHpPerLevelMod = 2;
 
 void statSetXpMod(int percentage)
 {
-    gSfallXpMod = percentage;
+    gSfallXpMod = percentage & 0xFFFF;
 }
 
 void statSetSwiftLearnerMod(int bonus)
@@ -974,7 +975,8 @@ void statSetHpPerLevelMod(int mod)
 int pcAddExperienceWithOptions(int xp, bool doParty, int* xpGained)
 {
     if (gSfallXpMod != 100) {
-        xp = xp * gSfallXpMod / 100;
+        // Rounds to nearest, as sfall.
+        xp = static_cast<int>(std::lrintf(xp * (gSfallXpMod / 100.0f)));
     }
 
     int oldXp = gPcStatValues[PC_STAT_EXPERIENCE];

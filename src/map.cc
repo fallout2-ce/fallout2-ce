@@ -786,6 +786,13 @@ const char* mapBuildSavePath(const char* name)
 }
 
 // 0x482924
+void mapGetEnteringLocation(MapElevation* elevation, int* tile, Rotation* rotation)
+{
+    *elevation = gEnteringElevation;
+    *tile = gEnteringTile;
+    *rotation = gEnteringRotation;
+}
+
 int mapSetEnteringLocation(MapElevation elevation, int tile_num, Rotation rotation)
 {
     gEnteringElevation = elevation;

@@ -5,6 +5,7 @@
 #include <memory>
 #include <string.h>
 #include <string>
+#include <unordered_map>
 
 #include "art.h"
 #include "automap.h"
@@ -770,6 +771,8 @@ namespace {
     }
 
 } // namespace
+
+static Object* gSfallRealDude = nullptr;
 
 static void mf_attack_is_aimed(OpcodeContext& ctx);
 static void mf_car_gas_amount(OpcodeContext& ctx);
@@ -1683,6 +1686,11 @@ void mf_add_trait(OpcodeContext& ctx)
         ctx.setReturn(-1);
         return;
     }
+    if (gSfallRealDude != nullptr && gDude != gSfallRealDude) {
+        ctx.printError("%s() - traits can be added only to the player.", ctx.name());
+        ctx.setReturn(-1);
+        return;
+    }
     Trait t1 = static_cast<Trait>(-1);
     Trait t2 = static_cast<Trait>(-1);
     traitsGetSelected(&t1, &t2);
@@ -1703,7 +1711,6 @@ void mf_add_trait(OpcodeContext& ctx)
 }
 
 // The player object before the first set_dude_obj call, nullptr while not swapped.
-static Object* gSfallRealDude = nullptr;
 
 // Partial port: swaps gDude only. sfall's PartyControl also moves inventory, sneak and
 // combat state, which CE does not do.
@@ -1741,15 +1748,14 @@ void mf_set_dude_obj(OpcodeContext& ctx)
     }
 }
 
-static int gSfallQuestFailureGvar = -1;
-static int gSfallQuestFailureValue = 0;
+// Global variable number to the value from which its quests count as failed.
+static std::unordered_map<int, int> gSfallQuestFailures;
 static int gSfallWorldmapHealTime = 0; // minutes, 0 is vanilla, -1 disables
 static int gSfallUnjamLocksTime = 24;
 
 void mf_set_quest_failure_value(OpcodeContext& ctx)
 {
-    gSfallQuestFailureGvar = ctx.arg(0).asInt();
-    gSfallQuestFailureValue = ctx.arg(1).asInt();
+    gSfallQuestFailures[ctx.arg(0).asInt()] = ctx.arg(1).asInt();
 }
 
 void mf_set_worldmap_heal_time(OpcodeContext& ctx)
@@ -1761,17 +1767,19 @@ void mf_set_worldmap_heal_time(OpcodeContext& ctx)
 void mf_set_unjam_locks_time(OpcodeContext& ctx)
 {
     int hours = ctx.arg(0).asInt();
-    if (hours >= 0) {
-        gSfallUnjamLocksTime = hours;
+    if (hours < 0 || hours > 127) {
+        ctx.printError("%s() - time argument must be in the range of 0 to 127.", ctx.name());
+        ctx.setReturn(-1);
+        return;
     }
+    gSfallUnjamLocksTime = hours;
 }
 
 void sfallMetarulesReset()
 {
     // gDude is rebuilt by new game or load, so only forget the saved pointer.
     gSfallRealDude = nullptr;
-    gSfallQuestFailureGvar = -1;
-    gSfallQuestFailureValue = 0;
+    gSfallQuestFailures.clear();
     gSfallWorldmapHealTime = 0;
     gSfallUnjamLocksTime = 24;
 }
@@ -1788,17 +1796,22 @@ int sfallGetWorldmapHealTime()
 
 bool sfallIsQuestFailed(int gvar, int value)
 {
-    return gSfallQuestFailureGvar != -1
-        && gvar == gSfallQuestFailureGvar
-        && value >= gSfallQuestFailureValue;
+    const auto it = gSfallQuestFailures.find(gvar);
+    return it != gSfallQuestFailures.end() && value >= it->second;
 }
 
 void mf_get_map_enter_position(OpcodeContext& ctx)
 {
+    MapElevation elevation;
+    int tile;
+    Rotation rotation;
+    // The position the next map load will use, -1 where none is pending.
+    mapGetEnteringLocation(&elevation, &tile, &rotation);
+
     ArrayId arrayId = CreateTempArray(3, 0);
-    SetArray(arrayId, ProgramValue(0), ProgramValue(gMapHeader.enteringTile), false, ctx.program());
-    SetArray(arrayId, ProgramValue(1), ProgramValue(static_cast<int>(gMapHeader.enteringElevation)), false, ctx.program());
-    SetArray(arrayId, ProgramValue(2), ProgramValue(static_cast<int>(gMapHeader.enteringRotation)), false, ctx.program());
+    SetArray(arrayId, ProgramValue(0), ProgramValue(tile), false, ctx.program());
+    SetArray(arrayId, ProgramValue(1), ProgramValue(static_cast<int>(elevation)), false, ctx.program());
+    SetArray(arrayId, ProgramValue(2), ProgramValue(static_cast<int>(rotation)), false, ctx.program());
     ctx.setReturn(static_cast<int>(arrayId));
 }
 
@@ -1807,15 +1820,23 @@ void mf_set_map_enter_position(OpcodeContext& ctx)
     int tile = ctx.arg(0).asInt();
     int elev = ctx.arg(1).asInt();
     int rot = ctx.arg(2).asInt();
-    if (tile >= 0) {
-        gMapHeader.enteringTile = tile;
+
+    MapElevation elevation;
+    int enteringTile;
+    Rotation rotation;
+    mapGetEnteringLocation(&elevation, &enteringTile, &rotation);
+
+    // Out of range values leave that part as it was.
+    if (tile >= 0 && tile < HEX_GRID_SIZE) {
+        enteringTile = tile;
     }
-    if (elev >= 0) {
-        gMapHeader.enteringElevation = static_cast<MapElevation>(elev);
+    if (elev >= 0 && elev < ELEVATION_COUNT) {
+        elevation = static_cast<MapElevation>(elev);
     }
-    if (rot >= 0) {
-        gMapHeader.enteringRotation = static_cast<Rotation>(rot);
+    if (rot >= 0 && rot < ROTATION_COUNT) {
+        rotation = static_cast<Rotation>(rot);
     }
+    mapSetEnteringLocation(elevation, enteringTile, rotation);
 }
 
 void mf_exec_map_update_scripts(OpcodeContext& ctx)

@@ -41,6 +41,9 @@ int perkAddForce(Object* critter, Perk perk);
 int perkRemove(Object* critter, Perk perk);
 int perkGetAvailablePerks(Object* critter, int level, Perk* perks);
 int perkGetRank(Object* critter, Perk perk);
+// sfall's apply_heaveho_fix, until the next game reset.
+void perkApplyHeaveHoFix();
+bool perkIsHeaveHoFixApplied();
 char* perkGetName(Perk perk);
 int perkGetMaxRank(Perk perk);
 char* perkGetDescription(Perk perk);

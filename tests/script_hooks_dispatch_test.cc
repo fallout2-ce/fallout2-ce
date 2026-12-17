@@ -77,14 +77,22 @@ static void testOrder()
 
     // Normal hooks last registered first, then register_hook_proc_spec in order.
     // A later script that returns nothing keeps the earlier return.
-    assert(scriptHooks_AdjustPoison(nullptr, 5) == 7);
+    assert(scriptHooks_AdjustPoison(nullptr, 5, nullptr) == 7);
     assert((order == std::vector<std::string> { "second", "first", "spec first", "spec second" }));
 }
 
 static void testSimpleValues()
 {
     use(HOOK_ADJUSTPOISON, [](Program* p) { assert(arg(1) == 5 && arg(2) == 0); ret(p, 2); });
-    assert(scriptHooks_AdjustPoison(nullptr, 5) == 2);
+    assert(scriptHooks_AdjustPoison(nullptr, 5, nullptr) == 2);
+
+    // Poison damage: arg2 is the damage, only a negative second return changes it.
+    int hitPoints = -1;
+    use(HOOK_ADJUSTPOISON, [](Program* p) { assert(arg(2) == -1); ret(p, -2); ret(p, -5); });
+    assert(scriptHooks_AdjustPoison(nullptr, -2, &hitPoints) == -2 && hitPoints == -5);
+    use(HOOK_ADJUSTPOISON, [](Program* p) { ret(p, -2); ret(p, 3); });
+    scriptHooks_AdjustPoison(nullptr, -2, &hitPoints);
+    assert(hitPoints == -5);
 
     use(HOOK_ROLLCHECK, [](Program* p) {
         assert(arg(0) == 1 && arg(2) == 50 && arg(3) == 3 && arg(4) == 20);
@@ -98,9 +106,14 @@ static void testSimpleValues()
     use(HOOK_SETLIGHTING, [](Program* p) { ret(p, 200); });
     scriptHooks_SetLighting(nullptr, &intensity, &radius);
     assert(intensity == 200 && radius == 4);
+    Object* lamp = reinterpret_cast<Object*>(&intensity);
     use(HOOK_SETLIGHTING, [](Program* p) { ret(p, 300); ret(p, 6); });
-    scriptHooks_SetLighting(nullptr, &intensity, &radius);
+    scriptHooks_SetLighting(lamp, &intensity, &radius);
     assert(intensity == 300 && radius == 6);
+    // Map light has no radius, negative values become 0.
+    use(HOOK_SETLIGHTING, [](Program* p) { assert(arg(0) == -1); ret(p, -9); ret(p, 2); });
+    scriptHooks_SetLighting(nullptr, &intensity, &radius);
+    assert(intensity == 0 && radius == 6);
 
     int working = 1, duration = 600;
     use(HOOK_SNEAK, [](Program* p) { assert(arg(0) == 1 && arg(1) == 600); ret(p, 0); ret(p, -1); });
@@ -182,7 +195,9 @@ static void testSoundAndDeath()
     assert(scriptHooksRegister(&death1, HOOK_DEATHANIM1, 1));
     assert(scriptHooksRegister(&death2, HOOK_DEATHANIM2, 1));
     AnimationType anim = ANIM_STAND;
-    scriptHooks_DeathAnim(nullptr, nullptr, nullptr, 9, &anim);
+    int weaponPid = -1;
+    assert(scriptHooks_DeathAnimWeapon(nullptr, nullptr, nullptr, 9, &weaponPid));
+    scriptHooks_DeathAnim(nullptr, nullptr, weaponPid, 9, &anim);
     assert(seenPid == 8 && anim == ANIM_STAND);
 }
 

@@ -433,8 +433,30 @@ static void perksLoadSfallData(Config* config)
 }
 
 // 0x4966B0 perk_reset
+static bool gHeaveHoFixApplied = false;
+static int gHeaveHoStrengthRequirement = 0;
+
+void perkApplyHeaveHoFix()
+{
+    if (gHeaveHoFixApplied) {
+        return;
+    }
+    gHeaveHoStrengthRequirement = gPerkDescriptions[PERK_HEAVE_HO].stats[STAT_STRENGTH];
+    gPerkDescriptions[PERK_HEAVE_HO].stats[STAT_STRENGTH] = 0;
+    gHeaveHoFixApplied = true;
+}
+
+bool perkIsHeaveHoFixApplied()
+{
+    return gHeaveHoFixApplied;
+}
+
 void perksReset()
 {
+    if (gHeaveHoFixApplied) {
+        gPerkDescriptions[PERK_HEAVE_HO].stats[STAT_STRENGTH] = gHeaveHoStrengthRequirement;
+        gHeaveHoFixApplied = false;
+    }
     perkResetRanks();
 }
 

@@ -5,6 +5,7 @@
 #include "map_defs.h"
 #include "object.h"
 #include "perk.h"
+#include "sfall_script_hooks.h"
 #include "tile.h"
 
 namespace fallout {
@@ -45,6 +46,8 @@ int lightGetAmbientIntensity()
 void lightSetAmbientIntensity(int intensity, bool shouldUpdateScreen)
 {
     int adjustedIntensity = intensity + perkGetRank(gDude, PERK_NIGHT_VISION) * ((LIGHT_INTENSITY_MAX * perkGetNightVisionBonus()) / 100);
+    int hookRadius = -1;
+    scriptHooks_SetLighting(nullptr, &adjustedIntensity, &hookRadius);
     int normalizedIntensity = std::clamp(adjustedIntensity, LIGHT_INTENSITY_MIN, LIGHT_INTENSITY_MAX);
 
     int oldAmbientIntensity = gAmbientIntensity;

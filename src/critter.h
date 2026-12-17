@@ -59,7 +59,8 @@ void dudeResetName();
 int critterGetHitPoints(Object* critter);
 int critterAdjustHitPoints(Object* critter, int hp);
 int critterGetPoison(Object* critter);
-int critterAdjustPoison(Object* obj, int amount);
+// [hitPointsDamage] is set only for the poison timer; HOOK_ADJUSTPOISON can change it.
+int critterAdjustPoison(Object* obj, int amount, int* hitPointsDamage = nullptr);
 int poisonEventProcess(Object* obj, void* data);
 int critterGetRadiation(Object* critter);
 int critterAdjustRadiation(Object* obj, int amount);

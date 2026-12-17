@@ -107,6 +107,7 @@ static void _combat_begin(Object* attacker);
 static void _combat_begin_extra(Object* attacker);
 static void _combat_update_critters_in_los(bool enableOutline);
 static void _combat_over();
+static void combatResetHitChanceMods();
 static bool _combat_add_noncoms();
 static int _compare_faster(const void* critter1Ptr, const void* critter2Ptr);
 static void _combat_sequence_init(Object* attacker, Object* defender);
@@ -2021,7 +2022,7 @@ int combatInit()
     _combat_turn_running = 0;
     combatSetBlocked(false);
     combatSetHitChanceMax(95);
-    combatSetBaseHitChanceMod(95, 0);
+    combatResetHitChanceMods();
     _combatNumTurns = 0;
     combatTurnHookResult = 0;
     _combat_list = nullptr;
@@ -2074,7 +2075,7 @@ void combatReset()
     _combat_turn_running = 0;
     combatSetBlocked(false);
     combatSetHitChanceMax(95);
-    combatSetBaseHitChanceMod(95, 0);
+    combatResetHitChanceMods();
     _combatNumTurns = 0;
     combatTurnHookResult = 0;
     _combat_list = nullptr;
@@ -2719,6 +2720,13 @@ static int gCombatHitChanceMax = 95;
 static int gCombatBaseHitChanceMod = 0;
 static std::unordered_map<Object*, CritterHitChanceMod> gCritterHitChanceMods;
 
+static void combatResetHitChanceMods()
+{
+    gCombatHitChanceMax = 95;
+    gCombatBaseHitChanceMod = 0;
+    gCritterHitChanceMods.clear();
+}
+
 void combatSetBlocked(bool blocked)
 {
     gCombatBlocked = blocked;
@@ -2731,14 +2739,15 @@ bool combatIsBlocked()
 
 void combatSetHitChanceMax(int percentage)
 {
-    gCombatHitChanceMax = std::clamp(percentage, 0, 100);
+    // sfall replaces the base maximum and clears the base modifier.
+    gCombatHitChanceMax = std::clamp(percentage, 0, 999);
+    gCombatBaseHitChanceMod = 0;
 }
 
 void combatSetBaseHitChanceMod(int maxPercentage, int mod)
 {
-    gCombatHitChanceMax = std::clamp(maxPercentage, 0, 100);
+    gCombatHitChanceMax = maxPercentage;
     gCombatBaseHitChanceMod = mod;
-    gCritterHitChanceMods.clear();
 }
 
 void combatSetCritterHitChanceMod(Object* critter, int maxPercentage, int mod)
@@ -2746,7 +2755,7 @@ void combatSetCritterHitChanceMod(Object* critter, int maxPercentage, int mod)
     if (critter == nullptr) {
         return;
     }
-    gCritterHitChanceMods[critter] = { std::clamp(maxPercentage, 0, 100), mod };
+    gCritterHitChanceMods[critter] = { maxPercentage, mod };
 }
 
 // 0x421A34

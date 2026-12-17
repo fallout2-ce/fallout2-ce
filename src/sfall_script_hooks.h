@@ -369,14 +369,17 @@ int scriptHooks_CalcApCost(Object* critter, HitMode hitMode, bool aiming, int ac
 int scriptHooks_MoveCost(Object* critter, int distance, int actionPoints);
 int scriptHooks_ToHit(Object* attacker, Object* defender, int tile, HitMode hitMode, HitLocation hitLocation, int hitChance, int hitChanceUncapped, bool useDistance);
 Roll scriptHooks_AfterHitRoll(Object* attacker, Object** defenderPtr, HitLocation* hitLocationPtr, int hitChance, Roll roll);
-void scriptHooks_DeathAnim(Object* attacker, Object* defender, Object* weapon, int damage, AnimationType* anim);
+// HOOK_DEATHANIM1: true if a script picked another weapon for the death animation.
+bool scriptHooks_DeathAnimWeapon(Object* attacker, Object* defender, Object* weapon, int damage, int* weaponPid);
+// HOOK_DEATHANIM2
+void scriptHooks_DeathAnim(Object* attacker, Object* defender, int weaponPid, int damage, AnimationType* anim);
 UseSkillOnHookResult scriptHooks_UseSkillOn(Object** userPtr, Object* target, Skill skill);
 int scriptHooks_UseSkill(Object* user, Object* target, Skill skill, int skillBonus);
 int scriptHooks_UseItem(Object* user, Object* objUsed);
 int scriptHooks_UseItemOn(Object* user, Object* target, Object* objUsed);
 AnimationType scriptHooks_UseAnimObj(Object* user, Object* target, AnimationType anim);
 int scriptHooks_AdjustRads(Object* critter, int amount);
-int scriptHooks_AdjustPoison(Object* critter, int amount);
+int scriptHooks_AdjustPoison(Object* critter, int amount, int* hitPointsDamage);
 Roll scriptHooks_RollCheck(int eventType, Roll roll, int chance, int bonus, int randomChance);
 Object* scriptHooks_OnExplosion(int eventType, Object* attacker, int explosionTile, int checkedTile, Object* object, Object* target, bool isThrow);
 void scriptHooks_SetLighting(Object* obj, int* lightIntensity, int* lightDistance);

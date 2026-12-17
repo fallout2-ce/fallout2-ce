@@ -1714,6 +1714,11 @@ int weaponGetRange(Object* critter, HitMode hitMode)
         }
 
         if (weaponGetAttackTypeForHitMode(weapon, hitMode) == ATTACK_TYPE_THROW) {
+            if (perkIsHeaveHoFixApplied()) {
+                // Each rank adds 6 hexes on top of the strength limit.
+                range = std::min(range, 3 * critterGetStat(critter, STAT_STRENGTH));
+                return range + 6 * perkGetRank(critter, PERK_HEAVE_HO);
+            }
             effectiveStrength = critterGetStat(critter, STAT_STRENGTH);
             if (critter == gDude || objectIsPartyMember(critter)) {
                 // SFALL: Fix for Heave Ho! increasing effective strength above

@@ -103,6 +103,7 @@ char* mapDescriptionById(Map map_index);
 Map mapGetCurrentMap();
 int mapScroll(int dx, int dy);
 int mapSetEnteringLocation(MapElevation elevation, int tile, Rotation rotation);
+void mapGetEnteringLocation(MapElevation* elevation, int* tile, Rotation* rotation);
 void mapNewMap();
 int mapLoadByName(char* fileName);
 int mapLoadById(Map map_index);

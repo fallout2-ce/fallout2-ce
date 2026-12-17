@@ -2218,6 +2218,7 @@ static void op_remove_trait(Program* program)
 
 static void op_apply_heaveho_fix(Program* program)
 {
+    perkApplyHeaveHoFix();
 }
 
 static void op_set_hp_per_level_mod(Program* program)

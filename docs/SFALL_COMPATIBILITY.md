@@ -206,11 +206,11 @@ CE defines several metarules that are not supported in Sfall.  Include [ce.h](..
 | UseSkillOn | `HOOK_USESKILLON` | ✅ | - | same |
 | OnExplosion | `HOOK_ONEXPLOSION` | 🚫 | (maybe) | ✅ |
 | SubCombatDamage | `HOOK_SUBCOMBATDAMAGE` | 🚫 | (maybe) | ✅ |
-| SetLighting | `HOOK_SETLIGHTING` | 🚫 | Et tu; (maybe) | partial: no map-light call site |
+| SetLighting | `HOOK_SETLIGHTING` | 🚫 | Et tu; (maybe) | ✅ |
 | Sneak | `HOOK_SNEAK` | 🚫 | - | ✅ |
 | TargetObject | `HOOK_TARGETOBJECT` | 🚫 | (maybe) | ✅ |
 | Encounter | `HOOK_ENCOUNTER` | ✅ | - | same |
-| AdjustPoison | `HOOK_ADJUSTPOISON` | 🚫 | (maybe) | partial: not called for poison damage, `ret1` ignored |
+| AdjustPoison | `HOOK_ADJUSTPOISON` | 🚫 | (maybe) | ✅ |
 | AdjustRads | `HOOK_ADJUSTRADS` | ✅ | - | same |
 | RollCheck | `HOOK_ROLLCHECK` | 🚫 | - | ✅ skill roll events 3 to 7 not proven by tests |
 | BestWeapon | `HOOK_BESTWEAPON` | 🚫 | - | ✅ |

@@ -44,6 +44,9 @@ Upstream CE chose its hook order and its missing `init_hook` on purpose. This fo
 | `HOOK_BARTERPRICE` `arg7`, party trade | Offer value | 0 | `HookScripts/MiscHs.cpp` | `HOOK_BARTERPRICE` |
 | `HOOK_REMOVEINVENOBJ` when wielding from a stack | Extra call with reason -2 | No extra call | `HookScripts/InventoryHs.cpp` `RemoveObjHook` skips -2 | `HOOK_REMOVEINVENOBJ` |
 | `set_global_script_repeat(-1)` | Stores -1, runs every tick | Keeps the rate, flips the script type between 0 and 1 | `ScriptExtender.cpp` `SetGlobalScriptRepeat` | `set_global_script_repeat` |
+| `adjust_poison`, `set_critter_stat` current poison on a critter that is not the player | Nothing happens (script error for `adjust_poison`) | Changes the poison level, with no timer or damage | `CritterPoison.cpp` | `poison(` |
+| `HOOK_ADJUSTPOISON` | Not present | Also runs for other critters and for poison damage (`arg2`, `ret1`) | `HookScripts/ObjectHs.cpp` | `HOOK_ADJUSTPOISON` |
+| `HOOK_SETLIGHTING` | Not present | Also runs for map light, `arg0` = -1 | `ObjectHs.cpp` `SetMapLightHook` | `HOOK_SETLIGHTING` |
 | `has_fake_perk` with a number | Always 0 | Real value | `Perks.cpp` `HasFakePerk` | `has_fake_perk` |
 | INI string reads | Up to 255 characters | Up to 1023 characters | `Scripting/Handlers/IniFiles.cpp` | `get_ini_string` |
 | INI file or section name at the length limit | Overflowed by one byte | Rejected | Memory safety fix, not an sfall copy | `get_ini_` |
@@ -98,6 +101,7 @@ Missing or stubbed upstream. Status per function: [`SFALL_COMPATIBILITY.md`](SFA
 ## Fixes
 
 - `DisableSpecialAreas` blocked special random encounters instead of switching off the area 45 and 46 handling.
+- Several functions listed as added did not behave as in sfall (`apply_heaveho_fix` did nothing). List: [`SFALL_AUDIT.md`](SFALL_AUDIT.md).
 - Script error log named the wrong procedure for every procedure but the first. Also in the original game.
 
 ## Build and tests
@@ -117,8 +121,7 @@ Checked against the source, 2026-12-17.
 
 | What | Missing |
 |---|---|
-| `HOOK_ADJUSTPOISON` | Not called for poison damage |
-| `HOOK_SETLIGHTING` | Not called for map light |
+| `get_last_attacker`, `get_last_target`, `block_combat` | Differ from sfall, see [`SFALL_AUDIT.md`](SFALL_AUDIT.md) |
 | `HOOK_REMOVEINVENOBJ` | Four sfall reason values are never sent |
 | `set_dude_obj` | Inventory, sneak and combat state do not move |
 | `perk_add_mode` | Only mode 2 |
