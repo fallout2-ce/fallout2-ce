@@ -37,3 +37,4 @@ Chronological log of all fork-specific changes on `test-agent` above upstream CE
 - `3c897bcf` — Tier 3 batch 12: implemented `HOOK_DEATHANIM1` (`3`), `HOOK_BUILDSFXWEAPON` (`61`), and enabled/added dispatchers for `HOOK_FINDTARGET` (`7`) and `HOOK_TARGETOBJECT` (`42`).
 - `9c5daadf` — Tier 2/3 batch 13: implemented `add_trait`, `set_dude_obj`, `DisableSpecialAreas` config key, and registered `set_quest_failure_value`, `set_worldmap_heal_time`, and `set_unjam_locks_time`.
 - Review fixes — Wired `set_unjam_locks_time` (`map.cc`), `set_quest_failure_value` (`pipboy.cc`), `set_dude_obj` interface bar refresh, and added `sfallMetarulesReset()` + `perkSetPyromaniacBonus(5)` in `sfallOnGameReset()`.
+- Review fixes 2 — Wired `set_hp_per_level_mod` (`stat.cc`, reset to `2` in `statsReset`), `set_worldmap_heal_time` (`worldmap.cc`), and `DisableSpecialAreas` (`worldmap.cc`).

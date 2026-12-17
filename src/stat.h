@@ -54,6 +54,7 @@ int pcAddExperience(int xp, int* xpGained = nullptr);
 int pcAddExperienceWithOptions(int xp, bool doParty, int* xpGained = nullptr);
 void statSetXpMod(int percentage);
 void statSetSwiftLearnerMod(int bonus);
+void statSetHpPerLevelMod(int mod);
 int pcSetExperience(int xp);
 
 } // namespace fallout

@@ -193,6 +193,7 @@ int statsReset()
     statResetUnspentApBonuses();
     statSetXpMod(100);
     statSetSwiftLearnerMod(5);
+    statSetHpPerLevelMod(2);
 
     return 0;
 }
@@ -952,6 +953,7 @@ int pcAddExperience(int xp, int* xpGained)
 
 static int gSfallXpMod = 100;
 static int gSfallSwiftLearnerMod = 5;
+static int gSfallHpPerLevelMod = 2;
 
 void statSetXpMod(int percentage)
 {
@@ -961,6 +963,11 @@ void statSetXpMod(int percentage)
 void statSetSwiftLearnerMod(int bonus)
 {
     gSfallSwiftLearnerMod = bonus;
+}
+
+void statSetHpPerLevelMod(int mod)
+{
+    gSfallHpPerLevelMod = mod;
 }
 
 // 0x4AFAB8
@@ -1010,7 +1017,7 @@ int pcAddExperienceWithOptions(int xp, bool doParty, int* xpGained)
             // NOTE: Uninline.
             int endurance = critterGetBaseStatWithTraitModifier(gDude, STAT_ENDURANCE);
 
-            int hpPerLevel = endurance / 2 + 2;
+            int hpPerLevel = endurance / 2 + gSfallHpPerLevelMod;
             hpPerLevel += perkGetRank(gDude, PERK_LIFEGIVER) * perkGetLifegiverBonus();
 
             int bonusHp = critterGetBonusStat(gDude, STAT_MAXIMUM_HIT_POINTS);

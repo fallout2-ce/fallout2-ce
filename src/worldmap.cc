@@ -51,6 +51,8 @@
 #include "random.h"
 #include "scheduler.h"
 #include "scripts.h"
+#include "sfall_config.h"
+#include "sfall_metarules.h"
 #include "settings.h"
 #include "sfall_global_scripts.h"
 #include "sfall_script_hooks.h"
@@ -3657,7 +3659,8 @@ static int wmWorldMapFunc(int a1)
             wmInterfaceRefresh();
 
             if (getTicksBetween(now, partyHealTime) > 1000) {
-                if (_partyMemberRestingHeal(3)) {
+                int healHours = sfallGetWorldmapHealTime() / 60;
+                if (healHours > 0 && _partyMemberRestingHeal(healHours)) {
                     interfaceRenderHitPoints(false);
                     partyHealTime = now;
                 }
@@ -4020,6 +4023,15 @@ static int wmRndEncounterOccurred(Map* mapToLoadPtr)
     EncounterTableEntry* encounterTableEntry = &(encounterTable->entries[wmGenData.encounterEntryId]);
     Map encounterMapId = wmGenData.encounterMapId;
     bool specialEncounter = (encounterTableEntry->flags & ENCOUNTER_ENTRY_SPECIAL) != ENCOUNTER_ENTRY_NONE;
+    if (specialEncounter) {
+        int disableSpecialAreas = 0;
+        if (gSfallConfigInitialized
+            && configGetInt(&gSfallConfig, SFALL_CONFIG_MISC_KEY, SFALL_CONFIG_DISABLE_SPECIAL_AREAS_KEY, &disableSpecialAreas)
+            && disableSpecialAreas != 0) {
+            return 0;
+        }
+    }
+
     switch (scriptHooks_Encounter(EncounterHookEventType::RandomEncounter, &encounterMapId, specialEncounter, wmGenData.encounterTableId, wmGenData.encounterEntryId)) {
     case EncounterHookResult::ContinueTravel:
         wmGenData.oldWorldPosX = wmGenData.worldPosX;

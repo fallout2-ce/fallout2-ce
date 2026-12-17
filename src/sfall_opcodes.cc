@@ -2223,7 +2223,8 @@ static void op_apply_heaveho_fix(Program* program)
 
 static void op_set_hp_per_level_mod(Program* program)
 {
-    programStackPopInteger(program);
+    int mod = programStackPopInteger(program);
+    statSetHpPerLevelMod(mod);
 }
 
 static void op_set_palette(Program* program)
