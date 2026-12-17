@@ -40,6 +40,7 @@ bool objectIsOpenable(Object* obj);
 int objectOpen(Object* obj);
 int objectClose(Object* obj);
 int objectJamLock(Object* obj);
+bool objectIsJammed(Object* obj);
 int objectUnjamLock(Object* obj);
 int objectUnjamAll();
 int objectAttemptPlacement(Object* obj, int tile, MapElevation elevation, int radius);

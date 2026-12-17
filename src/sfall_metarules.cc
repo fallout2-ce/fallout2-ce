@@ -801,6 +801,8 @@ static void mf_intface_hide(OpcodeContext& ctx);
 static void mf_intface_is_hidden(OpcodeContext& ctx);
 static void mf_intface_redraw(OpcodeContext& ctx);
 static void mf_intface_show(OpcodeContext& ctx);
+static void mf_lock_is_jammed(OpcodeContext& ctx);
+static void mf_unjam_lock(OpcodeContext& ctx);
 static void mf_inventory_redraw(OpcodeContext& ctx);
 static void mf_item_weight(OpcodeContext& ctx);
 static void mf_loot_obj(OpcodeContext& ctx);
@@ -911,7 +913,7 @@ const MetaruleInfo kMetarules[] = {
     { "inventory_redraw", mf_inventory_redraw, 0, 1, -1, { ARG_INT } },
     // {"item_make_explosive",       mf_item_make_explosive,       3, 4, -1, {ARG_INT, ARG_INT, ARG_INT, ARG_INT}},
     { "item_weight", mf_item_weight, 1, 1, 0, { ARG_OBJECT } },
-    // {"lock_is_jammed",            mf_lock_is_jammed,            1, 1,  0, {ARG_OBJECT}},
+    { "lock_is_jammed", mf_lock_is_jammed, 1, 1, 0, { ARG_OBJECT } },
     { "loot_obj", mf_loot_obj, 0, 0 },
     { "message_box", mf_message_box, 1, 4, -1, { ARG_STRING, ARG_INT, ARG_INT, ARG_INT } },
     { "metarule_exist", mf_metarule_exist, 1, 1 },
@@ -964,7 +966,7 @@ const MetaruleInfo kMetarules[] = {
     { "string_to_case", mf_string_to_case, 2, 2, -1, { ARG_STRING, ARG_INT } },
     { "tile_by_position", mf_tile_by_position, 2, 2, -1, { ARG_INT, ARG_INT } },
     { "tile_refresh_display", mf_tile_refresh_display, 0, 0 },
-    // {"unjam_lock",                mf_unjam_lock,                1, 1, -1, {ARG_OBJECT}},
+    { "unjam_lock", mf_unjam_lock, 1, 1, -1, { ARG_OBJECT } },
     { "unwield_slot", mf_unwield_slot, 2, 2, -1, { ARG_OBJECT, ARG_INT } },
     { "win_fill_color", mf_win_fill_color, 0, 5, -1, { ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
     { "opcode_exists", mf_opcode_exists, 1, 1, 0, { ARG_INT } },
@@ -1678,6 +1680,20 @@ void mf_get_current_inven_size(OpcodeContext& ctx)
 void mf_intface_hide(OpcodeContext& ctx)
 {
     interfaceBarHide();
+}
+
+void mf_lock_is_jammed(OpcodeContext& ctx)
+{
+    Object* obj = ctx.arg(0).asObject();
+    ctx.setReturn(obj != nullptr && objectIsJammed(obj) ? 1 : 0);
+}
+
+void mf_unjam_lock(OpcodeContext& ctx)
+{
+    Object* obj = ctx.arg(0).asObject();
+    if (obj != nullptr) {
+        objectUnjamLock(obj);
+    }
 }
 
 void mf_intface_show(OpcodeContext& ctx)

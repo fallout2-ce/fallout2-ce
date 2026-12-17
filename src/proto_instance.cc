@@ -64,7 +64,7 @@ static int _check_door_state(Object* door, Object* obj2);
 static bool _obj_is_portal(Object* obj);
 static bool _obj_is_lockable(Object* obj);
 static int objectOpenClose(Object* obj);
-static bool objectIsJammed(Object* obj);
+bool objectIsJammed(Object* obj);
 
 // Accessed but not really used
 //
@@ -2227,7 +2227,7 @@ int objectClose(Object* obj)
 }
 
 // 0x49D410
-static bool objectIsJammed(Object* obj)
+bool objectIsJammed(Object* obj)
 {
     if (!_obj_is_lockable(obj)) {
         return false;
