@@ -268,6 +268,24 @@ void scriptHooksExit()
     scriptHooksClear();
 }
 
+int scriptHooks_SetGlobalVar(GameGlobalVar var, int value)
+{
+    if (!gGameLoaded || scriptHooks[HOOK_SETGLOBALVAR].empty() || !globalVariableIsValid(var)) {
+        return value;
+    }
+
+    // A callback can set globals without directly reentering this hook.
+    const auto* currentHook = ScriptHookCall::current();
+    if (currentHook != nullptr && currentHook->hookType() == HOOK_SETGLOBALVAR) {
+        return value;
+    }
+
+    ScriptHookCall hook(HOOK_SETGLOBALVAR, 1, { var, value });
+    hook.call();
+
+    return hook.numReturnValues() != 0 ? hook.getReturnValueAt(0).asInt() : value;
+}
+
 /*
 Runs once every time when the game mode was changed, like opening/closing the inventory, character screen, pipboy, etc.
 
