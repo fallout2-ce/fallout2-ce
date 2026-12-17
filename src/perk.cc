@@ -1133,6 +1133,11 @@ int perkGetPyromaniacBonus()
     return perkTweaks.pyromaniacBonus;
 }
 
+void perkSetPyromaniacBonus(int bonus)
+{
+    perkTweaks.pyromaniacBonus = bonus;
+}
+
 int perkGetStonewallPercent()
 {
     return perkTweaks.stonewallPercent;

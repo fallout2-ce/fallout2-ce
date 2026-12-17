@@ -68,6 +68,7 @@ int perkGetComprehensionBonus();
 int perkGetDemolitionExpertBonus();
 int perkGetLivingAnatomyBonus();
 int perkGetPyromaniacBonus();
+void perkSetPyromaniacBonus(int bonus);
 int perkGetStonewallPercent();
 int perkGetWeaponHandlingBonus();
 

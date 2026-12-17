@@ -2018,6 +2018,7 @@ int combatInit()
 
     _combat_turn_running = 0;
     combatSetBlocked(false);
+    combatSetHitChanceMax(95);
     _combatNumTurns = 0;
     combatTurnHookResult = 0;
     _combat_list = nullptr;
@@ -2069,6 +2070,7 @@ void combatReset()
 
     _combat_turn_running = 0;
     combatSetBlocked(false);
+    combatSetHitChanceMax(95);
     _combatNumTurns = 0;
     combatTurnHookResult = 0;
     _combat_list = nullptr;
@@ -2704,6 +2706,7 @@ static int _combatAIInfoSetLastMove(Object* object, int move)
 }
 
 static bool gCombatBlocked = false;
+static int gCombatHitChanceMax = 95;
 
 void combatSetBlocked(bool blocked)
 {
@@ -2713,6 +2716,11 @@ void combatSetBlocked(bool blocked)
 bool combatIsBlocked()
 {
     return gCombatBlocked;
+}
+
+void combatSetHitChanceMax(int percentage)
+{
+    gCombatHitChanceMax = std::clamp(percentage, 0, 100);
 }
 
 // 0x421A34
@@ -4779,8 +4787,8 @@ static int attackDetermineToHit(Object* attacker, int tile, Object* defender, Hi
     }
 
     int toHitUncapped = toHit;
-    if (toHit > 95) {
-        toHit = 95;
+    if (toHit > gCombatHitChanceMax) {
+        toHit = gCombatHitChanceMax;
     }
 
     if (toHit < -100) {

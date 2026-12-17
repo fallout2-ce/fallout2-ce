@@ -29,3 +29,4 @@ Chronological log of all fork-specific changes on `test-agent` above upstream CE
 - `bf4cf54d` — Fixed `get/set_viewport_x/y` to use world-pixel offsets relative to tile `0` and reset XP / Swift Learner mods in `statsReset()`.
 - `4c3b2e7d` — Reset `block_combat` flag in `combatInit()` and `combatReset()`.
 - `9036d7b1` — Implemented `lock_is_jammed` and `unjam_lock`.
+- Tier 3 batch 7 — Implemented `set_hit_chance_max` (`0x81a1`, reset to `95` in `combatInit`/`combatReset`) and `set_pyromaniac_mod` (`0x81cb`).

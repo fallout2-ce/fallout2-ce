@@ -2216,6 +2216,18 @@ static void op_remove_trait(Program* program)
     }
 }
 
+static void op_set_hit_chance_max(Program* program)
+{
+    int percentage = programStackPopInteger(program);
+    combatSetHitChanceMax(percentage);
+}
+
+static void op_set_pyromaniac_mod(Program* program)
+{
+    int bonus = programStackPopInteger(program);
+    perkSetPyromaniacBonus(bonus);
+}
+
 static void op_set_xp_mod(Program* program)
 {
     int percentage = programStackPopInteger(program);
@@ -2888,6 +2900,7 @@ void sfallOpcodesInit()
     // 0x81a0 - void set_pickpocket_max(int percentage)
     interpreterRegisterOpcode(0x81A0, op_set_pickpocket_max);
     // 0x81a1 - void set_hit_chance_max(int percentage)
+    interpreterRegisterOpcode(0x81A1, op_set_hit_chance_max);
     // 0x81a2 - void set_skill_max(int value)
     interpreterRegisterOpcode(0x81A2, op_set_skill_max);
     // 0x81aa - void set_xp_mod(int percentage)
@@ -2963,6 +2976,7 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8225, op_remove_trait);
 
     // 0x81cb - void set_pyromaniac_mod(int bonus)
+    interpreterRegisterOpcode(0x81CB, op_set_pyromaniac_mod);
     // 0x81cc - void apply_heaveho_fix()
     // 0x81cd - void set_swiftlearner_mod(int bonus)
     interpreterRegisterOpcode(0x81CD, op_set_swiftlearner_mod);
