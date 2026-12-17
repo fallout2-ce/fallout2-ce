@@ -1,5 +1,7 @@
 #include "combat.h"
 
+#include <unordered_map>
+
 #include <limits.h>
 #include <stdio.h>
 #include <string.h>
@@ -2019,6 +2021,7 @@ int combatInit()
     _combat_turn_running = 0;
     combatSetBlocked(false);
     combatSetHitChanceMax(95);
+    combatSetBaseHitChanceMod(95, 0);
     _combatNumTurns = 0;
     combatTurnHookResult = 0;
     _combat_list = nullptr;
@@ -2071,6 +2074,7 @@ void combatReset()
     _combat_turn_running = 0;
     combatSetBlocked(false);
     combatSetHitChanceMax(95);
+    combatSetBaseHitChanceMod(95, 0);
     _combatNumTurns = 0;
     combatTurnHookResult = 0;
     _combat_list = nullptr;
@@ -2705,8 +2709,15 @@ static int _combatAIInfoSetLastMove(Object* object, int move)
     return 0;
 }
 
+struct CritterHitChanceMod {
+    int maxPercentage = 95;
+    int mod = 0;
+};
+
 static bool gCombatBlocked = false;
 static int gCombatHitChanceMax = 95;
+static int gCombatBaseHitChanceMod = 0;
+static std::unordered_map<Object*, CritterHitChanceMod> gCritterHitChanceMods;
 
 void combatSetBlocked(bool blocked)
 {
@@ -2721,6 +2732,21 @@ bool combatIsBlocked()
 void combatSetHitChanceMax(int percentage)
 {
     gCombatHitChanceMax = std::clamp(percentage, 0, 100);
+}
+
+void combatSetBaseHitChanceMod(int maxPercentage, int mod)
+{
+    gCombatHitChanceMax = std::clamp(maxPercentage, 0, 100);
+    gCombatBaseHitChanceMod = mod;
+    gCritterHitChanceMods.clear();
+}
+
+void combatSetCritterHitChanceMod(Object* critter, int maxPercentage, int mod)
+{
+    if (critter == nullptr) {
+        return;
+    }
+    gCritterHitChanceMods[critter] = { std::clamp(maxPercentage, 0, 100), mod };
 }
 
 // 0x421A34
@@ -4786,9 +4812,18 @@ static int attackDetermineToHit(Object* attacker, int tile, Object* defender, Hi
         }
     }
 
+    int hitChanceMax = gCombatHitChanceMax;
+    int hitChanceMod = gCombatBaseHitChanceMod;
+    auto hcIt = gCritterHitChanceMods.find(attacker);
+    if (hcIt != gCritterHitChanceMods.end()) {
+        hitChanceMax = hcIt->second.maxPercentage;
+        hitChanceMod = hcIt->second.mod;
+    }
+    toHit += hitChanceMod;
+
     int toHitUncapped = toHit;
-    if (toHit > gCombatHitChanceMax) {
-        toHit = gCombatHitChanceMax;
+    if (toHit > hitChanceMax) {
+        toHit = hitChanceMax;
     }
 
     if (toHit < -100) {

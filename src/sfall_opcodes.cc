@@ -2216,6 +2216,31 @@ static void op_remove_trait(Program* program)
     }
 }
 
+static void op_set_base_hit_chance_mod(Program* program)
+{
+    int mod = programStackPopInteger(program);
+    int maxPercentage = programStackPopInteger(program);
+    combatSetBaseHitChanceMod(maxPercentage, mod);
+}
+
+static void op_set_critter_hit_chance_mod(Program* program)
+{
+    int mod = programStackPopInteger(program);
+    int maxPercentage = programStackPopInteger(program);
+    Object* critter = static_cast<Object*>(programStackPopPointer(program));
+    combatSetCritterHitChanceMod(critter, maxPercentage, mod);
+}
+
+static void op_get_last_target(Program* program)
+{
+    Object* critter = static_cast<Object*>(programStackPopPointer(program));
+    if (critter != nullptr && ProtoId(critter).objectType() == OBJ_TYPE_CRITTER) {
+        programStackPushPointer(program, aiInfoGetLastTarget(critter));
+    } else {
+        programStackPushInteger(program, 0);
+    }
+}
+
 static void op_set_hit_chance_max(Program* program)
 {
     int percentage = programStackPopInteger(program);
@@ -2908,7 +2933,9 @@ void sfallOpcodesInit()
     // 0x81ab - void set_perk_level_mod(int levels)
 
     // 0x81c5 - void set_critter_hit_chance_mod(object, int max, int mod)
+    interpreterRegisterOpcode(0x81C5, op_set_critter_hit_chance_mod);
     // 0x81c6 - void set_base_hit_chance_mod(int max, int mod)
+    interpreterRegisterOpcode(0x81C6, op_set_base_hit_chance_mod);
     // 0x81c7 - void set_critter_skill_mod(object, int max)
     interpreterRegisterOpcode(0x81C7, op_set_critter_skill_mod);
     // 0x81c8 - void set_base_skill_mod(int max)
@@ -3200,6 +3227,7 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8240, op_mark_movie_played);
 
     // 0x8248 - object get_last_target(object critter)
+    interpreterRegisterOpcode(0x8248, op_get_last_target);
     // 0x8249 - object get_last_attacker(object critter)
     interpreterRegisterOpcode(0x8249, op_get_last_attacker);
     // 0x824a - void block_combat(int enable)

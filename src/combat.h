@@ -27,6 +27,8 @@ int combatGetCombatantCount();
 void combatSetBlocked(bool blocked);
 bool combatIsBlocked();
 void combatSetHitChanceMax(int percentage);
+void combatSetBaseHitChanceMod(int maxPercentage, int mod);
+void combatSetCritterHitChanceMod(Object* critter, int maxPercentage, int mod);
 void _combat_data_init(Object* obj);
 Object* aiInfoGetFriendlyDead(Object* obj);
 int aiInfoSetFriendlyDead(Object* a1, Object* a2);
