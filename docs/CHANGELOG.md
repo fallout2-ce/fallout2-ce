@@ -93,7 +93,7 @@ Missing or stubbed upstream. Status per function: [`SFALL_COMPATIBILITY.md`](SFA
 | World | kill counters, lock jamming, map enter position, world map heal time, quest failure value |
 | Files | virtual file system (`fs_*`) |
 | Interface | show, hide and redraw, viewport, palette, Poisoned and Radiated tags |
-| Other | `init_hook`, `exec_map_update_scripts`, `get_current_inven_size` |
+| Other | `init_hook`, `hs_*.int` hook script files, `exec_map_update_scripts`, `get_current_inven_size` |
 
 ## Fixes
 
@@ -134,7 +134,7 @@ Checked against the source, 2026-12-17.
 | Hero appearance | `set_dm_model`, `set_df_model`, `hero_select_win`, `set_hero_race`, `set_hero_style` |
 | Interface | `interface_print`, `interface_overlay` |
 | Items and drugs | `item_make_explosive`, `set_drugs_data` |
-| Other | `get_metarule_table`, `sfall-mods.ini` load order, `hs_*.int` hook script files (so `init_hook` is always 0) |
+| Other | `get_metarule_table`, `sfall-mods.ini` load order |
 
 **Left out on purpose:** raw memory access, shaders, functions sfall itself dropped.
 

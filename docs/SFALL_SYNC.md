@@ -26,7 +26,7 @@ Silent or fatal differences where scripts compile on both engines or abort immed
 
 | ID | Feature / Behavior | Current CE (`2577e1cc`) | Target sfall Behavior | Status | Upstream PR? | Test | Commit |
 |---|---|---|---|---|---|---|---|
-| S1-01 | `init_hook` (`0x81ea`) | Fatal `Undefined opcode 81ea` (aborts legacy hook scripts) | Return `0` (no-op) | `implemented` | Fork / check upstream | pending | `3384d67e` |
+| S1-01 | `init_hook` (`0x81ea`) | Fatal `Undefined opcode 81ea` (aborts legacy hook scripts) | 1 during the first run of an `hs_*.int` file, else 0. The fork loads those files, as sfall does | `implemented` | Fork / check upstream | pending | `3384d67e` |
 | S1-02 | Hook execution order & `register_hook_proc_spec` | `scriptHooksRegister` inserts at `begin()` + reverse loop = FIFO, `spec` identical to normal | Normal hooks LIFO, `hs_*.int`, then `register_hook_proc_spec` FIFO | `implemented` | Yes | pending | `3384d67e` |
 | S1-03 | `gl*.int` loading from `scripts.lst` | Skips any `gl*.int` listed in `scripts.lst` | Only skip listed names `<= 8` chars | `implemented` | Yes | pending | `3384d67e` |
 | S1-04 | Out-of-range map and local vars (`map_var`, `local_var`) | Returns `-1` | Returns `0`. `local_var` in a map script or a script with no local variables stays `-1`, as in the original game. See [BEHAVIOUR_DECISIONS.md](BEHAVIOUR_DECISIONS.md) | `implemented` | Yes | pending | `3384d67e`, `d125e973` |

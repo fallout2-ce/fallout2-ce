@@ -10,6 +10,8 @@ bool sfall_gl_scr_init();
 void sfall_gl_scr_reset();
 void sfall_gl_scr_exit();
 void sfall_gl_scr_exec_start_proc();
+// True during the first run of an hs_*.int file. init_hook reads it.
+bool sfall_gl_scr_is_running_hook_script_start();
 void sfall_gl_scr_remove_all();
 void sfall_gl_scr_exec_map_update_scripts(ScriptProc proc);
 void sfall_gl_scr_process_main();

@@ -2486,10 +2486,10 @@ static void op_register_hook_proc_spec(Program* program)
     registerHookProcCommon(program, "register_hook_proc_spec", true);
 }
 
-// 0x81ea - int init_hook() (legacy sfall hook init, returns 0)
+// 0x81ea - int init_hook(): 1 during the first run of an hs_*.int hook script.
 static void op_init_hook(Program* program)
 {
-    programStackPushInteger(program, 0);
+    programStackPushInteger(program, sfall_gl_scr_is_running_hook_script_start() ? 1 : 0);
 }
 
 ScriptHookCall* hookOpcodeGetCurrentCall(const char* opcodeName)
