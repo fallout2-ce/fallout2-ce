@@ -42,6 +42,7 @@
 #include "queue.h"
 #include "scan_unimplemented.h"
 #include "sfall_arrays.h"
+#include "sfall_config.h"
 #include "sfall_global_scripts.h"
 #include "sfall_script_hooks.h"
 #include "stat.h"
@@ -476,6 +477,16 @@ int gameTimeEventProcess(Object* obj, void* data)
 // 0x4A3690
 int _scriptsCheckGameEvents(GameMovie* moviePtr, int window)
 {
+    int disableArroyoEvents = 0;
+    if (gSfallConfigInitialized
+        && configGetInt(&gSfallConfig, SFALL_CONFIG_MISC_KEY, SFALL_CONFIG_DISABLE_ARROYO_EVENTS_KEY, &disableArroyoEvents)
+        && disableArroyoEvents != 0) {
+        if (moviePtr != nullptr) {
+            *moviePtr = MOVIE_INVALID;
+        }
+        return 0;
+    }
+
     GameMovie movie = MOVIE_INVALID;
     GameMovieFlags movieFlags = GameMovieFlags::FadeIn | GameMovieFlags::FadeOut | GameMovieFlags::PauseMusic;
     bool endgame = false;

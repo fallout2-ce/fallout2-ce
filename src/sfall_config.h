@@ -21,6 +21,7 @@ namespace fallout {
 #define SFALL_CONFIG_INI_CONFIG_FOLDER "IniConfigFolder"
 #define SFALL_CONFIG_CONFIG_FILE "ConfigFile"
 #define SFALL_CONFIG_PATCH_FILE "PatchFile"
+#define SFALL_CONFIG_DISABLE_ARROYO_EVENTS_KEY "DisableArroyoEvents"
 
 extern bool gSfallConfigInitialized;
 extern Config gSfallConfig;

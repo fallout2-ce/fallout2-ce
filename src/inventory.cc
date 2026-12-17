@@ -4052,7 +4052,7 @@ int inventoryEquipFunc(Object* critter, Object* item, Hand handIndex, bool anima
         // (from `wield_obj_critter`, a party member's equipping) shared one
         // weapon's ammo.
         ObjectFlags handFlags = item->flags & OBJECT_IN_ANY_HAND;
-        bool removed = itemRemoveWithReason(critter, item, 1, RemoveInventoryObjectHookReason::WieldStack, nullptr) == 0;
+        bool removed = itemRemoveQuietly(critter, item, 1) == 0;
 
         Object* stackInHand = handIndex == HAND_RIGHT ? critterGetItem2(critter) : critterGetItem1(critter);
         if (stackInHand != nullptr) {

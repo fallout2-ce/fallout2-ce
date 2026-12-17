@@ -30,7 +30,7 @@ Silent or fatal differences where scripts compile on both engines or abort immed
 | S1-03 | `gl*.int` loading from `scripts.lst` | Skips any `gl*.int` listed in `scripts.lst` | Only skip listed names `<= 8` chars | `implemented` | Yes | pending | - |
 | S1-04 | Out-of-range local vars (`mapGetLocalVar`, `scriptGetLocalVar`) | Returns `-1` | Returns `0` | `implemented` | Yes | pending | - |
 | S1-05 | `HOOK_KEYPRESS` return & `arg2` | Returning `0` swallows key, `arg2` always `0` | Ignore returns outside `1..263`, populate VK code where mappable | `implemented` | Yes | pending | - |
-| S1-06 | `HOOK_REMOVEINVENOBJ` `arg3` (`RMOBJ_*`) | 10 call-site constant mismatches, extra `-2` call on stack wield | Match named `RMOBJ_*` call sites, drop spurious `-2` call | `gap` | Yes | pending | - |
+| S1-06 | `HOOK_REMOVEINVENOBJ` `arg3` (`RMOBJ_*`) | 10 call-site constant mismatches, extra `-2` call on stack wield | Spurious `-2` (`WieldStack`) call removed; 10 named `RMOBJ_*` call-site constants still to audit | `gap` | Yes | pending | - |
 | S1-07 | `HOOK_BARTERPRICE` party `arg7` | Passes offer value in `arg7` for party trades | Pass `0` in `arg7` for party-member trades | `implemented` | Yes | pending | - |
 | S1-08 | `intface_redraw(arg)` | Fatal script error when called with 1 arg (`interface_redraw_all`/`_win`) | Accept optional argument cleanly | `implemented` | Yes | pending | - |
 | S1-09 | INI parsing & string length | Off-by-one write at 63/32 char bounds (`parse_ini_triplet`), 255-char `get_ini_string` | Fix buffer bounds, raise `get_ini_string` to 1023 chars | `implemented` | Yes | pending | - |
@@ -38,7 +38,7 @@ Silent or fatal differences where scripts compile on both engines or abort immed
 | S1-11 | `game_loaded()` in non-global scripts | Always returns `1` on every call | Match sfall per-script load tracking | `implemented` | Yes | pending | - |
 | S1-12 | Temporary array cleanup timing | Cleared during main script-processing turn | Align cleanup boundary with global-script pass | `gap` | Check | pending | - |
 | S1-13 | `op_set_obj_visibility` during load/save | Logs error and skips visibility change (`FINDINGS.md` F009) | Verify exact sfall/vanilla behavior and align | `gap` | Check | pending | - |
-| S1-14 | `DisableArroyoEvents` / `DisableSpecialAreas` | Missing config switches | Support in `game.cfg` and `ddraw.ini` fallback | `gap` | Yes | pending | - |
+| S1-14 | `DisableArroyoEvents` / `DisableSpecialAreas` | Missing config switches | `DisableArroyoEvents` implemented in `ddraw.ini` `[Misc]`; `DisableSpecialAreas` pending | `gap` | Yes | pending | - |
 
 ---
 
