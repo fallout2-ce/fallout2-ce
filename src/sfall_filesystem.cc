@@ -4,11 +4,13 @@
 #include <string.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <string>
 #include <vector>
 
 #include "art.h"
 #include "db.h"
+#include "debug.h"
 #include "platform_compat.h"
 
 namespace fallout {
@@ -16,14 +18,64 @@ namespace fallout {
 struct SfallVirtualFile {
     bool active = false;
     bool hasData = false;
+    bool tempDirty = true;
     std::string path;
     std::string source;
     std::string normalizedPath;
+    std::string tempPath;
     std::vector<uint8_t> data;
     size_t pos = 0;
 };
 
 static std::vector<SfallVirtualFile> files;
+static uint64_t nextTempFileSeq = 1;
+
+static void removeTempFile(SfallVirtualFile& entry)
+{
+    if (!entry.tempPath.empty()) {
+        remove(entry.tempPath.c_str());
+        entry.tempPath.clear();
+    }
+    entry.tempDirty = true;
+}
+
+static bool materializeTempFile(SfallVirtualFile& entry)
+{
+    if (entry.tempPath.empty()) {
+        std::error_code ec;
+        std::filesystem::path dir = std::filesystem::temp_directory_path(ec);
+        if (ec) {
+            debugPrint("[SFALL-VFS-ERROR] temp_directory_path failed for \"%s\"\n", entry.path.c_str());
+            return false;
+        }
+        char name[64];
+        snprintf(name, sizeof(name), "f2ce_vfs_%llu.bin", static_cast<unsigned long long>(nextTempFileSeq++));
+        entry.tempPath = (dir / name).string();
+        entry.tempDirty = true;
+    }
+
+    if (!entry.tempDirty) {
+        return true;
+    }
+
+    FILE* fp = fopen(entry.tempPath.c_str(), "wb");
+    if (fp == nullptr) {
+        debugPrint("[SFALL-VFS-ERROR] failed to open temp file \"%s\" for virtual file \"%s\"\n",
+            entry.tempPath.c_str(), entry.path.c_str());
+        return false;
+    }
+    if (!entry.data.empty()) {
+        if (fwrite(entry.data.data(), 1, entry.data.size(), fp) != entry.data.size()) {
+            fclose(fp);
+            debugPrint("[SFALL-VFS-ERROR] failed to write temp file \"%s\" for virtual file \"%s\"\n",
+                entry.tempPath.c_str(), entry.path.c_str());
+            return false;
+        }
+    }
+    fclose(fp);
+    entry.tempDirty = false;
+    return true;
+}
 
 static std::string normalizePath(const char* path)
 {
@@ -174,6 +226,7 @@ void sfallFileSystemDelete(int id)
         return;
     }
 
+    removeTempFile(*entry);
     entry->active = false;
     entry->hasData = false;
     entry->path.clear();
@@ -190,6 +243,9 @@ void sfallFileSystemReset()
         return;
     }
 
+    for (auto& entry : files) {
+        removeTempFile(entry);
+    }
     files.clear();
     artCacheFlush();
 }
@@ -206,11 +262,24 @@ bool sfallFileSystemResolveAlias(const char* path, char* resolvedPath, size_t re
     }
 
     int index = findFileIndex(path);
-    if (index == -1 || files[index].source.empty() || files[index].source == path) {
+    if (index == -1) {
         return false;
     }
 
-    int written = snprintf(resolvedPath, resolvedPathSize, "%s", files[index].source.c_str());
+    SfallVirtualFile& entry = files[index];
+    if (entry.hasData) {
+        if (!materializeTempFile(entry)) {
+            return false;
+        }
+        int written = snprintf(resolvedPath, resolvedPathSize, "%s", entry.tempPath.c_str());
+        return written >= 0 && static_cast<size_t>(written) < resolvedPathSize;
+    }
+
+    if (entry.source.empty() || entry.source == path) {
+        return false;
+    }
+
+    int written = snprintf(resolvedPath, resolvedPathSize, "%s", entry.source.c_str());
     return written >= 0 && static_cast<size_t>(written) < resolvedPathSize;
 }
 
@@ -261,6 +330,7 @@ void sfallFileSystemResize(int id, int size)
         return;
     }
     entry->data.resize(static_cast<size_t>(size), 0);
+    entry->tempDirty = true;
     if (entry->pos > entry->data.size()) {
         entry->pos = entry->data.size();
     }
@@ -277,6 +347,7 @@ static void writeBytes(int id, const void* src, size_t len)
     }
     memcpy(entry->data.data() + entry->pos, src, len);
     entry->pos += len;
+    entry->tempDirty = true;
 }
 
 void sfallFileSystemWriteByte(int id, uint8_t value)
