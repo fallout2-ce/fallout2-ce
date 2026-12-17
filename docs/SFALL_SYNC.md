@@ -25,20 +25,20 @@ Silent or fatal differences where scripts compile on both engines or abort immed
 
 | ID | Feature / Behavior | Current CE (`2577e1cc`) | Target sfall Behavior | Status | Upstream PR? | Test | Commit |
 |---|---|---|---|---|---|---|---|
-| S1-01 | `init_hook` (`0x81ea`) | Fatal `Undefined opcode 81ea` (aborts legacy hook scripts) | Return `0` (no-op) | `implemented` | Fork / check upstream | pending | - |
-| S1-02 | Hook execution order & `register_hook_proc_spec` | `scriptHooksRegister` inserts at `begin()` + reverse loop = FIFO, `spec` identical to normal | Normal hooks LIFO, `hs_*.int`, then `register_hook_proc_spec` FIFO | `implemented` | Yes | pending | - |
-| S1-03 | `gl*.int` loading from `scripts.lst` | Skips any `gl*.int` listed in `scripts.lst` | Only skip listed names `<= 8` chars | `implemented` | Yes | pending | - |
-| S1-04 | Out-of-range local vars (`mapGetLocalVar`, `scriptGetLocalVar`) | Returns `-1` | Returns `0` | `implemented` | Yes | pending | - |
-| S1-05 | `HOOK_KEYPRESS` return & `arg2` | Returning `0` swallows key, `arg2` always `0` | Ignore returns outside `1..263`, populate VK code where mappable | `implemented` | Yes | pending | - |
-| S1-06 | `HOOK_REMOVEINVENOBJ` `arg3` (`RMOBJ_*`) | 10 call-site constant mismatches, extra `-2` call on stack wield | Spurious `-2` (`WieldStack`) call removed; 10 named `RMOBJ_*` call-site constants still to audit | `gap` | Yes | pending | - |
-| S1-07 | `HOOK_BARTERPRICE` party `arg7` | Passes offer value in `arg7` for party trades | Pass `0` in `arg7` for party-member trades | `implemented` | Yes | pending | - |
-| S1-08 | `intface_redraw(arg)` | Fatal script error when called with 1 arg (`interface_redraw_all`/`_win`) | Accept optional argument cleanly | `implemented` | Yes | pending | - |
-| S1-09 | INI parsing & string length | Off-by-one write at 63/32 char bounds (`parse_ini_triplet`), 255-char `get_ini_string` | Fix buffer bounds, raise `get_ini_string` to 1023 chars | `implemented` | Yes | pending | - |
-| S1-10 | `set_global_script_repeat(-1)` | Stores `-1` (runs every eligible tick) | Treat `-1` as toggle | `implemented` | Yes | pending | - |
-| S1-11 | `game_loaded()` in non-global scripts | Always returns `1` on every call | Match sfall per-script load tracking | `implemented` | Yes | pending | - |
+| S1-01 | `init_hook` (`0x81ea`) | Fatal `Undefined opcode 81ea` (aborts legacy hook scripts) | Return `0` (no-op) | `implemented` | Fork / check upstream | pending | `3384d67e` |
+| S1-02 | Hook execution order & `register_hook_proc_spec` | `scriptHooksRegister` inserts at `begin()` + reverse loop = FIFO, `spec` identical to normal | Normal hooks LIFO, `hs_*.int`, then `register_hook_proc_spec` FIFO | `implemented` | Yes | pending | `3384d67e` |
+| S1-03 | `gl*.int` loading from `scripts.lst` | Skips any `gl*.int` listed in `scripts.lst` | Only skip listed names `<= 8` chars | `implemented` | Yes | pending | `3384d67e` |
+| S1-04 | Out-of-range local vars (`mapGetLocalVar`, `scriptGetLocalVar`) | Returns `-1` | Returns `0` | `implemented` | Yes | pending | `3384d67e`, `d125e973` |
+| S1-05 | `HOOK_KEYPRESS` return & `arg2` | Returning `0` swallows key, `arg2` always `0` | Ignore returns outside `1..263`, populate VK code where mappable | `implemented` | Yes | pending | `3384d67e`, `d125e973` |
+| S1-06 | `HOOK_REMOVEINVENOBJ` `arg3` (`RMOBJ_*`) | 10 call-site constant mismatches, extra `-2` call on stack wield | Spurious `-2` (`WieldStack`) call removed; 10 named `RMOBJ_*` call-site constants still to audit | `gap` | Yes | pending | `e4357228` |
+| S1-07 | `HOOK_BARTERPRICE` party `arg7` | Passes offer value in `arg7` for party trades | Pass `0` in `arg7` for party-member trades | `implemented` | Yes | pending | `3384d67e` |
+| S1-08 | `intface_redraw(arg)` | Fatal script error when called with 1 arg (`interface_redraw_all`/`_win`) | Accept optional argument cleanly | `implemented` | Yes | pending | `3384d67e` |
+| S1-09 | INI parsing & string length | Off-by-one write at 63/32 char bounds (`parse_ini_triplet`), 255-char `get_ini_string` | Fix buffer bounds, raise `get_ini_string` to 1023 chars | `implemented` | Yes | pending | `3384d67e` |
+| S1-10 | `set_global_script_repeat(-1)` | Stores `-1` (runs every eligible tick) | Treat `-1` as toggle | `implemented` | Yes | pending | `3384d67e` |
+| S1-11 | `game_loaded()` in non-global scripts | Always returns `1` on every call | Match sfall per-script load tracking | `implemented` | Yes | pending | `3384d67e` |
 | S1-12 | Temporary array cleanup timing | Cleared during main script-processing turn | Align cleanup boundary with global-script pass | `gap` | Check | pending | - |
 | S1-13 | `op_set_obj_visibility` during load/save | Logs error and skips visibility change (`FINDINGS.md` F009) | Verify exact sfall/vanilla behavior and align | `gap` | Check | pending | - |
-| S1-14 | `DisableArroyoEvents` / `DisableSpecialAreas` | Missing config switches | `DisableArroyoEvents` implemented in `ddraw.ini` `[Misc]`; `DisableSpecialAreas` pending | `gap` | Yes | pending | - |
+| S1-14 | `DisableArroyoEvents` / `DisableSpecialAreas` | Missing config switches | `DisableArroyoEvents` implemented in `ddraw.ini` `[Misc]`; `DisableSpecialAreas` pending | `gap` | Yes | pending | `e4357228` |
 
 ---
 
@@ -48,13 +48,13 @@ Used by Mutants Rising, Mega-Mod, Restoration Project, Unofficial Patch, or Sono
 
 | ID | Area | Scope | Status | Test | Commit |
 |---|---|---|---|---|---|
-| S2-01 | Virtual File System (`fs_*`) | `fs_create`, `fs_read_*`, `fs_write_*`, `fs_size`, `fs_pos`, `fs_seek`, `fs_resize` + save/load helpers | `implemented` | pending | - |
+| S2-01 | Virtual File System (`fs_*`) | `fs_create`, `fs_read_*`, `fs_write_*`, `fs_size`, `fs_pos`, `fs_seek`, `fs_resize` + `db.cc` temp-file backing + `sfall_ext.cc` save/load | `implemented` | pending | `d7ac54a4`, `d125e973`, `decb286d` |
 | S2-02 | `ddraw.ini` compatibility fallback | Read sfall `ddraw.ini` keys as fallback when not set in `fallout2.cfg` / `game.cfg`, plus `sfall-mods.ini` load order | `gap` | pending | - |
-| S2-03 | Kill counters (Mega-Mod blocker) | `get_kill_counter` (`0x818c`), `mod_kill_counter` | `implemented` | pending | - |
-| S2-04 | Selectable perk reset (Mega-Mod blocker) | `clear_selectable_perks` (`0x81c4`) | `implemented` | pending | - |
-| S2-05 | Mega-Mod hook registration errors | Made `scriptHooksRegister` idempotent for re-registration and unregistered `proc == 0` unregisters (fixes spurious `HOOK_USEOBJ`/`HOOK_INVENTORYMOVE` errors) | `implemented` | pending | - |
-| S2-06 | Built-in interface tags 1 & 2 | Support `show_iface_tag` / `hide_iface_tag` for Poisoned (`1`) and Radiated (`2`) | `implemented` | pending | - |
-| S2-07 | Perks & traits completeness | `has_fake_perk` by ID, `set/has_fake_trait`, `hide/show_real_perks`, `set_perkbox_title`, `get_perk_available`, `remove_trait` implemented; `perk_add_mode` != 2, `add_trait`, NPC metarules, `Perks.ini` 119..255 pending | `implemented` | pending | - |
+| S2-03 | Kill counters (Mega-Mod blocker) | `get_kill_counter` (`0x818c`), `mod_kill_counter` | `implemented` | pending | `f63aa9e5` |
+| S2-04 | Selectable perk reset (Mega-Mod blocker) | `clear_selectable_perks` (`0x81c4`) | `implemented` | pending | `f63aa9e5` |
+| S2-05 | Mega-Mod hook registration errors | Made `scriptHooksRegister` idempotent for re-registration and unregistered `proc == 0` unregisters (fixes spurious `HOOK_USEOBJ`/`HOOK_INVENTORYMOVE` errors) | `implemented` | pending | `ac81d311`, `d125e973` |
+| S2-06 | Built-in interface tags 1 & 2 | Support `show_iface_tag` / `hide_iface_tag` for Poisoned (`1`) and Radiated (`2`) | `implemented` | pending | `f63aa9e5` |
+| S2-07 | Perks & traits completeness | `has_fake_perk` by ID, `set/has_fake_trait`, `hide/show_real_perks`, `set_perkbox_title`, `get_perk_available`, `remove_trait` implemented + wired in `character_editor.cc`; `perk_add_mode` != 2, `add_trait`, NPC metarules, `Perks.ini` 119..255 pending | `implemented` | pending | `84cb7364`, `d125e973` |
 
 ---
 
