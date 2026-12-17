@@ -58,7 +58,7 @@ static const char* parse_ini_triplet(const char* triplet, char* fileName, char* 
     }
 
     size_t fileNameLength = fileNameSectionSep - triplet;
-    if (fileNameLength > kFileNameMaxSize) {
+    if (fileNameLength >= kFileNameMaxSize) {
         return nullptr;
     }
 
@@ -68,7 +68,7 @@ static const char* parse_ini_triplet(const char* triplet, char* fileName, char* 
     }
 
     size_t sectionLength = sectionKeySep - fileNameSectionSep - 1;
-    if (sectionLength > kSectionMaxSize) {
+    if (sectionLength >= kSectionMaxSize) {
         return nullptr;
     }
 
@@ -519,7 +519,7 @@ void op_get_ini_string(Program* program)
 {
     const char* string = programStackPopString(program);
 
-    char value[256];
+    char value[1024];
     if (sfall_ini_get_string(string, value, sizeof(value))) {
         programStackPushString(program, value);
     } else {

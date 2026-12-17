@@ -38,6 +38,7 @@ struct ScriptHook {
 };
 
 static std::vector<ScriptHook> scriptHooks[HOOK_COUNT];
+static std::vector<ScriptHook> scriptHooksSpec[HOOK_COUNT];
 
 constexpr size_t MAX_HOOK_CALL_DEPTH = 8;
 
@@ -174,6 +175,14 @@ void ScriptHookCall::call()
         programExecuteProcedure(hook.program, hook.procedureIndex);
     }
 
+    const auto& specHooksOfType = scriptHooksSpec[_hookType];
+    for (size_t i = 0; i < specHooksOfType.size(); ++i) {
+        const auto& hook = specHooksOfType[i];
+        _scriptArgs = 0;
+        _scriptRetVals = 0;
+        programExecuteProcedure(hook.program, hook.procedureIndex);
+    }
+
     assert(_callStack.back() == this);
     _callStack.pop_back();
 }
@@ -186,13 +195,14 @@ ProgramValue ScriptHookCall::getNextArgFromScript(Program* program)
     return _args[_scriptArgs++].toProgramValue(program);
 }
 
-bool scriptHooksRegister(Program* program, const HookType hookType, const int procedureIndex)
+bool scriptHooksRegister(Program* program, const HookType hookType, const int procedureIndex, const bool spec)
 {
     assert(program != nullptr && hookType >= 0 && hookType < HOOK_COUNT && procedureIndex >= 0 && procedureIndex < program->procedureCount());
 
     auto& hooksByType = scriptHooks[hookType];
+    auto& specHooksByType = scriptHooksSpec[hookType];
     const bool isUnregisterRequest = procedureIndex == 0;
-    // Check for existing registration.
+    // Check for existing registration across normal and spec hook lists.
     for (auto it = hooksByType.begin(); it != hooksByType.end(); ++it) {
         if (it->program == program) {
             if (isUnregisterRequest) {
@@ -203,12 +213,25 @@ bool scriptHooksRegister(Program* program, const HookType hookType, const int pr
             return false; // register fail
         }
     }
+    for (auto it = specHooksByType.begin(); it != specHooksByType.end(); ++it) {
+        if (it->program == program) {
+            if (isUnregisterRequest) {
+                specHooksByType.erase(it);
+                return true; // unregister success
+            }
+            return false; // register fail
+        }
+    }
     if (isUnregisterRequest) {
         return false; // unregister fail
     }
 
-    // Put new hooks to beginning, because we want to iterate them in reverse.
-    hooksByType.emplace(hooksByType.begin(), ScriptHook { program, procedureIndex });
+    // Normal hooks run LIFO (iterated in reverse); spec hooks run FIFO after normal hooks.
+    if (spec) {
+        specHooksByType.push_back(ScriptHook { program, procedureIndex });
+    } else {
+        hooksByType.push_back(ScriptHook { program, procedureIndex });
+    }
     return true; // register success
 }
 
@@ -249,6 +272,9 @@ bool scriptHooks_StdProcedure(ScriptProc procedureNumber, Object* self, Object* 
 static void scriptHooksClear()
 {
     for (auto& hooks : scriptHooks) {
+        hooks.clear();
+    }
+    for (auto& hooks : scriptHooksSpec) {
         hooks.clear();
     }
 }

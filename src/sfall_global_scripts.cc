@@ -4,6 +4,7 @@
 #include <cstring>
 #include <list>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "animation.h"
@@ -46,12 +47,20 @@ struct GlobalScript {
 struct GlobalScriptsState {
     std::vector<std::string> paths;
     std::vector<GlobalScript> globalScripts;
+    std::unordered_set<Program*> loadedNonGlobalPrograms;
 };
 
 static GlobalScriptsState* state = nullptr;
 
 static bool sfall_gl_scr_is_game_script(const char* fileName)
 {
+    // sfall only skips scripts listed in scripts.lst if their base name is <= 8 chars.
+    const char* dot = strchr(fileName, '.');
+    size_t baseLen = dot != nullptr ? static_cast<size_t>(dot - fileName) : strlen(fileName);
+    if (baseLen > 8) {
+        return false;
+    }
+
     for (int index = 0; index < scriptsGetListLength(); index++) {
         char gameScriptFileName[100];
         if (scriptsGetFileName(index, gameScriptFileName, sizeof(gameScriptFileName)) == -1) {
@@ -147,6 +156,7 @@ void sfall_gl_scr_remove_all()
     }
 
     state->globalScripts.clear();
+    state->loadedNonGlobalPrograms.clear();
 }
 
 static bool sfall_gl_scr_can_execute_proc(Program* program, int proc)
@@ -358,7 +368,11 @@ void sfall_gl_scr_set_repeat(Program* program, int frames)
 {
     GlobalScript* scr = sfall_gl_scr_map_program_to_scr(program);
     if (scr != nullptr) {
-        scr->repeat = frames;
+        if (frames == -1) {
+            scr->repeat = (scr->repeat == 0) ? 1 : 0;
+        } else {
+            scr->repeat = frames;
+        }
     }
 }
 
@@ -386,7 +400,11 @@ bool sfall_gl_scr_is_loaded(Program* program)
         return false;
     }
 
-    // Not a global script.
+    // Not a global script: track per-program load state until game reset.
+    if (state != nullptr) {
+        return state->loadedNonGlobalPrograms.insert(program).second;
+    }
+
     return true;
 }
 

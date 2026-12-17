@@ -2247,10 +2247,8 @@ static void op_register_hook(Program* program)
     }
 }
 
-static void op_register_hook_proc(Program* program)
+static void registerHookProcCommon(Program* program, const char* opcodeName, bool spec)
 {
-    constexpr char opcodeName[] = "register_hook_proc";
-
     int procedureIndex = programStackPopInteger(program);
     int hookId = programStackPopInteger(program);
     if (hookId < 0 || hookId >= HOOK_COUNT) {
@@ -2266,17 +2264,25 @@ static void op_register_hook_proc(Program* program)
         return;
     }
 
-    // Note: in sfall, register_hook_proc by default adds the next hook to the beginning of the hook order.
-    // Meaning the last script to be registered will be executed first.
-    // There was a special opcode `register_hook_proc_spec` that adds to the end of hook order instead.
-    // In CE we assume that this order shouldn't matter, and giving script a choice like that doesn't solve anything, since several scripts from different mods can use either opcode.
-
-    // Global script order is entirely based off script file name sorting and when user installs scripts from different mods, there's no way to ensure a "proper" order,
-    // without some kind of script-dependency system, which we don't have.
-    // So let's just simply use the direct order.
-    if (!scriptHooksRegister(program, static_cast<HookType>(hookId), procedureIndex)) {
+    if (!scriptHooksRegister(program, static_cast<HookType>(hookId), procedureIndex, spec)) {
         programPrintError("%s(%d, %d): failed", opcodeName, hookId, procedureIndex);
     }
+}
+
+static void op_register_hook_proc(Program* program)
+{
+    registerHookProcCommon(program, "register_hook_proc", false);
+}
+
+static void op_register_hook_proc_spec(Program* program)
+{
+    registerHookProcCommon(program, "register_hook_proc_spec", true);
+}
+
+// 0x81ea - int init_hook() (legacy sfall hook init, returns 0)
+static void op_init_hook(Program* program)
+{
+    programStackPushInteger(program, 0);
 }
 
 ScriptHookCall* hookOpcodeGetCurrentCall(const char* opcodeName)
@@ -2719,7 +2725,8 @@ void sfallOpcodesInit()
     // 0x81e5 - void  set_sfall_return(any value)
     interpreterRegisterOpcode(0x81e5, op_set_sfall_return);
 
-    // 0x81ea - int   init_hook()  -> OBSOLETE, do not implement
+    // 0x81ea - int   init_hook()
+    interpreterRegisterOpcode(0x81EA, op_init_hook);
 
     // 0x81e6 - void set_unspent_ap_bonus(int multiplier)
     interpreterRegisterOpcode(0x81E6, op_set_unspent_ap_bonus);
@@ -2965,7 +2972,7 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8281, op_sfall_func8);
 
     // 0x827d - void register_hook_proc_spec(int hook, procedure proc)
-    interpreterRegisterOpcode(0x827d, op_register_hook_proc);
+    interpreterRegisterOpcode(0x827d, op_register_hook_proc_spec);
     // 0x827e - void reg_anim_callback(procedure proc)
     interpreterRegisterOpcode(0x827e, op_reg_anim_callback);
 }

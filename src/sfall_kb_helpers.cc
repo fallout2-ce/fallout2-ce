@@ -364,13 +364,73 @@ void sfall_kb_clear_synthetic_key_events()
     syntheticKeyEvents.clear();
 }
 
+static int sdl_scancode_to_vk(SDL_Scancode scancode)
+{
+    if (scancode >= SDL_SCANCODE_A && scancode <= SDL_SCANCODE_Z) {
+        return 0x41 + (scancode - SDL_SCANCODE_A); // 'A'..'Z'
+    }
+    if (scancode >= SDL_SCANCODE_1 && scancode <= SDL_SCANCODE_9) {
+        return 0x31 + (scancode - SDL_SCANCODE_1); // '1'..'9'
+    }
+    if (scancode == SDL_SCANCODE_0) {
+        return 0x30; // '0'
+    }
+    if (scancode >= SDL_SCANCODE_F1 && scancode <= SDL_SCANCODE_F12) {
+        return 0x70 + (scancode - SDL_SCANCODE_F1); // VK_F1..VK_F12
+    }
+    switch (scancode) {
+    case SDL_SCANCODE_RETURN:
+    case SDL_SCANCODE_KP_ENTER:
+        return 0x0D; // VK_RETURN
+    case SDL_SCANCODE_ESCAPE:
+        return 0x1B; // VK_ESCAPE
+    case SDL_SCANCODE_BACKSPACE:
+        return 0x08; // VK_BACK
+    case SDL_SCANCODE_TAB:
+        return 0x09; // VK_TAB
+    case SDL_SCANCODE_SPACE:
+        return 0x20; // VK_SPACE
+    case SDL_SCANCODE_LEFT:
+        return 0x25; // VK_LEFT
+    case SDL_SCANCODE_UP:
+        return 0x26; // VK_UP
+    case SDL_SCANCODE_RIGHT:
+        return 0x27; // VK_RIGHT
+    case SDL_SCANCODE_DOWN:
+        return 0x28; // VK_DOWN
+    case SDL_SCANCODE_LSHIFT:
+    case SDL_SCANCODE_RSHIFT:
+        return 0x10; // VK_SHIFT
+    case SDL_SCANCODE_LCTRL:
+    case SDL_SCANCODE_RCTRL:
+        return 0x11; // VK_CONTROL
+    case SDL_SCANCODE_LALT:
+    case SDL_SCANCODE_RALT:
+        return 0x12; // VK_MENU
+    case SDL_SCANCODE_DELETE:
+        return 0x2E; // VK_DELETE
+    case SDL_SCANCODE_HOME:
+        return 0x24; // VK_HOME
+    case SDL_SCANCODE_END:
+        return 0x23; // VK_END
+    case SDL_SCANCODE_PAGEUP:
+        return 0x21; // VK_PRIOR
+    case SDL_SCANCODE_PAGEDOWN:
+        return 0x22; // VK_NEXT
+    default:
+        return 0;
+    }
+}
+
 int sfall_kb_handle_key_pressed(int sdlScanCode, bool pressed)
 {
     if (!gGameLoaded) return -1;
 
+    SDL_Scancode sc = static_cast<SDL_Scancode>(sdlScanCode);
     ScriptHookCall hook(HOOK_KEYPRESS, 1, {
-                                              pressed ? 1 : 0, get_key_from_scancode(static_cast<SDL_Scancode>(sdlScanCode)),
-                                              0 // TODO: sfall uses VK_ codes here; not sure any mod actually used it. If so, maybe it is better to use Key values from kb.h?
+                                              pressed ? 1 : 0,
+                                              get_key_from_scancode(sc),
+                                              sdl_scancode_to_vk(sc)
                                           });
     hook.call();
 
@@ -379,6 +439,9 @@ int sfall_kb_handle_key_pressed(int sdlScanCode, bool pressed)
     }
 
     int overrideDxCode = hook.getReturnValueAt(0).asInt();
+    if (overrideDxCode < 1 || overrideDxCode > 263) {
+        return -1;
+    }
     return get_scancode_from_key(overrideDxCode);
 }
 

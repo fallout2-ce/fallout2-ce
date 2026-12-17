@@ -888,7 +888,7 @@ bool scriptContextGetLocalVar(Program* program, int variable, ProgramValue& valu
 {
     if (variable < 0) {
         value.opcode = VALUE_TYPE_INT;
-        value.integerValue = -1;
+        value.integerValue = 0;
         return false;
     }
 
@@ -902,7 +902,7 @@ bool scriptContextGetLocalVar(Program* program, int variable, ProgramValue& valu
     ScriptContextRef context;
     if (!scriptContextResolve(program, &context)) {
         value.opcode = VALUE_TYPE_INT;
-        value.integerValue = -1;
+        value.integerValue = 0;
         return false;
     }
 
@@ -912,7 +912,7 @@ bool scriptContextGetLocalVar(Program* program, int variable, ProgramValue& valu
     }
 
     value.opcode = VALUE_TYPE_INT;
-    value.integerValue = -1;
+    value.integerValue = 0;
     return false;
 }
 
@@ -3287,7 +3287,7 @@ int scriptGetLocalVar(int sid, int variable, ProgramValue& value)
 
         if (mapGetLocalVar(script->localVarsOffset + variable, value) == -1) {
             value.opcode = VALUE_TYPE_INT;
-            value.integerValue = -1;
+            value.integerValue = 0;
             return -1;
         }
     }

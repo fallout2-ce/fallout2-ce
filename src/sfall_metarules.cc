@@ -43,6 +43,7 @@
 #include "sfall_object_name.h"
 #include "sfall_opcodes.h"
 #include "sfall_script_hooks.h"
+#include "svga.h"
 #include "skilldex.h"
 #include "stat.h"
 #include "text_font.h"
@@ -1663,8 +1664,12 @@ void mf_intface_redraw(OpcodeContext& ctx)
     if (ctx.numArgs() == 0) {
         interfaceBarRefresh();
     } else {
-        // TODO: Incomplete.
-        programFatalError("mf_intface_redraw: not implemented");
+        int win = ctx.arg(0).asInt();
+        if (win == -1) {
+            windowRefreshAll(&_scr_size);
+        } else if (win >= 0) {
+            windowRefresh(win);
+        }
     }
 }
 

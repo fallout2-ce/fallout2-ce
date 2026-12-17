@@ -1157,7 +1157,7 @@ static void opGetLocalVar(Program* program)
 
     ProgramValue value;
     value.opcode = VALUE_TYPE_INT;
-    value.integerValue = -1;
+    value.integerValue = 0;
 
     scriptContextGetLocalVar(program, data, value);
 

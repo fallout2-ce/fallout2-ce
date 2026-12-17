@@ -485,6 +485,8 @@ int mapGetLocalVar(int var, ProgramValue& value)
 {
     if (var < 0 || var >= gMapLocalVarsLength) {
         debugPrint("ERROR: attempt to reference local var out of range: %d", var);
+        value.opcode = VALUE_TYPE_INT;
+        value.integerValue = 0;
         return -1;
     }
 

@@ -341,7 +341,7 @@ enum class EncounterHookResult {
     LoadMapDirectly,
 };
 
-bool scriptHooksRegister(Program* program, HookType hookType, int procedureIndex);
+bool scriptHooksRegister(Program* program, HookType hookType, int procedureIndex, bool spec = false);
 bool scriptHooks_StdProcedure(ScriptProc procedureNumber, Object* self, Object* source, Object* target, int fixedParam, bool after);
 void scriptHooks_ItemDamage(Object* weapon, Object* critter, HitMode hitMode, bool isMeleeWeaponAttack, int* minDamagePtr, int* maxDamagePtr);
 int scriptHooks_AmmoCost(Object* weapon, int rounds, int ammoCost, AmmoCostHookType hookType);

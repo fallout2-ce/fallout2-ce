@@ -5502,7 +5502,7 @@ static std::pair<int, int> barterComputeTablesWeight(Object* dude, Object* npc)
     const int caps = itemGetTotalCaps(gBartererTableObj);
     const int offerValue = objectGetCost(gPlayerTableObj);
 
-    BarterPriceContext ctx { dude, npc, gBartererTableObj, gPlayerTableObj, 0, offerValue, rawValue, caps, false, true };
+    BarterPriceContext ctx { dude, npc, gBartererTableObj, gPlayerTableObj, 0, 0, rawValue, caps, false, true };
 
     // Hook is invoked but return values are not used. This matches sfall behavior.
     scriptHooks_BarterPrice(&ctx);
