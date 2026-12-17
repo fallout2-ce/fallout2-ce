@@ -38,9 +38,9 @@
 #include "skill.h"
 #include "stat.h"
 #include "svga.h"
+#include "test_agent.h"
 #include "text_object.h"
 #include "tile.h"
-#include "test_agent.h"
 
 namespace fallout {
 

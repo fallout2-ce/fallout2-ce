@@ -41,7 +41,7 @@ Chronological log of all fork-specific changes on `test-agent` above upstream CE
 - `2fd36d0b` — Wired `set_hp_per_level_mod` (`stat.cc`, reset to `2` in `statsReset`), `set_worldmap_heal_time` (`worldmap.cc`), and `DisableSpecialAreas` (`worldmap.cc`).
 - `f8a55de7` — Wired `HOOK_FINDTARGET` (`7`) into `aiFindAttackers` and `HOOK_TARGETOBJECT` (`42`) into hover and click target validation; completes end-to-end call-site wiring for the Tier 3 hooks.
 
-## Review fixes currently in the worktree (not yet committed)
+## Review fixes (`3ea4362c`)
 
 The focused probe run passed 17/17 checks with these fixes included; see [`SFALL_PARITY_TEST_RESULTS.md`](SFALL_PARITY_TEST_RESULTS.md) for what it covered and what remains unproven.
 
@@ -61,8 +61,16 @@ The focused probe run passed 17/17 checks with these fixes included; see [`SFALL
 
 Known gaps from the probe review: `HOOK_ADJUSTPOISON` still needs the poison-damage call site and `ret1` application; `HOOK_SETLIGHTING` lacks its map-light call site; `set_dude_obj` does not transfer inventory, sneak, or combat state. Skill-roll `HOOK_ROLLCHECK` events, VFS spill files across two processes, and successful `add_trait` with a valid ID were not proven.
 
-## Script error telemetry (uncommitted)
+## Script error telemetry (`8201df68`)
 
 - New test-agent events `script_error` and `script_error_summary`: script, procedure, bytecode offset, offset inside the procedure, opcode, calling script, message, count, first and last time. Identical errors are counted, and the event is sent for occurrence 1, 2, 4, 8 and so on. Only active with `--test-agent`. Covers `programPrintError` (also used by sfall metarule errors), `scriptError` and `scriptPredefinedError`.
 - Bug fix in `programGetCurrentProcedureName` (also in the original engine): it compared the instruction with the first procedure only, so the "Current script: X, procedure Y" line named the wrong procedure for all but the first. Now the procedure with the closest body start at or before the instruction wins. The compiler adds a hidden procedure named `..............` at index 0 that shares its body offset with the first real procedure, so on a tie the later index wins.
 - Probe: `specs/fork-features/gl_f2nullprobe.ssl` in the test runner checks procedure name, offset, opcode and the 1, 2, 4 counts.
+
+## CI readiness (not yet committed)
+
+- `src/test_agent.cc` broke the Windows build (`dbghelp.h` before `windows.h`) and the Linux build (X11 `None` macro, unguarded `HWND`). Fixed. The agent is Windows only; elsewhere `--test-agent` is ignored.
+- Applied clang-format 18 to 13 files that failed the CI format check.
+- `tests/`: updated two stubs for the fork's `randomRoll` signature and the ambiguous `File` name.
+- Added `tools/ci-local/`, a local mirror of the GitHub workflows.
+- Moved `SFALL_COMPATIBILITY.md` and the two issue reviews into `docs/`.

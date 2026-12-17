@@ -4,7 +4,12 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+// winsock2.h must precede windows.h, and dbghelp.h needs windows.h. The blank
+// lines stop clang-format from sorting these.
 #include <winsock2.h>
+
+#include <windows.h>
+
 #include <dbghelp.h>
 #pragma comment(lib, "dbghelp.lib")
 #endif
@@ -20,7 +25,10 @@
 #include <vector>
 
 #include <SDL.h>
+#ifdef _WIN32
+// Pulls in X11 elsewhere, whose None macro breaks art_defs.h.
 #include <SDL_syswm.h>
+#endif
 #include <lodepng.h>
 
 #include "animation.h"
@@ -44,13 +52,13 @@
 #include "perk.h"
 #include "proto_instance.h"
 #include "random.h"
-#include "skill.h"
-#include "stat.h"
-#include "trait.h"
 #include "scripts.h"
 #include "settings.h"
+#include "skill.h"
+#include "stat.h"
 #include "svga.h"
 #include "tile.h"
+#include "trait.h"
 #include "worldmap.h"
 
 namespace fallout {
@@ -58,12 +66,16 @@ namespace fallout {
 static bool gTestAgentMainMenu;
 static bool gTestAgentInGame;
 static bool gTestAgentHidesWindow;
+#ifdef _WIN32
 static HWND gTestAgentWindow;
 static const char* testAgentSide(const Object* critter);
+#endif
 static int gTestAgentPort;
 
 void testAgentParseArguments(int argc, char** argv)
 {
+    // Windows only. Elsewhere the agent stays inactive, so input is never detached.
+#ifdef _WIN32
     static constexpr char prefix[] = "--test-agent=";
 
     for (int arg = 1; arg < argc; arg++) {
@@ -84,6 +96,7 @@ void testAgentParseArguments(int argc, char** argv)
         SDL_SetHint(SDL_HINT_WINDOW_NO_ACTIVATION_WHEN_SHOWN, "1");
         return;
     }
+#endif
 }
 
 bool testAgentIsActive()

@@ -465,11 +465,7 @@ int sfall_kb_handle_key_pressed(int sdlScanCode, bool pressed)
     if (!gGameLoaded) return -1;
 
     SDL_Scancode sc = static_cast<SDL_Scancode>(sdlScanCode);
-    ScriptHookCall hook(HOOK_KEYPRESS, 1, {
-                                              pressed ? 1 : 0,
-                                              get_key_from_scancode(sc),
-                                              sdl_scancode_to_vk(sc)
-                                          });
+    ScriptHookCall hook(HOOK_KEYPRESS, 1, { pressed ? 1 : 0, get_key_from_scancode(sc), sdl_scancode_to_vk(sc) });
     hook.call();
 
     if (hook.numReturnValues() <= 0) {

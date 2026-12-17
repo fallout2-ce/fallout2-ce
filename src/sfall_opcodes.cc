@@ -10,7 +10,6 @@
 #include "art.h"
 #include "character_editor.h"
 #include "color.h"
-#include "color.h"
 #include "combat.h"
 #include "combat_ai.h"
 #include "critter.h"
@@ -51,9 +50,9 @@
 #include "sfall_script_hooks.h"
 #include "skill.h"
 #include "stat.h"
-#include "trait.h"
 #include "svga.h"
 #include "tile.h"
+#include "trait.h"
 #include "window_manager.h"
 #include "worldmap.h"
 

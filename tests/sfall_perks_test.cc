@@ -226,5 +226,24 @@ int main()
     sfallPerksSetFakePerk("Reset", 1, 154, "");
     sfallPerksReset();
     assert(sfallPerksGetFakePerks().empty());
+    // Fork additions: fake traits, lookup by id, perkbox state.
+    sfallPerksSetFakeTrait("Night Person", 5, 154, "Trait");
+    assert(sfallPerksGetFakeTraitRank("Night Person") == 1);
+    assert(sfallPerksGetFakeTraitRank(nullptr) == 0);
+    assert(sfallPerksGetFakePerkRank("Night Person") == 0);
+    sfallPerksSetFakeTrait("Night Person", 0, 0, "");
+    assert(sfallPerksGetFakeTraits().empty());
+    assert(sfallPerksGetFakePerkRankById(-1) == 0);
+    assert(sfallPerksGetFakePerkRankById(12345) == 0);
+    sfallPerksSetSelectablePerk("Cleared", 1, 154, "");
+    sfallPerksClearSelectablePerks();
+    assert(sfallPerksGetSelectablePerks().empty());
+    sfallPerksSetHideRealPerks(true);
+    sfallPerksSetPerkboxTitle("Mutations");
+    assert(sfallPerksGetHideRealPerks());
+    assert(strcmp(sfallPerksGetPerkboxTitle(), "Mutations") == 0);
+    sfallPerksReset();
+    assert(!sfallPerksGetHideRealPerks());
+    assert(strcmp(sfallPerksGetPerkboxTitle(), "") == 0);
     puts("sfall fake perks: all checks passed");
 }

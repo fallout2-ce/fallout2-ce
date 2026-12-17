@@ -1,7 +1,9 @@
 # 2026-12-17 changes mapped to open issues
 
-**Compared:** commits through `f8a55de7` (2026-12-17), current uncommitted review fixes, `docs/CHANGELOG.md`, `docs/SFALL_SYNC.md`, and the open-issue reviews in [`fallout2-ce-open-issues-review.md`](../fallout2-ce-open-issues-review.md) and [`sfall-open-issues-review.md`](../sfall-open-issues-review.md).  
-**Conclusion:** 17/17 focused hook/metarule probe checks passed on vanilla data with the uncommitted review fixes included, as recorded in [`SFALL_PARITY_TEST_RESULTS.md`](SFALL_PARITY_TEST_RESULTS.md). This is useful implementation evidence, but target-mod smoke tests remain outstanding and the probe report records several unproven paths and known gaps. The standalone gameplay, rendering, audio, and crash reports do not appear fixed by these parity changes.
+> **Temporary work reference**, same lifetime as the two `WORKREF_` issue lists.
+
+**Compared:** commits through `f8a55de7` (2026-12-17), the review fixes in `3ea4362c`, `docs/CHANGELOG.md`, `docs/SFALL_SYNC.md`, and the open-issue reviews in [`WORKREF_ce-open-issues.md`](WORKREF_ce-open-issues.md) and [`WORKREF_sfall-open-issues.md`](WORKREF_sfall-open-issues.md).  
+**Conclusion:** 17/17 focused hook/metarule probe checks passed on vanilla data with the review fixes of `3ea4362c` included, as recorded in [`SFALL_PARITY_TEST_RESULTS.md`](SFALL_PARITY_TEST_RESULTS.md). This is useful implementation evidence, but target-mod smoke tests remain outstanding and the probe report records several unproven paths and known gaps. The standalone gameplay, rendering, audio, and crash reports do not appear fixed by these parity changes.
 
 ## Likely issue connections
 
@@ -57,7 +59,7 @@ These are meaningful parity or infrastructure changes, but the reviewed open rep
 - `8285f0d3`: documentation only; it creates the changelog and backfills sync-ledger commit hashes.
 - `0694c161`, `09176eff`, `2fd36d0b`: wired unjam timing, quest failure, player-object UI refresh, game-reset cleanup, HP-per-level modifier reset, world-map healing, and `DisableSpecialAreas`. These complete the wiring for the corresponding metarules/config behavior but do not match a standalone gameplay defect in the reviewed lists.
 - `f8a55de7`: connected `HOOK_FINDTARGET` and `HOOK_TARGETOBJECT` to AI and target-selection call sites. This advances mod compatibility (including [CE #711](https://github.com/fallout2-ce/fallout2-ce/issues/711)); it does not resolve a standalone gameplay issue by itself.
-- Current uncommitted review fixes correct hook arguments/return semantics, wire several hooks into game paths, repair `set_dude_obj` argument parsing, and improve VFS temp-file isolation/cleanup. The focused run is 17/17; [`SFALL_PARITY_TEST_RESULTS.md`](SFALL_PARITY_TEST_RESULTS.md) lists uncovered paths and partial behavior. No standalone open bug should be closed on this evidence alone.
+- The review fixes in `3ea4362c` correct hook arguments/return semantics, wire several hooks into game paths, repair `set_dude_obj` argument parsing, and improve VFS temp-file isolation/cleanup. The focused run is 17/17; [`SFALL_PARITY_TEST_RESULTS.md`](SFALL_PARITY_TEST_RESULTS.md) lists uncovered paths and partial behavior. No standalone open bug should be closed on this evidence alone.
 
 ## Recommended follow-up
 

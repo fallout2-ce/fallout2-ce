@@ -1,5 +1,7 @@
 # Open sfall issues: CE triage
 
+> **Temporary work reference.** A triage snapshot of sfall's open issues, kept while this fork's sfall migration and parity fixes are checked against them. Not a description of this fork and not maintained. Delete it once the in-scope issues are handled. Which fork changes touch which issue: [ISSUE_CHANGE_CROSSWALK.md](ISSUE_CHANGE_CROSSWALK.md).
+
 **Reviewed:** 2026-12-17  
 **Source:** [sfall-team/sfall open issues](https://github.com/sfall-team/sfall/issues)  
 **Scope:** 17 issues reported open by GitHub at review time. Issue status and summaries can change; confirm the linked discussion before implementing anything. These are sfall reports, not verified Fallout 2 CE defects.

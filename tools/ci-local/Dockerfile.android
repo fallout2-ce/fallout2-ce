@@ -1,0 +1,9 @@
+# Android SDK and NDK matching os/android (AGP 7.2, Java 11).
+FROM eclipse-temurin:11-jdk-jammy
+ENV ANDROID_HOME=/opt/android ANDROID_SDK_ROOT=/opt/android
+RUN apt-get update -qq && apt-get install -y -qq git unzip curl python3 >/dev/null
+RUN mkdir -p $ANDROID_HOME/cmdline-tools && cd /tmp \
+ && curl -fsSLo tools.zip https://dl.google.com/android/repository/commandlinetools-linux-9477386_latest.zip \
+ && unzip -q tools.zip && mv cmdline-tools $ANDROID_HOME/cmdline-tools/latest \
+ && yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null \
+ && $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-32" "build-tools;30.0.3" "ndk;21.4.7075529" "cmake;3.18.1" >/dev/null

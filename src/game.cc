@@ -70,6 +70,7 @@
 #include "stat.h"
 #include "string_utils.h"
 #include "svga.h"
+#include "test_agent.h"
 #include "text_font.h"
 #include "tile.h"
 #include "trait.h"
@@ -78,7 +79,6 @@
 #include "window.h"
 #include "window_manager.h"
 #include "worldmap.h"
-#include "test_agent.h"
 
 #if __APPLE__
 #include <TargetConditionals.h>

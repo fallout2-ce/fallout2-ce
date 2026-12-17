@@ -1,6 +1,6 @@
 # sfall Synchronization Ledger
 
-Fork-owned parity tracker for `jookoi-fallout2-ce-forked`. Kept separate from upstream `SFALL_COMPATIBILITY.md` so pulls from `fallout2-ce/fallout2-ce` stay conflict-free. Parity fixes are kept modular and free of `test_agent` dependencies so any upstream-eligible fix can be cherry-picked onto `main` for a PR.
+Parity work tracker for `jookoi-fallout2-ce-forked`. Modder-facing feature status (upstream vs this fork) is in [SFALL_COMPATIBILITY.md](SFALL_COMPATIBILITY.md). Parity fixes are kept modular and free of `test_agent` dependencies so any upstream-eligible fix can be cherry-picked onto `main` for a PR.
 
 ## Reference Checkpoints
 
@@ -11,7 +11,7 @@ Fork-owned parity tracker for `jookoi-fallout2-ce-forked`. Kept separate from up
 
 ## Status Values
 
-- `gap`: confirmed difference or missing feature on `main`
+- `gap`: confirmed difference or missing feature in this fork
 - `planned`: accepted for implementation in this fork, not yet implemented
 - `tested-on-sfall`: self-checking test written in `sfall_testing/` and confirmed passing on `sfall`, failing on stock `ce`
 - `implemented`: clean-room fix committed in this fork (testing status is tracked separately)
@@ -55,7 +55,7 @@ Used by Mutants Rising, Mega-Mod, Restoration Project, Unofficial Patch, or Sono
 | S2-04 | Selectable perk reset (Mega-Mod blocker) | `clear_selectable_perks` (`0x81c4`) | `implemented` | pending | `f63aa9e5` |
 | S2-05 | Mega-Mod hook registration errors | Made `scriptHooksRegister` idempotent for re-registration and unregistered `proc == 0` unregisters (fixes spurious `HOOK_USEOBJ`/`HOOK_INVENTORYMOVE` errors) | `implemented` | pending | `ac81d311`, `d125e973` |
 | S2-06 | Built-in interface tags 1 & 2 | Support `show_iface_tag` / `hide_iface_tag` for Poisoned (`1`) and Radiated (`2`) | `implemented` | pending | `f63aa9e5` |
-| S2-07 | Perks & traits completeness | Fake-trait/perk APIs, perkbox UI, `remove_trait`, and `add_trait` implemented. Remaining: `perk_add_mode` mode 2, NPC fake perk/trait metarules, `Perks.ini` IDs 119..255. Invalid `add_trait` IDs were tested; valid-ID behavior remains unproven. | Continue implementing and verify the remaining sfall behavior | `planned` | partial | `84cb7364`, `d125e973`, `9c5daadf` |
+| S2-07 | Perks & traits completeness | Fake-trait/perk APIs, perkbox UI, `remove_trait`, and `add_trait` implemented. Remaining: `perk_add_mode` modes other than 2, NPC fake perk/trait metarules, `Perks.ini` IDs 119..255. Invalid `add_trait` IDs were tested; valid-ID behavior remains unproven. | Continue implementing and verify the remaining sfall behavior | `planned` | partial | `84cb7364`, `d125e973`, `9c5daadf` |
 
 
 ## Tier 3: Gameplay APIs and hooks (Phase 5)
@@ -84,7 +84,7 @@ Implemented in priority order as mods or tests exercise them.
 
 ## Validation plan
 
-- [`SFALL_PARITY_TEST_RESULTS.md`](SFALL_PARITY_TEST_RESULTS.md) records 17/17 probe checks passing on vanilla Fallout 2 on 2026-12-17, with uncommitted review fixes included. This is a focused probe run, not full mod validation or proof against the sfall executable.
+- [`SFALL_PARITY_TEST_RESULTS.md`](SFALL_PARITY_TEST_RESULTS.md) records 17/17 probe checks passing on vanilla Fallout 2 on 2026-12-17, including the review fixes of `3ea4362c`. This is a focused probe run, not full mod validation or proof against the sfall executable.
 - A clean `fallout2-ce` build through `f8a55de7` was reported on 2026-12-17. The probe report also identifies the engine build used and limits of its coverage.
 - Tests live in `jookoi-fallout2-testrunner`. Re-run `npm run test:fork` there with `F2_ENGINE_EXE` explicitly set to this fork's `out/build/windows-x64/Debug/fallout2-ce.exe`; without it, the runner can silently use its pinned old `engines/ce-baseline.exe`.
 - Still unproven: `HOOK_ROLLCHECK` skill events 3–7, VFS temp-file spill under two game processes, and `add_trait` with a valid ID.

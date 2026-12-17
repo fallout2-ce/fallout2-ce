@@ -48,12 +48,12 @@
 #include "skill.h"
 #include "stat.h"
 #include "svga.h"
+#include "test_agent.h"
 #include "text_font.h"
 #include "tile.h"
 #include "trait.h"
 #include "trait_defs.h"
 #include "window_manager.h"
-#include "test_agent.h"
 
 namespace fallout {
 

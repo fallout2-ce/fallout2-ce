@@ -47,12 +47,12 @@
 #include "sfall_script_hooks.h"
 #include "stat.h"
 #include "svga.h"
+#include "test_agent.h"
 #include "tile.h"
 #include "window.h"
 #include "window_manager.h"
 #include "window_manager_private.h"
 #include "worldmap.h"
-#include "test_agent.h"
 
 namespace fallout {
 

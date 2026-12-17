@@ -25,7 +25,7 @@ Every new feature added to this fork must add or update an entry here with:
 
 ### 1. Test Agent Core & JSON-Lines IPC
 - **Category:** CLI / IPC (`test-agent`)
-- **Portability:** `dev-only`
+- **Portability:** `dev-only`, Windows only. Other platforms build stubs and ignore `--test-agent`.
 - **Use case:** Lets external drivers (`jookoi-fallout2-testrunner`, AI agents, Playwright) observe and drive a live Fallout 2 mod without modifying the mod.
 - **Interface:** `--test-agent=<port>`. Connects to `127.0.0.1:<port>` and speaks the protocol in [PROTOCOL.md](PROTOCOL.md).
 - **How it was added:** Core implementation in `src/test_agent.h` and `src/test_agent.cc`. Hooked into startup/shutdown in `src/main.cc`, ticker loop in `src/input.cc`, and linked with `ws2_32` and `dbghelp` in `CMakeLists.txt`. All hooks guard on `testAgentIsActive()`.
@@ -79,7 +79,6 @@ Tracked for implementation after Phase 1 (Tier 1 sfall parity):
 - **Dialog & Transition Fast-Path:** test-mode toggle to skip dialog fades, talking-head animations, and screen transitions.
 - **Script Branch Trace (`opIf`):** stream `(script, pc_offset, direction)` aligned with `scanner.js` offsets for guided crawl coverage.
 - **UTF-8 Telemetry:** preserve non-ASCII bytes in `monitor`, `dialog`, and `float` feeds.
-- **Structured `script-error` Events:** emit `opcode`, `script`, `proc`, `pc`, and `message` for exact automated issue classification.
 - **Optional Determinism Mode:** seeded RNG (`randomSeedPrerandom` + array shuffle) and optional virtual clock for replayable parity checks.
 
 ---

@@ -34,7 +34,7 @@ int scriptHooks_Steal(Object*, Object*, Object*, bool, int, int*) { return -1; }
 int itemGetSize(Object*) { return 0; }
 bool _is_hit_from_front(const Object*, const Object*) { return false; }
 bool objectIsPartyMember(Object*) { return false; }
-Roll randomRoll(int chance, int, int*)
+Roll randomRoll(int chance, int, int*, RollCheckEvent)
 {
     rollChances.push_back(chance);
     return Roll::CriticalSuccess;

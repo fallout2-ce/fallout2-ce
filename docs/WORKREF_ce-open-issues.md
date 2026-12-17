@@ -1,5 +1,7 @@
 # Fallout 2 CE open issues: triage
 
+> **Temporary work reference.** A triage snapshot of upstream Fallout 2 CE's open issues, kept while this fork's sfall migration and parity fixes are checked against them. Not a description of this fork and not maintained. Delete it once the in-scope issues are handled. Which fork changes touch which issue: [ISSUE_CHANGE_CROSSWALK.md](ISSUE_CHANGE_CROSSWALK.md).
+
 **Reviewed:** 2026-12-17  
 **Source:** [fallout2-ce/fallout2-ce open issues](https://github.com/fallout2-ce/fallout2-ce/issues)  
 **Scope:** 45 open issues returned by GitHub at review time. This is a snapshot; issue state and work may change. The summaries describe reports and requests, not independent reproductions.

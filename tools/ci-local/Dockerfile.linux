@@ -1,0 +1,11 @@
+# Ubuntu 22.04 like the CI runners. ARCH=x86 adds the 32-bit toolchain.
+FROM ubuntu:22.04
+ARG ARCH=native
+RUN set -e; apt-get update -qq; \
+    pkgs="git g++ clang make ninja-build python3 python3-pip libsdl2-dev zlib1g-dev"; \
+    if [ "$ARCH" = x86 ]; then dpkg --add-architecture i386; apt-get update -qq; pkgs="git g++ g++-multilib make python3 python3-pip libsdl2-dev:i386 zlib1g-dev:i386"; fi; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $pkgs >/dev/null; \
+    pip install -q cmake
+# The armhf preset expects the cross compiler name, also on an armhf image.
+RUN if [ "$(dpkg --print-architecture)" = armhf ]; then \
+    for t in gcc g++; do command -v arm-linux-gnueabihf-$t || ln -s /usr/bin/$t /usr/local/bin/arm-linux-gnueabihf-$t; done; fi

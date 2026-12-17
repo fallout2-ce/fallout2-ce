@@ -1,6 +1,6 @@
 # sfall parity test results
 
-Last run: 2026-12-17 (vanilla), engine built from branch `test-agent` (RelWithDebInfo), uncommitted fixes included.
+Last run: 2026-12-17 (vanilla), engine built from branch `test-agent` (RelWithDebInfo), with the fixes later committed as `3ea4362c`.
 
 Tests live in the test runner repo, not here. Command, from `jookoi-fallout2-testrunner`: `npm run test:fork`.
 It builds this fork, then runs `tools/probe-fork-hooks.ts` and `tools/probe-fork-events.ts` against the fork's exe.

@@ -58,7 +58,7 @@ int main()
     assert(!wmMapCanRestHere(-1));
     assert(!wmMapCanRestHere(3));
 
-    File stream {};
+    fallout::File stream {};
     stream.file = tmpfile();
     assert(stream.file != nullptr);
     assert(wmRestOverridesSave(&stream));

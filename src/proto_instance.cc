@@ -38,9 +38,9 @@
 #include "skill.h"
 #include "stat.h"
 #include "string_utils.h"
+#include "test_agent.h"
 #include "tile.h"
 #include "worldmap.h"
-#include "test_agent.h"
 
 namespace fallout {
 

@@ -15,8 +15,8 @@
 #include "memory_manager.h"
 #include "platform_compat.h"
 #include "sfall_global_scripts.h"
-#include "test_agent.h"
 #include "svga.h"
+#include "test_agent.h"
 
 namespace fallout {
 

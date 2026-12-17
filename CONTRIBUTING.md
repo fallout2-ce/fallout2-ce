@@ -2,7 +2,7 @@
 
 This file is currently a shell to be filled in over time. For now, it only captures project-specific maintenance notes that are easy to miss.
 
-For current sfall compatibility status and the remaining work needed to close gaps, see [SFALL_COMPATIBILITY.md](SFALL_COMPATIBILITY.md).
+For current sfall compatibility status and the remaining work needed to close gaps, see [docs/SFALL_COMPATIBILITY.md](docs/SFALL_COMPATIBILITY.md).
 
 ## Building
 
@@ -74,6 +74,17 @@ Both CI's format check and automatic formatting use the same Docker helper:
 Install and start Docker before running the helper (Docker Desktop on Windows,
 using Git Bash). It runs `silkeh/clang:18`, so no local LLVM installation is needed.
 The `skip-formatting` PR label keeps the CI check advisory.
+
+## Tests and local CI
+
+`tools/ci-local/run.sh` runs what the GitHub workflows run, plus the unit tests in `tests/` (which no workflow runs). It needs Docker, and Visual Studio 2022 for the Windows targets.
+
+```console
+tools/ci-local/run.sh                  # everything
+tools/ci-local/run.sh format unit      # quick check
+```
+
+Logs go to `out/ci-local/`. macOS and iOS can only be checked by CI. The Windows x86 target uses the default 32-bit toolset, CI uses `v141_xp`.
 
 ## `.dat` CLI Tool
 

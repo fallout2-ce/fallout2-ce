@@ -13,6 +13,21 @@ Popular total conversion mods are supported:
 
 CE has broad (though not total) compatibility with [Sfall](https://github.com/sfall-team/sfall) scripting extensions.  Many traditional Fallout mods work out of the box, including NPC Armor, Party Orders, FO2Tweaks (we recommend v14.5+), Talking Heads, VOCK, and many others.
 
+## About this fork
+
+This repository is a fork of [`fallout2-ce/fallout2-ce`](https://github.com/fallout2-ce/fallout2-ce) with extra sfall parity and a test agent. The download links below are upstream releases, without the fork changes.
+
+| Document | What it holds |
+| --- | --- |
+| [SFALL_COMPATIBILITY.md](docs/SFALL_COMPATIBILITY.md) | sfall features in upstream CE vs this fork |
+| [FORK_FEATURES.md](docs/FORK_FEATURES.md) | Features added by this fork |
+| [PROTOCOL.md](docs/PROTOCOL.md) | `--test-agent` wire protocol |
+| [CHANGELOG.md](docs/CHANGELOG.md) | Fork changes |
+| [SFALL_SYNC.md](docs/SFALL_SYNC.md) | Parity work tracker |
+| [SFALL_PARITY_TEST_RESULTS.md](docs/SFALL_PARITY_TEST_RESULTS.md) | Last probe run |
+
+Temporary work references: [upstream CE issues](docs/WORKREF_ce-open-issues.md), [sfall issues](docs/WORKREF_sfall-open-issues.md), [changes mapped to issues](docs/ISSUE_CHANGE_CROSSWALK.md).
+
 ## Installation — [Download Latest CE Release](https://github.com/fallout2-ce/fallout2-ce/releases)
 
 You *must* own the game to play. Purchase your copy on [GOG](https://www.gog.com/game/fallout_2), [Epic Games](https://store.epicgames.com/p/fallout-2) or [Steam](https://store.steampowered.com/app/38410).
@@ -203,7 +218,7 @@ For build instructions and contributor notes, see [CONTRIBUTING.md](CONTRIBUTING
 
 Integrating Sfall goodies is the top priority. Quality of life updates are OK too.  In any case open up an issue with your suggestion or to notify other people that something is being worked on.
 
-For current sfall compatibility status and the remaining work needed to close gaps, see [SFALL_COMPATIBILITY.md](SFALL_COMPATIBILITY.md).
+For current sfall compatibility status and the remaining work needed to close gaps, see [docs/SFALL_COMPATIBILITY.md](docs/SFALL_COMPATIBILITY.md).
 
 ## For modders
 
