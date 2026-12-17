@@ -2241,27 +2241,31 @@ static void op_force_graphics_refresh(Program* program)
 
 static void op_get_viewport_x(Program* program)
 {
-    int x = 0;
-    int y = 0;
-    tileToScreenXY(gCenterTile, &x, &y);
-    programStackPushInteger(program, x);
+    int originX = 0;
+    int originY = 0;
+    tileToScreenXY(0, &originX, &originY);
+    programStackPushInteger(program, -originX);
 }
 
 static void op_get_viewport_y(Program* program)
 {
-    int x = 0;
-    int y = 0;
-    tileToScreenXY(gCenterTile, &x, &y);
-    programStackPushInteger(program, y);
+    int originX = 0;
+    int originY = 0;
+    tileToScreenXY(0, &originX, &originY);
+    programStackPushInteger(program, -originY);
 }
 
 static void op_set_viewport_x(Program* program)
 {
-    int targetX = programStackPopInteger(program);
-    int x = 0;
-    int y = 0;
-    tileToScreenXY(gCenterTile, &x, &y);
-    int tile = tileFromScreenXY(targetX, y, gElevation);
+    int targetViewX = programStackPopInteger(program);
+    int originX = 0;
+    int originY = 0;
+    tileToScreenXY(0, &originX, &originY);
+    int dx = targetViewX - (-originX);
+    int centerX = 0;
+    int centerY = 0;
+    tileToScreenXY(gCenterTile, &centerX, &centerY);
+    int tile = tileFromScreenXY(centerX + dx, centerY, gElevation);
     if (tile != -1) {
         tileSetCenter(tile, TILE_SET_CENTER_REFRESH_WINDOW);
     }
@@ -2269,11 +2273,15 @@ static void op_set_viewport_x(Program* program)
 
 static void op_set_viewport_y(Program* program)
 {
-    int targetY = programStackPopInteger(program);
-    int x = 0;
-    int y = 0;
-    tileToScreenXY(gCenterTile, &x, &y);
-    int tile = tileFromScreenXY(x, targetY, gElevation);
+    int targetViewY = programStackPopInteger(program);
+    int originX = 0;
+    int originY = 0;
+    tileToScreenXY(0, &originX, &originY);
+    int dy = targetViewY - (-originY);
+    int centerX = 0;
+    int centerY = 0;
+    tileToScreenXY(gCenterTile, &centerX, &centerY);
+    int tile = tileFromScreenXY(centerX, centerY + dy, gElevation);
     if (tile != -1) {
         tileSetCenter(tile, TILE_SET_CENTER_REFRESH_WINDOW);
     }

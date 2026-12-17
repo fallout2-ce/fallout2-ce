@@ -191,6 +191,8 @@ int statsReset()
     pcStatsReset();
     statResetBounds();
     statResetUnspentApBonuses();
+    statSetXpMod(100);
+    statSetSwiftLearnerMod(5);
 
     return 0;
 }
