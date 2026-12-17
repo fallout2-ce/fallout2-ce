@@ -15,6 +15,7 @@
 #include "memory_manager.h"
 #include "platform_compat.h"
 #include "sfall_global_scripts.h"
+#include "test_agent.h"
 #include "svga.h"
 
 namespace fallout {
@@ -236,26 +237,62 @@ int _interpretOutput(const char* format, ...)
     return rc;
 }
 
+// Index of the procedure whose body holds the instruction, or -1. The
+// original compared every instruction with the first procedure only, so it
+// named the wrong procedure for all but the first. Procedures are not
+// guaranteed to be sorted, so the closest body start at or before the
+// instruction wins. The compiler adds a procedure named ".............."
+// (index 0) that shares its body offset with the first real procedure, so on
+// a tie the later index wins.
+static int programGetProcedureIndexAt(Program* program, int instruction, int* bodyOffset)
+{
+    const int procedureCount = program->procedureCount();
+    int bestIndex = -1;
+    int bestOffset = -1;
+    for (int index = 0; index < procedureCount; index++) {
+        unsigned char* ptr = program->procedures + 4 + index * 24;
+        const int offset = stackReadInt32(ptr, offsetof(Procedure, bodyOffset));
+        if (offset <= instruction && offset >= bestOffset) {
+            bestIndex = index;
+            bestOffset = offset;
+        }
+    }
+    if (bodyOffset != nullptr) {
+        *bodyOffset = bestOffset;
+    }
+    return bestIndex;
+}
+
 // 0x467160
 static char* programGetCurrentProcedureName(Program* program)
 {
-    const int procedureCount = program->procedureCount();
-    unsigned char* ptr = program->procedures + 4;
-
-    const int procedureOffset = stackReadInt32(ptr, offsetof(Procedure, bodyOffset));
-    int identifierOffset = stackReadInt32(ptr, offsetof(Procedure, nameOffset));
-
-    for (int index = 0; index < procedureCount; index++) {
-        int nextProcedureOffset = stackReadInt32(ptr + 24, offsetof(Procedure, bodyOffset));
-        if (program->instructionPointer >= procedureOffset && program->instructionPointer < nextProcedureOffset) {
-            return (char*)(program->identifiers + identifierOffset);
-        }
-
-        ptr += 24;
-        identifierOffset = stackReadInt32(ptr, offsetof(Procedure, nameOffset));
+    const int index = programGetProcedureIndexAt(program, program->instructionPointer, nullptr);
+    if (index == -1) {
+        return interpreterMissingProcedureName;
     }
 
-    return interpreterMissingProcedureName;
+    unsigned char* ptr = program->procedures + 4 + index * 24;
+    return (char*)(program->identifiers + stackReadInt32(ptr, offsetof(Procedure, nameOffset)));
+}
+
+bool programGetCallSite(ProgramCallSite* site)
+{
+    Program* program = gInterpreterCurrentProgram;
+    if (program == nullptr) {
+        return false;
+    }
+
+    // The opcode was read already, so the pointer is just past it.
+    const int offset = program->instructionPointer - 2;
+    int bodyOffset = 0;
+    site->script = program->name;
+    site->procedureIndex = programGetProcedureIndexAt(program, offset, &bodyOffset);
+    site->procedure = programGetCurrentProcedureName(program);
+    site->offset = offset;
+    site->procedureOffset = site->procedureIndex == -1 ? offset : offset - bodyOffset;
+    site->opcode = (program->flags >> 16) & 0xFFFF;
+    site->parentScript = program->parent != nullptr ? program->parent->name : nullptr;
+    return true;
 }
 
 static void programPrintError(const char* format, va_list args)
@@ -266,6 +303,7 @@ static void programPrintError(const char* format, va_list args)
     }
 
     debugPrint("\nError during execution: %s\n", string);
+    testAgentHandleScriptError(string);
 
     if (gInterpreterCurrentProgram == nullptr) {
         debugPrint("No current script");

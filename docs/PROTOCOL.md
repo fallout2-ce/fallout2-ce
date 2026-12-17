@@ -82,6 +82,9 @@ Unknown commands return:
 | `event` | `name:"combat-start" \| "combat-end"`, `combatants` | Combat lifecycle (`src/combat.cc`) |
 | `event` | `name:"attack"`, `by`, `at`, `hit`, `damage` | Combat attack resolution (`src/combat.cc`) |
 | `event` | `name:"flee"`, `who` | Critter flee trigger (`src/combat_ai.cc`) |
+| `event` | `name:"hook"`, `hook`, `scripts`, `args`, `returns` | One per sfall hook call (`ScriptHookCall::reportToTestAgent`, `src/sfall_script_hooks.cc`) |
+| `event` | `name:"script_error"`, `script`, `proc`, `offset`, `procOffset`, `opcode`, `parent`, `message`, `count`, `first`, `last` | Script error call site (`testAgentHandleScriptError`, called from `programPrintError`, `scriptError`, `scriptPredefinedError`). `offset` is the bytecode offset of the failing opcode, `procOffset` the offset inside `proc`, `opcode` the interpreter opcode, `parent` the calling script or empty. Identical errors (same script, offset and message) are counted. The event is sent for occurrence 1, 2, 4, 8 and so on, with `count`, and `first` and `last` in milliseconds since start |
+| `event` | `name:"script_error_summary"` (same fields) | Sent once per repeated error when the game exits |
 
 ---
 

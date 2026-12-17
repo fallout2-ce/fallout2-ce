@@ -51,6 +51,11 @@ void testAgentHandleDoor(const Object* door, bool open);
 void testAgentHandleGlobalVar(int variable, int from, int to);
 // One event per sfall hook call. [argsJson] and [returnsJson] are JSON arrays.
 void testAgentHandleHook(int hookType, int scriptCount, const char* argsJson, const char* returnsJson);
+// One event per script error, with the script, procedure, bytecode offset and
+// opcode. Identical errors are counted: the event is sent for the first one
+// and for every power of two after it, with the running count and the first
+// and last time. A summary of repeated errors is sent when the game exits.
+void testAgentHandleScriptError(const char* message);
 void testAgentSetMainMenu(bool active);
 void testAgentSetInGame(bool active);
 

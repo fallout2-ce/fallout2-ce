@@ -552,7 +552,7 @@ static bool testAgentTeleport(const char* mapName, int tile, int elevation)
     MapTransition transition = {};
     transition.map = wmMapMatchNameToIdx(name);
     // An unknown name would open the world map instead.
-    if (static_cast<int>(transition.map) <= 0) {
+    if (static_cast<int>(transition.map) < 0) {
         return false;
     }
 
@@ -980,6 +980,92 @@ void testAgentHandleGlobalVar(int variable, int from, int to)
     testAgentSend(line.c_str());
 }
 
+struct TestAgentScriptError {
+    std::string script;
+    std::string procedure;
+    std::string parent;
+    std::string message;
+    int offset;
+    int procedureOffset;
+    int opcode;
+    int count;
+    Uint32 firstTime;
+    Uint32 lastTime;
+};
+
+static std::map<std::string, TestAgentScriptError> gTestAgentScriptErrors;
+
+static void testAgentSendScriptError(const char* name, const TestAgentScriptError& error)
+{
+    std::string line = std::string("{\"type\":\"event\",\"name\":\"") + name + "\",\"script\":";
+    testAgentAppendString(line, error.script.c_str());
+    line += ",\"proc\":";
+    testAgentAppendString(line, error.procedure.c_str());
+    line += ",\"offset\":" + std::to_string(error.offset) + ",\"procOffset\":" + std::to_string(error.procedureOffset);
+    line += ",\"opcode\":" + std::to_string(error.opcode) + ",\"parent\":";
+    testAgentAppendString(line, error.parent.c_str());
+    line += ",\"message\":";
+    testAgentAppendString(line, error.message.c_str());
+    line += ",\"count\":" + std::to_string(error.count) + ",\"first\":" + std::to_string(error.firstTime) + ",\"last\":" + std::to_string(error.lastTime) + "}\n";
+    testAgentSend(line.c_str());
+}
+
+void testAgentHandleScriptError(const char* message)
+{
+    if (!testAgentIsActive()) {
+        return;
+    }
+
+    ProgramCallSite site;
+    if (!programGetCallSite(&site)) {
+        return;
+    }
+
+    std::string text = message != nullptr ? message : "";
+    while (!text.empty() && (text.back() == '\n' || text.back() == ' ')) {
+        text.pop_back();
+    }
+    while (!text.empty() && text.front() == '\n') {
+        text.erase(text.begin());
+    }
+
+    const std::string key = std::string(site.script) + "|" + std::to_string(site.offset) + "|" + text;
+    const Uint32 now = SDL_GetTicks();
+    auto found = gTestAgentScriptErrors.find(key);
+    if (found == gTestAgentScriptErrors.end()) {
+        TestAgentScriptError error;
+        error.script = site.script;
+        error.procedure = site.procedure;
+        error.parent = site.parentScript != nullptr ? site.parentScript : "";
+        error.message = text;
+        error.offset = site.offset;
+        error.procedureOffset = site.procedureOffset;
+        error.opcode = site.opcode;
+        error.count = 0;
+        error.firstTime = now;
+        error.lastTime = now;
+        found = gTestAgentScriptErrors.emplace(key, error).first;
+    }
+
+    TestAgentScriptError& error = found->second;
+    error.count++;
+    error.lastTime = now;
+
+    // Sent for the first, second, fourth, eighth... occurrence.
+    if ((error.count & (error.count - 1)) == 0) {
+        testAgentSendScriptError("script_error", error);
+    }
+}
+
+static void testAgentSendScriptErrorSummary()
+{
+    for (const auto& entry : gTestAgentScriptErrors) {
+        if (entry.second.count > 1) {
+            testAgentSendScriptError("script_error_summary", entry.second);
+        }
+    }
+}
+
 void testAgentHandleHook(int hookType, int scriptCount, const char* argsJson, const char* returnsJson)
 {
     if (!testAgentIsActive() || !gTestAgentInGame) {
@@ -1395,6 +1481,7 @@ void testAgentInit()
 
 void testAgentExit()
 {
+    testAgentSendScriptErrorSummary();
     testAgentClose();
 }
 
@@ -1464,6 +1551,10 @@ void testAgentHandleDoor(const Object* door, bool open)
 }
 
 void testAgentHandleGlobalVar(int variable, int from, int to)
+{
+}
+
+void testAgentHandleScriptError(const char* message)
 {
 }
 

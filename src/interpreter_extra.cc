@@ -377,6 +377,10 @@ static int gGameDialogReactionOrFidget;
 static void scriptPredefinedError(Program* program, const char* name, int error)
 {
     debugPrint("Script Error: %s: op_%s: %s", program->name, name, _dbg_error_strs[error]);
+
+    char message[260];
+    snprintf(message, sizeof(message), "op_%s: %s", name, _dbg_error_strs[error]);
+    testAgentHandleScriptError(message);
 }
 
 // 0x45400C int_debug
@@ -392,6 +396,7 @@ static void scriptError(const char* format, ...)
     va_end(argptr);
 
     debugPrint("%s", string);
+    testAgentHandleScriptError(string);
 }
 
 // 0x45404C scripts_tile_is_visible

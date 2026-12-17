@@ -158,6 +158,20 @@ typedef struct Procedure {
 
 struct Program;
 
+// Where the running script is, for error reports and the test agent.
+struct ProgramCallSite {
+    const char* script;
+    const char* procedure;
+    int procedureIndex; // -1 when no procedure contains the instruction
+    int offset; // bytecode offset of the opcode being run
+    int procedureOffset; // offset of the opcode inside its procedure
+    int opcode;
+    const char* parentScript; // nullptr when the script was not called from another
+};
+
+// Fills `site` for the script that is running now. False when none is.
+bool programGetCallSite(ProgramCallSite* site);
+
 class ProgramValue {
 public:
     ProgramValue();
