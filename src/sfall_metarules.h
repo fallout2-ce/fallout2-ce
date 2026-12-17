@@ -33,7 +33,10 @@ class Program;
 
 void sfall_metarule(Program* program, int args);
 void mf_string_format(OpcodeContext& ctx);
+void sfallMetarulesReset();
 int sfallGetUnjamLocksTime();
+int sfallGetWorldmapHealTime();
+bool sfallIsQuestFailed(int gvar, int value);
 
 } // namespace fallout
 

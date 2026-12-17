@@ -1701,6 +1701,9 @@ void mf_set_dude_obj(OpcodeContext& ctx)
     Object* obj = ctx.arg(0).asObject();
     if (obj != nullptr && ProtoId(obj).objectType() == OBJ_TYPE_CRITTER) {
         gDude = obj;
+        if (!interfaceBarIsHidden()) {
+            interfaceBarRefresh();
+        }
     }
 }
 
@@ -1731,9 +1734,29 @@ void mf_set_unjam_locks_time(OpcodeContext& ctx)
     }
 }
 
+void sfallMetarulesReset()
+{
+    gSfallQuestFailureGvar = -1;
+    gSfallQuestFailureValue = 0;
+    gSfallWorldmapHealTime = 180;
+    gSfallUnjamLocksTime = 24;
+}
+
 int sfallGetUnjamLocksTime()
 {
     return gSfallUnjamLocksTime;
+}
+
+int sfallGetWorldmapHealTime()
+{
+    return gSfallWorldmapHealTime;
+}
+
+bool sfallIsQuestFailed(int gvar, int value)
+{
+    return gSfallQuestFailureGvar != -1
+        && gvar == gSfallQuestFailureGvar
+        && value >= gSfallQuestFailureValue;
 }
 
 void mf_get_map_enter_position(OpcodeContext& ctx)
