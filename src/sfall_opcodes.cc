@@ -2216,6 +2216,61 @@ static void op_remove_trait(Program* program)
     }
 }
 
+static void op_force_graphics_refresh(Program* program)
+{
+    programStackPopInteger(program);
+}
+
+static void op_get_viewport_x(Program* program)
+{
+    int x = 0;
+    int y = 0;
+    tileToScreenXY(gCenterTile, &x, &y);
+    programStackPushInteger(program, x);
+}
+
+static void op_get_viewport_y(Program* program)
+{
+    int x = 0;
+    int y = 0;
+    tileToScreenXY(gCenterTile, &x, &y);
+    programStackPushInteger(program, y);
+}
+
+static void op_set_viewport_x(Program* program)
+{
+    int targetX = programStackPopInteger(program);
+    int x = 0;
+    int y = 0;
+    tileToScreenXY(gCenterTile, &x, &y);
+    int tile = tileFromScreenXY(targetX, y, gElevation);
+    if (tile != -1) {
+        tileSetCenter(tile, TILE_SET_CENTER_REFRESH_WINDOW);
+    }
+}
+
+static void op_set_viewport_y(Program* program)
+{
+    int targetY = programStackPopInteger(program);
+    int x = 0;
+    int y = 0;
+    tileToScreenXY(gCenterTile, &x, &y);
+    int tile = tileFromScreenXY(x, targetY, gElevation);
+    if (tile != -1) {
+        tileSetCenter(tile, TILE_SET_CENTER_REFRESH_WINDOW);
+    }
+}
+
+static void op_get_last_attacker(Program* program)
+{
+    Object* critter = static_cast<Object*>(programStackPopPointer(program));
+    if (critter != nullptr && ProtoId(critter).objectType() == OBJ_TYPE_CRITTER) {
+        programStackPushPointer(program, critter->data.critter.combat.whoHitMe);
+    } else {
+        programStackPushInteger(program, 0);
+    }
+}
+
 static void op_graphics_funcs_available(Program* program)
 {
     programStackPushInteger(program, 0);
@@ -2665,6 +2720,7 @@ void sfallOpcodesInit()
     // 0x81ad - int get_shader_version()
     // 0x81ae - void set_shader_mode(int mode)
     // 0x81b0 - void force_graphics_refresh(bool enabled)
+    interpreterRegisterOpcode(0x81B0, op_force_graphics_refresh);
     // 0x81b1 - int get_shader_texture(int ID, int texture)
     // 0x81b2 - void set_shader_texture(int ID, string param, int texID)
 
@@ -2834,9 +2890,13 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8241, op_get_npc_level);
 
     // 0x81a6 - int get_viewport_x()
+    interpreterRegisterOpcode(0x81A6, op_get_viewport_x);
     // 0x81a7 - int get_viewport_y()
+    interpreterRegisterOpcode(0x81A7, op_get_viewport_y);
     // 0x81a8 - void set_viewport_x(int view_x)
+    interpreterRegisterOpcode(0x81A8, op_set_viewport_x);
     // 0x81a9 - void set_viewport_y(int view_y)
+    interpreterRegisterOpcode(0x81A9, op_set_viewport_y);
 
     // 0x81ac - int   get_ini_setting(string setting)
     interpreterRegisterOpcode(0x81AC, op_get_ini_setting);
@@ -3099,6 +3159,7 @@ void sfallOpcodesInit()
 
     // 0x8248 - object get_last_target(object critter)
     // 0x8249 - object get_last_attacker(object critter)
+    interpreterRegisterOpcode(0x8249, op_get_last_attacker);
     // 0x824a - void block_combat(int enable)
 
     // 0x824b - int tile_under_cursor()
