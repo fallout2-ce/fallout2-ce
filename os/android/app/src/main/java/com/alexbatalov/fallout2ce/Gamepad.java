@@ -4,11 +4,13 @@ import android.app.Activity;
 import android.content.SharedPreferences;
 import android.hardware.input.InputManager;
 import android.os.Handler;
+import android.os.Looper;
+import android.util.SparseIntArray;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.widget.Toast;
-import android.util.SparseIntArray;
+
 import org.libsdl.app.SDLActivity;
 
 import static android.view.KeyEvent.*;
@@ -25,6 +27,18 @@ final class Gamepad implements InputManager.InputDeviceListener {
     private static final int GUIDE = 64;
     private static final int SETTINGS = 128;
 
+    private static final int NO_DEVICE = Integer.MIN_VALUE;
+    private static final int SELECT_HOLD_MS = 650;
+    private static final int HAT_DELAY_MS = 360;
+    private static final int HAT_REPEAT_MS = 110;
+    private static final String PREF_SWAP = "swap";
+    private static final String PREF_SYMBOLS = "hudSymbols";
+    private static final String PREF_DEADZONE = "dead";
+
+    // Hat and key events can arrive independently for the same direction.
+    private static final int HAT_LEFT = -1;
+    private static final int HAT_RIGHT = -2;
+
     private static native void configure(boolean swap, boolean symbols, int deadzone);
     private static native void setConnected(boolean connected);
     private static native void clearInput();
@@ -32,45 +46,62 @@ final class Gamepad implements InputManager.InputDeviceListener {
         int buttons, int wheel, boolean precision);
 
     private final Activity activity;
+    private final InputManager inputManager;
+    private final SharedPreferences preferences;
     private final SparseIntArray heldKeys = new SparseIntArray();
-    private final Handler handler = new Handler();
+    private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable showSettings = this::openSettings;
-
-    private void openSettings() {
-        if (select && activity.hasWindowFocus()) {
-            select = false;
-            send(SETTINGS, 0);
-        }
-    }
 
     private float x, y, lx, ly;
     private int hat;
     private final Runnable repeatHat = new Runnable() {
         @Override public void run() {
-            if (hat == 0) return;
+            if (hat == 0 || !acceptsInput()) return;
             send(0, hat);
-            handler.postDelayed(this, 110);
+            handler.postDelayed(this, HAT_REPEAT_MS);
         }
     };
-    private int analog, digital, device = Integer.MIN_VALUE;
-    private boolean precision, select;
+    private int analog, digital, device = NO_DEVICE;
+    private boolean precision, select, resumed;
 
     Gamepad(Activity activity) {
         this.activity = activity;
-        SharedPreferences prefs = activity.getSharedPreferences("gamepad", 0);
-        configure(prefs.getBoolean("swap", false), prefs.getBoolean("hudSymbols", true),
-            prefs.getInt("dead", 16));
+        inputManager = activity.getSystemService(InputManager.class);
+        preferences = activity.getSharedPreferences("gamepad", Activity.MODE_PRIVATE);
+        configure(preferences.getBoolean(PREF_SWAP, false),
+                preferences.getBoolean(PREF_SYMBOLS, true),
+                preferences.getInt(PREF_DEADZONE, 16));
     }
 
-    void listen(boolean active) {
-        InputManager manager = activity.getSystemService(InputManager.class);
-        if (active) {
-            manager.registerInputDeviceListener(this, handler);
-            refreshDevices();
-        } else {
-            manager.unregisterInputDeviceListener(this);
-            reset();
+    private void openSettings() {
+        if (select && acceptsInput()) {
+            select = false;
+            send(SETTINGS, 0);
         }
+    }
+
+    void saveSettings(boolean swap, boolean symbols, int deadzone) {
+        preferences.edit()
+                .putBoolean(PREF_SWAP, swap)
+                .putBoolean(PREF_SYMBOLS, symbols)
+                .putInt(PREF_DEADZONE, deadzone)
+                .apply();
+    }
+
+    void onResume() {
+        resumed = true;
+        inputManager.registerInputDeviceListener(this, handler);
+        refreshDevices();
+    }
+
+    void onPause() {
+        resumed = false;
+        inputManager.unregisterInputDeviceListener(this);
+        reset();
+    }
+
+    private boolean acceptsInput() {
+        return resumed && activity.hasWindowFocus();
     }
 
     private void refreshDevices() {
@@ -116,7 +147,7 @@ final class Gamepad implements InputManager.InputDeviceListener {
         heldKeys.clear();
         x = y = lx = ly = 0;
         analog = digital = 0;
-        device = Integer.MIN_VALUE;
+        device = NO_DEVICE;
         clearInput();
     }
 
@@ -128,36 +159,42 @@ final class Gamepad implements InputManager.InputDeviceListener {
         return v >= ((analog & bit) == 0 ? .38f : .20f) ? bit : 0;
     }
 
-    boolean motion(MotionEvent e) {
-        if (!e.isFromSource(InputDevice.SOURCE_JOYSTICK) || e.getAction() != ACTION_MOVE) return false;
+    boolean handleMotionEvent(MotionEvent e) {
+        if (!acceptsInput() || !e.isFromSource(InputDevice.SOURCE_JOYSTICK) || e.getAction() != ACTION_MOVE) return false;
         useDevice(e.getDeviceId());
         x = e.getAxisValue(AXIS_Z);
         y = e.getAxisValue(AXIS_RZ);
         lx = e.getAxisValue(AXIS_X);
         ly = e.getAxisValue(AXIS_Y);
-        int horizontal = Math.round(e.getAxisValue(AXIS_HAT_X));
-        forwardKey(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_LEFT, horizontal < 0);
-        forwardKey(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, horizontal > 0);
-        int direction = -Math.round(e.getAxisValue(AXIS_HAT_Y));
-        if (hat != direction) {
-            handler.removeCallbacks(repeatHat);
-            hat = direction;
-            if (hat != 0) {
-                send(0, hat);
-                handler.postDelayed(repeatHat, 360);
-            }
+        updateHat(Math.round(e.getAxisValue(AXIS_HAT_X)), -Math.round(e.getAxisValue(AXIS_HAT_Y)));
+        updateTriggers(e);
+        send(0, 0);
+        return true;
+    }
+
+    private void updateHat(int horizontal, int direction) {
+        forwardKey(HAT_LEFT, KEYCODE_DPAD_LEFT, horizontal < 0);
+        forwardKey(HAT_RIGHT, KEYCODE_DPAD_RIGHT, horizontal > 0);
+        if (hat == direction) return;
+        handler.removeCallbacks(repeatHat);
+        hat = direction;
+        if (hat != 0) {
+            send(0, hat);
+            handler.postDelayed(repeatHat, HAT_DELAY_MS);
         }
+    }
+
+    private void updateTriggers(MotionEvent e) {
         // A single trigger can produce both a digital key and two axis aliases.
         for (int i = 0; i <= e.getHistorySize(); i++) {
             int next = trigger(Math.max(axis(e, AXIS_RTRIGGER, i), axis(e, AXIS_GAS, i)), PRIMARY)
                 | trigger(Math.max(axis(e, AXIS_LTRIGGER, i), axis(e, AXIS_BRAKE, i)), SECONDARY);
             if (analog != next) {
                 analog = next;
-                send(0, 0);
+                // Keep short taps between samples. The caller publishes the final state.
+                if (i < e.getHistorySize()) send(0, 0);
             }
         }
-        send(0, 0);
-        return true;
     }
 
     private float axis(MotionEvent e, int axis, int i) {
@@ -174,10 +211,13 @@ final class Gamepad implements InputManager.InputDeviceListener {
         }
     }
 
-    boolean key(KeyEvent e) {
+    boolean handleKeyEvent(KeyEvent e) {
+        if (!acceptsInput()) return false;
         int code = e.getKeyCode();
-        if (!KeyEvent.isGamepadButton(code) && !e.isFromSource(InputDevice.SOURCE_GAMEPAD)
-            && (e.getDevice() == null || !e.getDevice().supportsSource(InputDevice.SOURCE_JOYSTICK))) return false;
+        if (!KeyEvent.isGamepadButton(code) && !e.isFromSource(InputDevice.SOURCE_GAMEPAD)) {
+            InputDevice input = e.getDevice();
+            if (input == null || !input.supportsSource(InputDevice.SOURCE_JOYSTICK)) return false;
+        }
         useDevice(e.getDeviceId());
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         boolean first = down && e.getRepeatCount() == 0;
@@ -193,13 +233,13 @@ final class Gamepad implements InputManager.InputDeviceListener {
             if (first) {
                 precision = !precision;
                 send(0, 0);
-                Toast.makeText(activity, precision ? "Precision cursor" : "Normal cursor", Toast.LENGTH_SHORT).show();
+                Toast.makeText(activity, precision ? R.string.cursor_precision : R.string.cursor_normal, Toast.LENGTH_SHORT).show();
             }
             break;
         case KEYCODE_BUTTON_SELECT:
             if (first) {
                 select = true;
-                handler.postDelayed(showSettings, 650);
+                handler.postDelayed(showSettings, SELECT_HOLD_MS);
             } else if (!down && select) {
                 handler.removeCallbacks(showSettings);
                 select = false;
@@ -229,5 +269,4 @@ final class Gamepad implements InputManager.InputDeviceListener {
         }
         return true;
     }
-
 }
