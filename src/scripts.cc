@@ -480,7 +480,9 @@ int _scriptsCheckGameEvents(GameMovie* moviePtr, int window)
     bool endgame = false;
     bool adjustRep = false;
 
-    if (!contentConfigGetBoolWithSfallFallback(CONTENT_CONFIG_MISC_SECTION, "disable_arroyo_events", "DisableArroyoEvents")) {
+    bool disableArroyoEvents;
+    configGetBool(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "disable_arroyo_events", &disableArroyoEvents, false);
+    if (!disableArroyoEvents) {
         int day = gGameTime / GAME_TIME_TICKS_PER_DAY;
 
         if (gameGetGlobalVar(GVAR_ENEMY_ARROYO)) {

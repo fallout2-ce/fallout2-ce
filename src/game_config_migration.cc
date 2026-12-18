@@ -258,6 +258,8 @@ namespace {
         { kSfallMisc, "DialogueFix", CONTENT_CONFIG_DIALOG_SECTION, "no_exit_hotkey", "1" },
         { kSfallMisc, "DialogGenderWords", CONTENT_CONFIG_DIALOG_SECTION, "gender_words", "0" },
         { kSfallMisc, "StartGDialogFix", CONTENT_CONFIG_DIALOG_SECTION, "start_gdialog_fix", "0" },
+        // [misc]
+        { kSfallMisc, "DisableArroyoEvents", CONTENT_CONFIG_MISC_SECTION, "disable_arroyo_events", "0" },
         // [main_menu]
         { kSfallMisc, "VersionString", CONTENT_CONFIG_MAIN_MENU_SECTION, "version_string" },
         { kSfallMisc, "MainMenuFontColour", CONTENT_CONFIG_MAIN_MENU_SECTION, "font_color", "0" },
@@ -308,6 +310,7 @@ namespace {
         // [worldmap]
         { kSfallMisc, "TownMapHotkeysFix", CONTENT_CONFIG_WORLDMAP_SECTION, "town_map_hotkeys_fix", "1" },
         { kSfallMisc, "DisableHorrigan", CONTENT_CONFIG_WORLDMAP_SECTION, "disable_horrigan", "0" },
+        { kSfallMisc, "DisableSpecialAreas", CONTENT_CONFIG_WORLDMAP_SECTION, "disable_special_areas", "0" },
         { kSfallMisc, "CityRepsList", CONTENT_CONFIG_WORLDMAP_SECTION, "city_reputation_list" },
         { kSfallInterface, "WorldMapTravelMarkers", CONTENT_CONFIG_WORLDMAP_SECTION, "trail_markers", "0" },
         { kSfallInterface, "WorldMapTerrainInfo", CONTENT_CONFIG_WORLDMAP_SECTION, "terrain_info", "0" },
@@ -412,17 +415,6 @@ static bool contentConfigMigrateFromSfall(Config* sfallConfig, const char* conte
         configSetInt(migratedConfig.get(), CONTENT_CONFIG_WORLDMAP_SECTION, "travel_delay", travelDelay);
         migrated = true;
     }
-
-    auto migrateFlag = [&](const char* sfallKey, const char* section, const char* key) {
-        bool enabled;
-        if (!gameConfigHasKey(&gContentConfig, section, key)
-            && configGetBool(sfallConfig, kSfallMisc, sfallKey, &enabled) && enabled
-            && configSetBool(migratedConfig.get(), section, key, true)) {
-            migrated = true;
-        }
-    };
-    migrateFlag("DisableArroyoEvents", CONTENT_CONFIG_MISC_SECTION, "disable_arroyo_events");
-    migrateFlag("DisableSpecialAreas", CONTENT_CONFIG_WORLDMAP_SECTION, "disable_special_areas");
 
     // Migrate start date/time only when explicitly set (not the sfall -1 sentinel).
     auto migrateStartInt = [&](const char* sfallKey, const char* targetKey, int defaultValue) {

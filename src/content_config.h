@@ -27,7 +27,6 @@ extern Config gContentConfig;
 // Initialize content config and try to load it from file.
 void contentConfigInit();
 void contentConfigExit();
-bool contentConfigGetBoolWithSfallFallback(const char* section, const char* key, const char* sfallKey);
 
 } // namespace fallout
 
