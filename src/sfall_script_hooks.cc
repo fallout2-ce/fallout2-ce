@@ -5,6 +5,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "animation_defs.h"
@@ -13,6 +14,7 @@
 #include "game.h"
 #include "interface.h"
 #include "interpreter_extra.h"
+#include "map.h"
 #include "queue.h"
 #include "random.h"
 #include "scripts.h"
@@ -182,8 +184,67 @@ static std::string hookValueToJson(const ScriptHookValue& value)
     return std::to_string(value.asInt());
 }
 
+struct PerceptionTelemetryKey {
+    const Object* watcher;
+    const Object* target;
+    int type;
+
+    bool operator==(const PerceptionTelemetryKey& other) const
+    {
+        return watcher == other.watcher && target == other.target && type == other.type;
+    }
+};
+
+struct PerceptionTelemetryKeyHash {
+    size_t operator()(const PerceptionTelemetryKey& key) const
+    {
+        size_t h1 = std::hash<const void*>{}(key.watcher);
+        size_t h2 = std::hash<const void*>{}(key.target);
+        size_t h3 = std::hash<int>{}(key.type);
+        return h1 ^ (h2 << 1) ^ (h3 << 2);
+    }
+};
+
+static bool shouldEmitHookToTestAgent(HookType hookType, int scriptCount, const ScriptHookValue* args, int numArgs)
+{
+    // HOOK_WITHINPERCEPTION is polled on every AI tick by Fallout 2. Keep the real hook
+    // running on every call for mod scripts, but only emit test-agent telemetry when:
+    //   - a mod script is actively hooked on HOOK_WITHINPERCEPTION (scriptCount > 0), or
+    //   - this (watcher, target, type) pair is seen for the first time on the current map/elevation, or
+    //   - its perception result changed (e.g. entered or left perception range).
+    if (hookType != HOOK_WITHINPERCEPTION || scriptCount > 0 || numArgs < 4) {
+        return true;
+    }
+
+    static std::unordered_map<PerceptionTelemetryKey, int, PerceptionTelemetryKeyHash> lastResults;
+    static int lastMap = -1;
+    static int lastElevation = -1;
+
+    int curMap = static_cast<int>(mapGetCurrentMap());
+    int curElev = static_cast<int>(gElevation);
+    if (curMap != lastMap || curElev != lastElevation) {
+        lastResults.clear();
+        lastMap = curMap;
+        lastElevation = curElev;
+    }
+
+    PerceptionTelemetryKey key { args[0].asObject(), args[1].asObject(), args[3].asInt() };
+    int result = args[2].asInt();
+    auto it = lastResults.find(key);
+    if (it != lastResults.end() && it->second == result) {
+        return false;
+    }
+    lastResults[key] = result;
+    return true;
+}
+
 void ScriptHookCall::reportToTestAgent() const
 {
+    int scriptCount = static_cast<int>(scriptHooks[_hookType].size() + scriptHooksSpec[_hookType].size());
+    if (!shouldEmitHookToTestAgent(_hookType, scriptCount, _args, _numArgs)) {
+        return;
+    }
+
     std::string args = "[";
     for (int index = 0; index < _numArgs; index++) {
         args += (index > 0 ? "," : "") + hookValueToJson(_args[index]);
@@ -196,7 +257,6 @@ void ScriptHookCall::reportToTestAgent() const
     }
     returns += "]";
 
-    int scriptCount = static_cast<int>(scriptHooks[_hookType].size() + scriptHooksSpec[_hookType].size());
     testAgentHandleHook(static_cast<int>(_hookType), scriptCount, args.c_str(), returns.c_str());
 }
 
