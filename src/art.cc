@@ -701,7 +701,7 @@ char* FrmId::buildPathRaw(int fid, char* path)
     } else if (objectType == OBJ_TYPE_HEAD) {
         char headSuffix = _head2[animType];
         if (headSuffix == 'f') {
-            snprintf(path, COMPAT_MAX_PATH, "%s%s%s\\%s%c%c%d.frm", _cd_path_base, "art\\", gArtListDescriptions[OBJ_TYPE_HEAD].name, gArtListDescriptions[OBJ_TYPE_HEAD].fileNames + fileNameOffset, _head1[animType], 102, weaponCode);
+            snprintf(path, COMPAT_MAX_PATH, "%s%s%s\\%s%c%c%d.frm", _cd_path_base, "art\\", gArtListDescriptions[OBJ_TYPE_HEAD].name, gArtListDescriptions[OBJ_TYPE_HEAD].fileNames + fileNameOffset, _head1[animType], 102, static_cast<int>(weaponCode));
         } else {
             snprintf(path, COMPAT_MAX_PATH, "%s%s%s\\%s%c%c.frm", _cd_path_base, "art\\", gArtListDescriptions[OBJ_TYPE_HEAD].name, gArtListDescriptions[OBJ_TYPE_HEAD].fileNames + fileNameOffset, _head1[animType], headSuffix);
         }
