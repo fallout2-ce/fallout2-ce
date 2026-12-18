@@ -33,6 +33,7 @@
 #include <lodepng.h>
 
 #include "animation.h"
+#include "audio_engine.h"
 #include "character_editor.h"
 #include "combat.h"
 #include "critter.h"
@@ -58,6 +59,7 @@
 #include "settings.h"
 #include "skill.h"
 #include "stat.h"
+#include "win32.h"
 #include "svga.h"
 #include "tile.h"
 #include "trait.h"
@@ -69,6 +71,8 @@ static bool gTestAgentMainMenu;
 static bool gTestAgentInGame;
 // A person is playing: real input is let through.
 static bool gTestAgentManual;
+// An injected click is running. It owns the mouse, also in manual mode.
+static bool gTestAgentClicking;
 static bool gTestAgentHidesWindow;
 #ifdef _WIN32
 static HWND gTestAgentWindow;
@@ -109,7 +113,7 @@ bool testAgentIsActive()
 
 bool testAgentControlsInput()
 {
-    return testAgentIsActive() && !gTestAgentManual;
+    return testAgentIsActive() && (!gTestAgentManual || gTestAgentClicking);
 }
 
 void testAgentSetMainMenu(bool active)
@@ -748,6 +752,7 @@ static void testAgentSendToward(int tile)
 static void testAgentStartPhase(TestAgentActionPhase phase)
 {
     gTestAgentActionPhase = phase;
+    gTestAgentClicking = true;
     gTestAgentPhaseStart = SDL_GetTicks();
     gTestAgentIdleSince = 0;
 }
@@ -810,6 +815,7 @@ static void testAgentAdvanceAction()
     }
     line += "}\n";
     gTestAgentActionPhase = TestAgentActionPhase::None;
+    gTestAgentClicking = false;
     testAgentSend(line.c_str());
 }
 
