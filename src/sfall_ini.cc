@@ -16,10 +16,10 @@
 
 namespace fallout {
 
-// The max length of `fileName` chunk in the triplet.
+// Buffer size for the file name, including the terminator.
 static constexpr size_t kFileNameMaxSize = 63;
 
-// The max length of `section` chunk in the triplet.
+// Buffer size for the section name, including the terminator.
 static constexpr size_t kSectionMaxSize = 32;
 
 // Special .ini file names which are accessed without adding base path.
@@ -58,7 +58,7 @@ static const char* parse_ini_triplet(const char* triplet, char* fileName, char* 
     }
 
     size_t fileNameLength = fileNameSectionSep - triplet;
-    if (fileNameLength > kFileNameMaxSize) {
+    if (fileNameLength >= kFileNameMaxSize) {
         return nullptr;
     }
 
@@ -68,7 +68,7 @@ static const char* parse_ini_triplet(const char* triplet, char* fileName, char* 
     }
 
     size_t sectionLength = sectionKeySep - fileNameSectionSep - 1;
-    if (sectionLength > kSectionMaxSize) {
+    if (sectionLength >= kSectionMaxSize) {
         return nullptr;
     }
 
