@@ -67,6 +67,8 @@ namespace fallout {
 
 static bool gTestAgentMainMenu;
 static bool gTestAgentInGame;
+// A person is playing: real input is let through.
+static bool gTestAgentManual;
 static bool gTestAgentHidesWindow;
 #ifdef _WIN32
 static HWND gTestAgentWindow;
@@ -103,6 +105,11 @@ void testAgentParseArguments(int argc, char** argv)
 bool testAgentIsActive()
 {
     return gTestAgentPort != 0;
+}
+
+bool testAgentControlsInput()
+{
+    return testAgentIsActive() && !gTestAgentManual;
 }
 
 void testAgentSetMainMenu(bool active)
@@ -1739,6 +1746,29 @@ static void testAgentHandleCommand(const char* command)
         return;
     }
 
+    int manual;
+    if (sscanf(command, "{\"cmd\":\"control\",\"manual\":%d}", &manual) == 1) {
+        gTestAgentManual = manual != 0;
+        gTestAgentMouse.leftButton = false;
+        gTestAgentMouse.rightButton = false;
+        if (gTestAgentManual) {
+            if (gTestAgentWindow != nullptr) {
+                SetWindowLongPtrA(gTestAgentWindow, GWL_EXSTYLE, GetWindowLongPtrA(gTestAgentWindow, GWL_EXSTYLE) & ~WS_EX_NOACTIVATE);
+                // Raise above other windows without keeping it topmost.
+                SetWindowPos(gTestAgentWindow, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+                SetWindowPos(gTestAgentWindow, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+                SetForegroundWindow(gTestAgentWindow);
+            }
+        } else {
+            // Focus events are ignored again, so do not stay paused or locked.
+            gProgramIsActive = true;
+            audioEngineResume();
+        }
+        mouseDeviceInitMode();
+        testAgentSend(gTestAgentManual ? "{\"type\":\"control\",\"manual\":true}\n" : "{\"type\":\"control\",\"manual\":false}\n");
+        return;
+    }
+
     if (strcmp(command, "{\"cmd\":\"loaded\"}") == 0) {
         // From here the user may click the window to the front.
         if (gTestAgentWindow != nullptr) {
@@ -2058,7 +2088,7 @@ static void testAgentTick()
     }
 
     // Any key ends a movie.
-    if (screen != gTestAgentLastScreen && gameMovieIsPlaying()) {
+    if (!gTestAgentManual && screen != gTestAgentLastScreen && gameMovieIsPlaying()) {
         enqueueInputEvent(KEY_ESCAPE);
     }
 

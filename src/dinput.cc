@@ -107,7 +107,7 @@ bool mouseDeviceGetData(MouseData* mouseState)
     // TODO: Move mouse events processing into `GNW95_process_message` and
     // update mouse position manually.
     SDL_PumpEvents();
-    if (testAgentIsActive()) {
+    if (testAgentControlsInput()) {
         *mouseState = {};
         if (!mouseDeviceUsesRelativeMode()) {
             bool leftButton;
@@ -143,7 +143,7 @@ bool mouseDeviceGetData(MouseData* mouseState)
 SDL_Point mouseDeviceSamplePosition()
 {
     SDL_Point point;
-    if (testAgentIsActive()) {
+    if (testAgentControlsInput()) {
         bool leftButton;
         bool rightButton;
         testAgentGetMouse(&point.x, &point.y, &leftButton, &rightButton);
@@ -251,7 +251,7 @@ void mouseDeviceRefreshWindowMapping()
 
 void mouseDeviceSetLogicalPosition(int x, int y)
 {
-    if (testAgentIsActive()
+    if (testAgentControlsInput()
         || mouseDeviceUsesRelativeMode()
         || gSdlWindow == nullptr
         || mouseWindowMappingLogicalWidth <= 0

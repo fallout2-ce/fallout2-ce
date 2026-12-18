@@ -21,6 +21,10 @@ void testAgentParseArguments(int argc, char** argv);
 // keyboard.
 bool testAgentIsActive();
 
+// True while the agent owns mouse and keyboard. False without an agent, and
+// after the driver hands the game to a person ("control" command).
+bool testAgentControlsInput();
+
 // Connects to the driver. Call once the game is initialized.
 void testAgentInit();
 void testAgentExit();
