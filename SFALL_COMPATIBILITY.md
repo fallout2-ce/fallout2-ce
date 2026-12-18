@@ -24,7 +24,7 @@ CE reads the file selected by `[Misc] ElevatorsFile` in `ddraw.ini`. Elevator se
 
 To use a custom definition's `MainFrm`, `ButtonsFrm`, and `ButtonCount`, set `Image` to its own section number. A new presentation defaults to two buttons; specifying `ButtonCount` permits two to four. When `Image` selects another presentation, that presentation's count takes precedence over the requested elevator's `ButtonCount`.
 
-CE supports an optional `Keys` override on each elevator section. For example, `Keys=G,1,2` assigns those shortcuts to the three buttons from top to bottom. Supply one distinct, case-sensitive printable ASCII character per button, separated by commas. An invalid list logs a warning and leaves the built-in shortcuts selected by `Image` in effect. Sfall ignores `Keys`.
+CE supports an optional `ButtonKeys` override on each elevator section. For example, `ButtonKeys=G,1,2` assigns those shortcuts to the three buttons from top to bottom. Supply one distinct, case-sensitive printable ASCII character per button, separated by commas. An invalid list logs a warning and leaves the built-in shortcuts selected by `Image` in effect. Sfall versions without `ButtonKeys` support ignore the setting.
 
 ## Settings (ddraw.ini → fallout2.cfg / game.cfg)
 

@@ -725,10 +725,10 @@ static int elevatorGetLevelFromEscKey(int elevator, int map)
     return -1;
 }
 
-static void elevatorLoadKeys(Config* config, const char* section, int elevator)
+static void elevatorLoadButtonKeys(Config* config, const char* section, int elevator)
 {
     char* value;
-    if (!configGetString(config, section, "Keys", &value)) {
+    if (!configGetString(config, section, "ButtonKeys", &value)) {
         return;
     }
 
@@ -736,7 +736,7 @@ static void elevatorLoadKeys(Config* config, const char* section, int elevator)
     int keyCount = keys.empty() ? 0 : 1 + static_cast<int>(std::count(keys.begin(), keys.end(), ','));
     if (keyCount != gElevatorLevels[elevator]) {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
-            "Elevator [%s]: ignoring Keys with %d entries, expected %d for the configured levels.",
+            "Elevator [%s]: ignoring ButtonKeys with %d entries, expected %d for the configured levels.",
             section, keyCount, gElevatorLevels[elevator]);
         return;
     }
@@ -752,7 +752,7 @@ static void elevatorLoadKeys(Config* config, const char* section, int elevator)
             || key[first] <= KEY_SPACE || key[first] > KEY_TILDE
             || std::find(shortcuts.begin(), shortcuts.begin() + index, key[first]) != shortcuts.begin() + index) {
             SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
-                "Elevator [%s]: ignoring Keys because each button needs a distinct printable character.",
+                "Elevator [%s]: ignoring ButtonKeys because each button needs a distinct printable character.",
                 section);
             return;
         }
@@ -814,7 +814,7 @@ static void elevatorsLoadConfig(Config* elevatorsConfig)
         gElevatorLevels[index] = configuredLevels[type];
         gElevatorLevelLabels[index] = defaultElevatorLevelLabels[type];
         snprintf(sectionKey, sizeof(sectionKey), "%d", index);
-        elevatorLoadKeys(elevatorsConfig, sectionKey, index);
+        elevatorLoadButtonKeys(elevatorsConfig, sectionKey, index);
     }
 }
 
