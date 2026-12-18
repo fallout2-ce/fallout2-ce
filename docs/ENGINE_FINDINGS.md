@@ -1,63 +1,79 @@
 # Engine Findings Ledger
 
-Durable record of engine bugs, crashes, and behavioral edge cases discovered by the automated test suite (`jookoi-fallout2-testrunner`, `npm run test:ce`).
+Plain-English record of real engine bugs, crashes, and edge cases caught by our automated test suite (`jookoi-fallout2-testrunner`, `npm run test:ce`).
 
-Every entry explicitly separates **Upstream CE (`fallout2-ce/fallout2-ce`)** status from **This Fork (`jookoi-fallout2-ce-forked`, `test-agent` branch)** status so contributors can tell immediately:
-- Which issues still exist in upstream `fallout2-ce` and are ready for an upstream PR
-- Which issues are already fixed on this fork (kept as historical reference + regression tests)
-- Which issues only ever existed on this fork (`test-agent` or fork parity additions)
+This document answers three questions at a glance:
+1. **What actually broke** for a player or modder?
+2. **Is it still broken in upstream `fallout2-ce/fallout2-ce`**, or was it only on our fork?
+3. **Is it already fixed and covered by a regression test?**
 
-## Summary Matrix
+## Quick Overview
 
-| ID | Summary | Origin (`fallout2-ce/fallout2-ce`) | This Fork (`test-agent`) | Classification |
+| ID | Plain-English Problem | Upstream `fallout2-ce` | This Fork (`test-agent`) | Action |
 |---|---|---|---|---|
-| [EF-001](#ef-001-metarule2_explosions-ssl-vm-stack-underflow-crash-0xe06d7363) | `metarule2_explosions` missing stack push (`0xE06D7363` crash) | **Present (unfixed upstream)** | **Fixed & verified** | Upstream bug fixed on fork (upstream PR candidate) |
-| [EF-002](#ef-002-hook_withinperception-23-telemetry-flood-in-test_agent) | `HOOK_WITHINPERCEPTION (23)` floods `test_agent` logs | **Not applicable** (`test_agent` is fork-only) | **Fixed & verified** (9,587 -> 115 calls) | Fork-only historical fix |
-| [EF-003](#ef-003-is_iface_tag_active1--2-disagrees-with-show_iface_tag1--2-s2-06) | `show/hide/is_iface_tag_active` for Poisoned (`1`) and Radiated (`2`) | **Present (unimplemented upstream)** | **Fixed & verified** | Fork sfall-parity fix (upstream PR candidate) |
-| [EF-004](#ef-004-set_xp_mod-uses-round-half-to-even-stdlrintf) | `set_xp_mod` uses IEEE round-half-to-even (`std::lrintf`) | **Not applicable** (`set_xp_mod` is fork-only) | **Documented** | Fork behavior note |
-| [EF-005](#ef-005-wield_obj_critterdude_obj--inside-hook_ondeath-deadlocks-combat-animation-queue) | `wield_obj_critter(dude_obj, ...)` inside `HOOK_ONDEATH` deadlocks combat | **Present (unfixed upstream)** | **Documented** (worked around in tests) | Upstream + fork open limitation |
+| **EF-001** | Calling `set_dynamite_damage`, `set_plastic_damage`, or `set_explosion_max_targets` crashes the game immediately (`0xE06D7363`). | **Still broken** | **Fixed & verified** (`5b362ff7`) | Ready for upstream PR |
+| **EF-003** | Turning on the Poisoned (`1`) or Radiated (`2`) HUD tag from a script did nothing on a healthy player and reported inactive. | **Still missing** | **Fixed & verified** (`5b362ff7`) | Upstream PR candidate |
+| **EF-002** | Entering a town flooded `test_agent` logs with ~9,600 identical perception lines. | **Not applicable** (`test_agent` is fork-only) | **Fixed & verified** (`b5c77a7a`, down to ~60-120 lines) | Historical reference |
+| **EF-005** | Equipping a weapon on the player inside `HOOK_ONDEATH` freezes combat permanently. | **Still broken** | **Open** (avoided in tests via `HOOK_COMBATTURN`) | Investigate / upstream bug |
+| **EF-004** | `set_xp_mod` rounds half-values to even (`15 * 1.5 = 22`, `13 * 1.5 = 20`). | **Not applicable** (fork parity feature) | **Documented** | Check sfall rounding if upstreamed |
 
 ---
 
-## EF-001: `metarule2_explosions` SSL VM stack underflow crash (`0xE06D7363`)
+## EF-001: Explosives tuning opcodes crash the game immediately
 
-- **Origin (`fallout2-ce/fallout2-ce`) status:** Present (unfixed upstream)
-- **This fork (`test-agent`) status:** Fixed (`src/sfall_opcodes.cc:1623-1637`)
-- **Upstream PR candidate:** Yes (pure CE fix, zero `test_agent` dependency)
-- **Symptom:** Calling `set_dynamite_damage`, `set_plastic_damage`, or `set_explosion_max_targets` from SSL crashes `fallout2-ce.exe` with unhandled C++ exception `0xE06D7363` (`3765269347`, `test-agent-crash.dmp`).
-- **Root cause:** `metarule2_explosions` (`op_explosions_metarule`) is a value-returning opcode, so `sslc` emits a `POP` after every call. Cases `EXPL_SET_DYNAMITE_EXPLOSION_DAMAGE`, `EXPL_SET_PLASTIC_EXPLOSION_DAMAGE`, and `EXPL_SET_EXPLOSION_MAX_TARGET` (plus unknown `default`) omitted `programStackPushInteger(program, 0)`, underflowing the SSL VM stack.
-- **Fix:** Push `0` onto the program stack in those three cases and in `default:`.
-- **Regression test:** `specs/fork-features/gl_f2ce.ssl` (`run_combat_range_setup`) calls `set_explosion_max_targets(6)`, `set_dynamite_damage(30, 50)`, `set_plastic_damage(40, 80)`, and asserts `get_explosion_damage(51)` returns `[30, 50]`.
+- **Origin (`fallout2-ce/fallout2-ce`):** Still broken (unfixed upstream)
+- **This fork (`test-agent`):** Fixed & verified in `5b362ff7`
+- **Upstream PR candidate:** Yes (pure CE fix, zero `test_agent` code)
 
-## EF-002: `HOOK_WITHINPERCEPTION (23)` telemetry flood in `test_agent`
+**What happened:** Whenever a mod script called `set_dynamite_damage`, `set_plastic_damage`, or `set_explosion_max_targets`, the game crashed immediately with an unhandled C++ exception (`0xE06D7363`, `test-agent-crash.dmp`).
 
-- **Origin (`fallout2-ce/fallout2-ce`) status:** Not applicable (`test_agent` exists only on this fork)
-- **This fork (`test-agent`) status:** Fixed (`src/sfall_script_hooks.cc`, `shouldEmitHookToTestAgent`) — historical reference
-- **Upstream PR candidate:** No (`dev-only` fork feature)
-- **Symptom:** Entering a populated town map such as Klamath Downtown (`kladwtwn.map`) emitted ~9,600 identical `hook: 23` (`scripts: 0`) JSON lines over TCP, drowning `session.jsonl` and the live viewer.
-- **Root cause:** Fallout 2's `objectWithinPerception` (`src/combat_ai.cc:3875-3892`) is stateless and polled by every NPC's `critter_p_proc` on every AI tick. Real mod scripts need `HOOK_WITHINPERCEPTION` to run on every poll (for dynamic stealth/disguise overrides), so the engine hook itself must not be throttled, only `test_agent`'s telemetry emission.
-- **Fix:** Added edge-triggered state-change dedupe in `shouldEmitHookToTestAgent()` (`src/sfall_script_hooks.cc`) keyed by `(watcher Object*, target Object*, perception type)` and reset on map or elevation change. Telemetry emits on first sight, on every `result` transition (entering/leaving perception range), or whenever `scriptCount > 0`. Real hook execution for mod scripts is untouched.
-- **Regression test:** `npm run test:ce` (`world-interact` on `kladwtwn.map`) dropped `HOOK_WITHINPERCEPTION` telemetry from ~9,587 calls to ~55 calls.
+**Why it happened:** In `src/sfall_opcodes.cc` (`op_explosions_metarule`), `metarule2_explosions` is a value-returning opcode, so the SSL compiler always emits a stack `POP` after calling it. Every other case pushed `0` onto the script stack, but those three cases forgot to, underflowing the script VM stack and crashing the process.
 
-## EF-003: `is_iface_tag_active(1)` / `(2)` disagrees with `show_iface_tag(1)` / `(2)` (`S2-06`)
+**How it was fixed & tested:** Added `programStackPushInteger(program, 0)` to all three cases (and `default:`). Covered by `specs/fork-features/gl_f2ce.ssl` (`run_combat_range_setup`), which calls all three and verifies `get_explosion_damage(51)` returns `[30, 50]` with zero crashes.
 
-- **Origin (`fallout2-ce/fallout2-ce`) status:** Present (`show_iface_tag`/`hide_iface_tag` do not support tags `1` Poisoned and `2` Radiated upstream)
-- **This fork (`test-agent`) status:** Fixed (`src/interface.cc`, `src/sfall_opcodes.cc`)
-- **Upstream PR candidate:** Yes (pure CE/sfall-parity fix, zero `test_agent` dependency)
-- **Symptom:** Prior to this fix, `op_show_iface_tag(1)` / `(2)` called `dudeEnableState(DUDE_STATE_POISONED/RADIATED)`, which hit `default: return;` in `src/critter.cc:1214-1229`, doing nothing and leaving `is_iface_tag_active(1)` / `(2)` returning `0` on a healthy player.
-- **Fix:** Added manual tag flags `gManualPoisonedTag` and `gManualRadiatedTag` in `src/interface.cc` (reset in `indicatorBarReset()`), wired them into `indicatorBarRefresh()`, `interfaceTagShow()`, `interfaceTagHide()`, and `interfaceTagIsActive()`, and routed `DUDE_STATE_POISONED` / `DUDE_STATE_RADIATED` in `op_show_iface_tag`, `op_hide_iface_tag`, and `op_is_iface_tag_active` (`src/sfall_opcodes.cc`) to those helpers.
-- **Regression test:** `specs/fork-features/gl_f2features.ssl` asserts `show_iface_tag(1/2)` -> `is_iface_tag_active(1/2) == 1` -> `hide_iface_tag(1/2)` -> `is_iface_tag_active(1/2) == 0`.
+---
+
+## EF-002: Town perception polling flooded `test_agent` logs
+
+- **Origin (`fallout2-ce/fallout2-ce`):** Not applicable (`test_agent` exists only on this fork)
+- **This fork (`test-agent`):** Fixed & verified in `b5c77a7a` (historical reference)
+
+**What happened:** Simply walking into Klamath Downtown produced ~9,600 identical `hook: 23` (`HOOK_WITHINPERCEPTION`) lines in `session.jsonl`, making logs and the live viewer unreadable.
+
+**Why it happened:** Fallout 2 itself polls `objectWithinPerception` (`src/combat_ai.cc:3875-3892`) on every NPC's AI tick. Real mod scripts need the hook to run on every poll (for dynamic sneak/disguise overrides), so the engine hook itself must not be throttled. The bug was that `test_agent` forwarded every unchanged poll over TCP even when no mod script was listening (`scripts: 0`).
+
+**How it was fixed & tested:** Added edge-triggered dedupe in `shouldEmitHookToTestAgent()` (`src/sfall_script_hooks.cc`) keyed by `(watcher, target, perception type)` and reset on map or elevation change. Telemetry now fires on first sight, whenever someone enters or leaves perception range, or whenever a mod script is actively hooked (`scriptCount > 0`). Klamath Downtown dropped from ~9,600 lines to ~60-120 lines.
+
+---
+
+## EF-003: Poisoned and Radiated HUD tags ignored script calls (`S2-06`)
+
+- **Origin (`fallout2-ce/fallout2-ce`):** Still missing (upstream CE only supports custom tags `>= 5` in `show_iface_tag`/`hide_iface_tag`)
+- **This fork (`test-agent`):** Fixed & verified in `5b362ff7`
+- **Upstream PR candidate:** Yes (pure CE/sfall-parity fix, zero `test_agent` code)
+
+**What happened:** Calling `show_iface_tag(1)` (Poisoned) or `show_iface_tag(2)` (Radiated) on a healthy player did nothing on screen, and `is_iface_tag_active(1)` / `(2)` kept returning `0`.
+
+**Why it happened:** `op_show_iface_tag` and `op_hide_iface_tag` called `dudeEnableState` / `dudeDisableState` (`src/critter.cc:1185-1243`), which ignored `DUDE_STATE_POISONED` and `DUDE_STATE_RADIATED` via `default: return;`, while `op_is_iface_tag_active` only checked actual poison/radiation stats (`dudeHasState`).
+
+**How it was fixed & tested:** Added `gManualPoisonedTag` and `gManualRadiatedTag` in `src/interface.cc` (reset on game/interface reset), wired them into `indicatorBarRefresh`, `interfaceTagShow`, `interfaceTagHide`, and `interfaceTagIsActive`, and routed tags `1` and `2` in `src/sfall_opcodes.cc` to those helpers. Covered by 4 assertions in `specs/fork-features/gl_f2features.ssl`.
+
+---
 
 ## EF-004: `set_xp_mod` uses round-half-to-even (`std::lrintf`)
 
-- **Origin (`fallout2-ce/fallout2-ce`) status:** Not applicable (`set_xp_mod` is a fork sfall-parity addition)
-- **This fork (`test-agent`) status:** Documented (`src/stat.cc:979`)
-- **Upstream PR candidate:** Check against sfall rounding rule if upstreamed
-- **Detail:** With `set_xp_mod(150)`, `give_exp_points(15)` yields `22` (`22.5` rounded to even) whereas `give_exp_points(13)` yields `20` (`19.5` rounded to even).
+- **Origin (`fallout2-ce/fallout2-ce`):** Not applicable (`set_xp_mod` is a fork sfall-parity addition)
+- **This fork (`test-agent`):** Documented (`src/stat.cc:979`)
 
-## EF-005: `wield_obj_critter(dude_obj, ...)` inside `HOOK_ONDEATH` deadlocks combat animation queue
+**What it means:** With `set_xp_mod(150)`, granting `15` XP awards `22` (`22.5` rounded to the nearest even integer), while granting `13` XP awards `20` (`19.5` rounded to `20`). Documented here so tests and modders know the exact rounding rule.
 
-- **Origin (`fallout2-ce/fallout2-ce`) status:** Present (unfixed upstream)
-- **This fork (`test-agent`) status:** Documented (open engine limitation; tests defer swaps to `HOOK_COMBATTURN`)
-- **Upstream PR candidate:** Investigate whether sfall defers or forbids mid-attack wields
-- **Symptom:** Calling `wield_obj_critter(dude_obj, weapon)` inside a `HOOK_ONDEATH (6)` callback while the player's attack animation sequence is still completing leaves combat stuck on `screen: "combat"` indefinitely without advancing to `combat-player-turn`.
+---
+
+## EF-005: Equipping a weapon inside `HOOK_ONDEATH` freezes combat
+
+- **Origin (`fallout2-ce/fallout2-ce`):** Still broken (unfixed upstream)
+- **This fork (`test-agent`):** Open limitation (worked around in tests)
+
+**What happens:** If a mod script calls `wield_obj_critter(dude_obj, weapon)` inside a `HOOK_ONDEATH (6)` callback while the player's attack/death animation is still finishing, the combat animation queue deadlocks and the game stays stuck on `screen: "combat"` forever without ever returning to the player's turn.
+
+**Workaround:** Defer player weapon swaps to `HOOK_COMBATTURN (27)` at the start of the player's next turn.
