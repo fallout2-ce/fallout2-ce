@@ -127,6 +127,15 @@ void speechDelete();
 int floatSoundPlay(const char* fileName, Object* speaker = nullptr);
 void floatSoundStopAll();
 
+// Serial the next float line will get. Read it before and after a call to
+// tell whether the call started a line, and which one.
+unsigned int floatSoundNextSerial();
+
+// Moves the float line [serial] to [speaker] if it is still playing. A line
+// [speaker] already has on another channel is stopped, so the speaker keeps
+// one line.
+void floatSoundSetSpeaker(unsigned int serial, Object* speaker);
+
 // Plays a voiced Pip-Boy line (file name in sound\pipboy\ without extension,
 // e.g. a holodisk narration) on the Pip-Boy channel pool at speech volume.
 int pipboySoundPlay(const char* fileName);
