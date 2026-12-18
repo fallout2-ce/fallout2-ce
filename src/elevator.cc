@@ -1,6 +1,5 @@
 #include "elevator.h"
 
-#include <ctype.h>
 #include <string.h>
 
 #include <algorithm>
@@ -700,14 +699,18 @@ static void elevatorWindowFree()
 // 0x43F73C Check4Keys
 static int elevatorGetLevelFromKeyCode(int elevator, int keyCode)
 {
+    if (keyCode <= KEY_SPACE || keyCode > KEY_TILDE) {
+        return 0;
+    }
+
+    int shortcut = SDL_toupper(keyCode);
     for (int index = 0; index < ELEVATOR_LEVEL_MAX; index++) {
         char c = gElevatorLevelLabels[elevator][index];
         if (c == '\0') {
             break;
         }
 
-        // consider use std toupper instead of & 0xFF
-        if (c == (char)(keyCode & 0xFF)) {
+        if (c == shortcut) {
             return index + 1;
         }
     }
@@ -749,14 +752,21 @@ static void elevatorLoadButtonKeys(Config* config, const char* section, int elev
 
         auto first = key.find_first_not_of(" \t");
         if (first == std::string_view::npos || first != key.find_last_not_of(" \t")
-            || key[first] <= KEY_SPACE || key[first] > KEY_TILDE
-            || std::find(shortcuts.begin(), shortcuts.begin() + index, key[first]) != shortcuts.begin() + index) {
+            || key[first] <= KEY_SPACE || key[first] > KEY_TILDE) {
             SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
-                "Elevator [%s]: ignoring ButtonKeys because each button needs a distinct printable character.",
+                "Elevator [%s]: ignoring ButtonKeys because each button needs a printable character.",
                 section);
             return;
         }
-        shortcuts[index] = key[first];
+
+        char shortcut = static_cast<char>(SDL_toupper(key[first]));
+        if (std::find(shortcuts.begin(), shortcuts.begin() + index, shortcut) != shortcuts.begin() + index) {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                "Elevator [%s]: ignoring ButtonKeys because '%c' is assigned to more than one button.",
+                section, shortcut);
+            return;
+        }
+        shortcuts[index] = shortcut;
     }
     gElevatorLevelLabels[elevator] = shortcuts;
 }
