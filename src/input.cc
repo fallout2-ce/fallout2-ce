@@ -23,6 +23,10 @@
 #include "win32.h"
 #include "window_manager.h"
 
+#ifdef __ANDROID__
+#include "platform/android/controller.h"
+#endif
+
 namespace fallout {
 
 typedef struct InputEvent {
@@ -204,6 +208,15 @@ int inputGetInput()
     _process_bk();
 
     v3 = dequeueInputEvent();
+#ifdef __ANDROID__
+    if (v3 == kControllerGuide || v3 == kControllerSettings) {
+        if (GameMode::isInGameMode(GameMode::kHelp)) {
+            return v3 == kControllerGuide ? KEY_ESCAPE : KEY_TAB;
+        }
+        showControllerGuide(v3 == kControllerSettings);
+        return -1;
+    }
+#endif
     if (v3 == -1 && (mouseGetEvent() & (MouseButtonEvent::AnyButtonDown | MouseButtonEvent::AnyButtonUp)) != MouseButtonEvent::None) {
         mouseGetPosition(&_input_mx, &_input_my);
         return -2;

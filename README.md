@@ -148,6 +148,8 @@ $ mv fallout2 /Applications/Fallout2
 
 ### Android
 
+With a gamepad connected, move the cursor with the right stick and press R3 for precision. RT clicks or drags and LT right-clicks. Press L3 for the control guide. Choose **Pad Setup** in Options or hold Select to swap triggers, adjust the dead zone or hide HUD symbols.
+
 > **NOTE**: Fallout 2 was designed with mouse in mind. There are many controls that require precise cursor positioning, which is not possible with fingers. Current control scheme resembles trackpad usage:
 - One finger moves mouse cursor around.
 - Tap one finger for left mouse click.
