@@ -6,6 +6,7 @@
 #include <zlib.h>
 
 #include "platform_compat.h"
+#include <string>
 
 namespace fallout {
 
@@ -145,19 +146,19 @@ typedef struct DFileFindData {
 } DFileFindData;
 
 // Reads DAT or ZIP file header and table of entries.
-DBase* dbaseOpen(const char* filename, DBaseErrorFlags* errorFlags = nullptr);
+DBase* dbaseOpen(const std::string& filename, DBaseErrorFlags* errorFlags = nullptr);
 bool dbaseClose(DBase* dbase);
-bool dbaseFindFirstEntry(DBase* dbase, DFileFindData* findFileData, const char* pattern);
+bool dbaseFindFirstEntry(DBase* dbase, DFileFindData* findFileData, const std::string& pattern);
 bool dbaseFindNextEntry(DBase* dbase, DFileFindData* findFileData);
 bool dbaseFindClose(DBase* dbase, DFileFindData* findFileData);
 long dfileGetSize(DFile* stream);
 int dfileClose(DFile* stream);
-DFile* dfileOpen(DBase* dbase, const char* filename, const char* mode);
-int dfilePrintFormattedArgs(DFile* stream, const char* format, va_list args);
+DFile* dfileOpen(DBase* dbase, const std::string& filename, const std::string& mode);
+int dfilePrintFormattedArgs(DFile* stream, const std::string& format, va_list args);
 int dfileReadChar(DFile* stream);
 char* dfileReadString(char* str, int size, DFile* stream);
 int dfileWriteChar(int ch, DFile* stream);
-int dfileWriteString(const char* s, DFile* stream);
+int dfileWriteString(const std::string& s, DFile* stream);
 size_t dfileRead(void* ptr, size_t size, size_t count, DFile* stream);
 size_t dfileWrite(const void* ptr, size_t size, size_t count, DFile* stream);
 int dfileSeek(DFile* stream, long offset, int origin);
