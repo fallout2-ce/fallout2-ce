@@ -5112,9 +5112,10 @@ int inventoryOpenLooting(Object* looter, Object* target)
             break;
         }
 
-        if (keyCode == 2502 || keyCode == KEY_LOWERCASE_A) {
+        bool takeAllShortcut = keyCode == KEY_LOWERCASE_A || keyCode == KEY_UPPERCASE_A;
+        if (keyCode == 2502 || takeAllShortcut) {
             if (!_gIsSteal) {
-                if (keyCode == KEY_LOWERCASE_A) {
+                if (takeAllShortcut) {
                     soundPlayFile("ib1p1xx1");
                 }
                 int maxCarryWeight = critterGetStat(_inven_dude, STAT_CARRY_WEIGHT);
