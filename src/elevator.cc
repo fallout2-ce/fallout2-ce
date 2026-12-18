@@ -6,6 +6,9 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <string_view>
+
+#include <SDL.h>
 
 #include "art.h"
 #include "cycle.h"
@@ -722,6 +725,42 @@ static int elevatorGetLevelFromEscKey(int elevator, int map)
     return -1;
 }
 
+static void elevatorLoadKeys(Config* config, const char* section, int elevator)
+{
+    char* value;
+    if (!configGetString(config, section, "Keys", &value)) {
+        return;
+    }
+
+    std::string_view keys(value);
+    int keyCount = keys.empty() ? 0 : 1 + static_cast<int>(std::count(keys.begin(), keys.end(), ','));
+    if (keyCount != gElevatorLevels[elevator]) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+            "Elevator [%s]: ignoring Keys with %d entries, expected %d for the configured levels.",
+            section, keyCount, gElevatorLevels[elevator]);
+        return;
+    }
+
+    std::array<char, ELEVATOR_LEVEL_MAX> shortcuts {};
+    for (int index = 0; index < keyCount; index++) {
+        auto comma = keys.find(',');
+        auto key = keys.substr(0, comma);
+        keys.remove_prefix(comma == std::string_view::npos ? keys.size() : comma + 1);
+
+        auto first = key.find_first_not_of(" \t");
+        if (first == std::string_view::npos || first != key.find_last_not_of(" \t")
+            || key[first] <= KEY_SPACE || key[first] > KEY_TILDE
+            || std::find(shortcuts.begin(), shortcuts.begin() + index, key[first]) != shortcuts.begin() + index) {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                "Elevator [%s]: ignoring Keys because each button needs a distinct printable character.",
+                section);
+            return;
+        }
+        shortcuts[index] = key[first];
+    }
+    gElevatorLevelLabels[elevator] = shortcuts;
+}
+
 static void elevatorsLoadConfig(Config* elevatorsConfig)
 {
     gElevatorBackgrounds = defaultElevatorBackgrounds;
@@ -774,6 +813,8 @@ static void elevatorsLoadConfig(Config* elevatorsConfig)
         gElevatorBackgrounds[index] = configuredBackgrounds[type];
         gElevatorLevels[index] = configuredLevels[type];
         gElevatorLevelLabels[index] = defaultElevatorLevelLabels[type];
+        snprintf(sectionKey, sizeof(sectionKey), "%d", index);
+        elevatorLoadKeys(elevatorsConfig, sectionKey, index);
     }
 }
 

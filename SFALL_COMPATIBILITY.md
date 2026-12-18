@@ -20,9 +20,11 @@ CE supports the `.edg` file format from the HRP (High Resolution Patch), which d
 
 CE reads the file selected by `[Misc] ElevatorsFile` in `ddraw.ini`. Elevator sections are zero-based: `0`–`23` are the original definitions and `24`–`49` are custom definitions.
 
-`Image` selects another definition's own artwork, button count, and keyboard shortcuts. It does not follow that definition's `Image` reference. Destinations (`IDn`, `Elevationn`, and `Tilen`) always belong to the requested elevator. An omitted `Image` defaults to the definition's own index for original elevators and to `0` for custom elevators.
+`Image` selects another definition's own artwork, button count, and built-in keyboard shortcuts. It does not follow that definition's `Image` reference. Destinations (`IDn`, `Elevationn`, and `Tilen`) always belong to the requested elevator. An omitted `Image` defaults to the definition's own index for original elevators and to `0` for custom elevators.
 
 To use a custom definition's `MainFrm`, `ButtonsFrm`, and `ButtonCount`, set `Image` to its own section number. A new presentation defaults to two buttons; specifying `ButtonCount` permits two to four. When `Image` selects another presentation, that presentation's count takes precedence over the requested elevator's `ButtonCount`.
+
+CE supports an optional `Keys` override on each elevator section. For example, `Keys=G,1,2` assigns those shortcuts to the three buttons from top to bottom. Supply one distinct, case-sensitive printable ASCII character per button, separated by commas. An invalid list logs a warning and leaves the built-in shortcuts selected by `Image` in effect. Sfall ignores `Keys`.
 
 ## Settings (ddraw.ini → fallout2.cfg / game.cfg)
 
