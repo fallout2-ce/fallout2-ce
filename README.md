@@ -152,6 +152,10 @@ With a gamepad connected, move the cursor with the right stick and pan with the 
 
 **Button style** defaults to Auto and follows the active controller. If Android reports a different layout, choose Xbox, PlayStation or Switch. This changes the symbols only. Unrecognised controllers use Xbox symbols.
 
+With the arrow cursor over an object, hold the primary trigger to open the **Action wheel**. Choose with the right stick or D-pad and release the trigger to act. Centre the stick after tilting it or press Back to cancel. Switch the wheel off in Pad Setup to use the original menu.
+
+**Cycle targets** is off by default. Enable it in Pad Setup to move the crosshair between visible opponents with D-pad up and down on your turn. You still choose when to attack.
+
 On an Xbox layout, RT clicks or drags and LT right-clicks. Tap RB to cycle weapon actions. Hold RB and press X to swap hands, Y for the map or A for the Pip-Boy outside combat. Press X on a loot screen to take all. On your turn, A selects the attack cursor and B ends the turn. Choose **Original** under **Combat shortcuts** to keep the usual A and B controls.
 
 > **NOTE**: Fallout 2 was designed with mouse in mind. There are many controls that require precise cursor positioning, which is not possible with fingers. Current control scheme resembles trackpad usage:

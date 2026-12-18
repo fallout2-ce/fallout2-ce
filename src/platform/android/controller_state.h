@@ -37,12 +37,16 @@ public:
         int dx = 0, dy = 0, wheel = 0;
         unsigned buttons = 0;
         bool waitingForChord = false;
+        float stickX = 0, stickY = 0;
+        unsigned generation = 0;
     };
 
     void update(float x, float y, float lx, float ly, unsigned buttons,
         int wheel, bool precise, int deadzone)
     {
         std::lock_guard<std::mutex> lock(guard);
+        stickX = x;
+        stickY = y;
         const float magnitude = std::hypot(x, y);
         const float dead = std::clamp(deadzone, 5, 40) / 100.f;
         float speed = 0;
@@ -90,6 +94,8 @@ public:
     {
         std::lock_guard<std::mutex> lock(guard);
         cyclePending = false;
+        ++generation;
+        stickX = stickY = 0;
         vx = vy = rx = ry = 0;
         panX = panY = pendingWheel = held = tapped = 0;
         panning = false;
@@ -110,6 +116,9 @@ public:
         ry -= s.dy;
         s.buttons = held | tapped;
         s.waitingForChord = cyclePending;
+        s.stickX = stickX;
+        s.stickY = stickY;
+        s.generation = generation;
         tapped = 0;
         s.wheel = pendingWheel;
         pendingWheel = 0;
@@ -130,6 +139,8 @@ public:
     }
 
 private:
+    unsigned generation = 0;
+    float stickX = 0, stickY = 0;
     bool cyclePending = false;
     std::mutex guard;
     float vx = 0, vy = 0, rx = 0, ry = 0;

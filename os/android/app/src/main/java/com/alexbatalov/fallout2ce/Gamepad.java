@@ -38,6 +38,8 @@ final class Gamepad implements InputManager.InputDeviceListener {
     private static final int HAT_DELAY_MS = 360;
     private static final int HAT_REPEAT_MS = 110;
     private static final String PREF_COMBAT = "combatShortcuts";
+    private static final String PREF_WHEEL = "actionWheel";
+    private static final String PREF_TARGETS = "cycleTargets";
     private static final String PREF_STYLE = "buttonStyle";
     // Match ButtonStyle in controller.h. Zero follows the active device.
     private static final int XBOX = 1, PLAYSTATION = 2, SWITCH = 3;
@@ -49,7 +51,7 @@ final class Gamepad implements InputManager.InputDeviceListener {
     private static final int HAT_LEFT = -1;
     private static final int HAT_RIGHT = -2;
 
-    private static native void configure(boolean swap, boolean symbols, int deadzone, boolean combatShortcuts, int style);
+    private static native void configure(boolean swap, boolean symbols, int deadzone, boolean combatShortcuts, int style, boolean actionWheel, boolean cycleTargets);
     private static native void setConnected(boolean connected, int detectedStyle);
     private static native void clearInput();
     private static native void publish(float x, float y, float lx, float ly,
@@ -82,7 +84,9 @@ final class Gamepad implements InputManager.InputDeviceListener {
                 preferences.getBoolean(PREF_SYMBOLS, true),
                 preferences.getInt(PREF_DEADZONE, 16),
                 preferences.getBoolean(PREF_COMBAT, true),
-                preferences.getInt(PREF_STYLE, 0));
+                preferences.getInt(PREF_STYLE, 0),
+                preferences.getBoolean(PREF_WHEEL, true),
+                preferences.getBoolean(PREF_TARGETS, false));
     }
 
     private void openSettings() {
@@ -92,13 +96,15 @@ final class Gamepad implements InputManager.InputDeviceListener {
         }
     }
 
-    void saveSettings(boolean swap, boolean symbols, int deadzone, boolean combatShortcuts, int style) {
+    void saveSettings(boolean swap, boolean symbols, int deadzone, boolean combatShortcuts, int style, boolean actionWheel, boolean cycleTargets) {
         preferences.edit()
                 .putBoolean(PREF_SWAP, swap)
                 .putBoolean(PREF_SYMBOLS, symbols)
                 .putInt(PREF_DEADZONE, deadzone)
                 .putBoolean(PREF_COMBAT, combatShortcuts)
                 .putInt(PREF_STYLE, style)
+                .putBoolean(PREF_WHEEL, actionWheel)
+                .putBoolean(PREF_TARGETS, cycleTargets)
                 .apply();
     }
 

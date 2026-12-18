@@ -1,11 +1,13 @@
 #include "controller.h"
 #include "../../dinput.h"
 #include "../../game.h"
+#include "../../game_mouse.h"
 #include "../../input.h"
 #include "../../interface.h"
 #include "../../kb.h"
 #include "../../map.h"
 #include "../../svga.h"
+#include "controller_actions.h"
 #include "controller_state.h"
 #include <atomic>
 #include <jni.h>
@@ -30,10 +32,10 @@ ControllerSettings controllerSettings()
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_alexbatalov_fallout2ce_Gamepad_configure(JNIEnv*, jclass, jboolean swap, jboolean symbols, jint dead, jboolean combatShortcuts, jint style)
+Java_com_alexbatalov_fallout2ce_Gamepad_configure(JNIEnv*, jclass, jboolean swap, jboolean symbols, jint dead, jboolean combatShortcuts, jint style, jboolean actionWheel, jboolean cycleTargets)
 {
     options = { swap != 0, symbols != 0, std::clamp(dead, 5, 40), combatShortcuts != 0,
-        static_cast<ButtonStyle>(std::clamp(style, 0, 3)) };
+        static_cast<ButtonStyle>(std::clamp(style, 0, 3)), actionWheel != 0, cycleTargets != 0 };
     deadzone.store(options.deadzone);
 }
 
@@ -63,8 +65,8 @@ bool saveControllerSettings(ControllerSettings next)
     auto activity = static_cast<jobject>(SDL_AndroidGetActivity());
     if (!env || !activity) return false;
     auto cls = env->GetObjectClass(activity);
-    auto method = env->GetMethodID(cls, "saveControllerSettings", "(ZZIZI)V");
-    if (method) env->CallVoidMethod(activity, method, next.swapped, next.symbols, next.deadzone, next.combatShortcuts, static_cast<jint>(next.style));
+    auto method = env->GetMethodID(cls, "saveControllerSettings", "(ZZIZIZZ)V");
+    if (method) env->CallVoidMethod(activity, method, next.swapped, next.symbols, next.deadzone, next.combatShortcuts, static_cast<jint>(next.style), next.actionWheel, next.cycleTargets);
     env->DeleteLocalRef(cls);
     env->DeleteLocalRef(activity);
     if (env->ExceptionCheck()) {
@@ -128,6 +130,7 @@ void readController(int& x, int& y, MouseButtonEvent& buttons, int& wheel)
 #endif
     if (pad.buttons & (options.swapped ? kSecondary : kPrimary)) buttons |= MouseButtonEvent::LeftButtonDown;
     if (pad.buttons & (options.swapped ? kPrimary : kSecondary)) buttons |= MouseButtonEvent::RightButtonDown;
+    if (controllerWheelInput(pad, options.swapped)) return;
     if (pad.dx || pad.dy) {
         if (!mouseDeviceUsesRelativeMode()) {
             mouseGetPosition(&x, &y);
@@ -144,6 +147,9 @@ void readController(int& x, int& y, MouseButtonEvent& buttons, int& wheel)
     if (pad.buttons & kSettings) enqueueInputEvent(kControllerSettings);
     if (pad.wheel && GameMode::isInGameMode(GameMode::kHelp)) {
         enqueueInputEvent(pad.wheel > 0 ? KEY_ARROW_UP : KEY_ARROW_DOWN);
+    } else if (pad.wheel && options.cycleTargets && inGame && GameMode::isInGameMode(GameMode::kPlayerTurn)
+        && gameMouseGetMode() == GAME_MOUSE_MODE_CROSSHAIR) {
+        enqueueInputEvent(pad.wheel > 0 ? kControllerPreviousTarget : kControllerNextTarget);
     } else {
         wheel += pad.wheel;
     }

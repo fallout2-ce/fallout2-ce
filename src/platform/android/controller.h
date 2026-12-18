@@ -8,6 +8,8 @@ constexpr int kControllerSettings = 0x7d02;
 constexpr int kControllerConfirm = 0x7d03;
 constexpr int kControllerBack = 0x7d04;
 constexpr int kControllerTakeAll = 0x7d05;
+constexpr int kControllerPreviousTarget = 0x7d06;
+constexpr int kControllerNextTarget = 0x7d07;
 enum class ButtonStyle { Auto,
     Xbox,
     PlayStation,
@@ -19,6 +21,8 @@ struct ControllerSettings {
     int deadzone;
     bool combatShortcuts;
     ButtonStyle style = ButtonStyle::Auto;
+    bool actionWheel = true;
+    bool cycleTargets = false;
 };
 
 ControllerSettings controllerSettings();

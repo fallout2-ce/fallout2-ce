@@ -14,8 +14,8 @@ public class MainActivity extends SDLActivity {
     private Gamepad gamepad;
 
     // Called by controller.cc on the game thread.
-    private void saveControllerSettings(boolean swap, boolean symbols, int deadzone, boolean combatShortcuts, int style) {
-        gamepad.saveSettings(swap, symbols, deadzone, combatShortcuts, style);
+    private void saveControllerSettings(boolean swap, boolean symbols, int deadzone, boolean combatShortcuts, int style, boolean actionWheel, boolean cycleTargets) {
+        gamepad.saveSettings(swap, symbols, deadzone, combatShortcuts, style, actionWheel, cycleTargets);
     }
 
     @Override

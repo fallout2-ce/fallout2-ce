@@ -1,5 +1,6 @@
 // Run from the repository root
 // clang++ -std=c++17 -Isrc tests/android_controller_test.cc -o /tmp/controller_test && /tmp/controller_test
+#include "platform/android/action_wheel.h"
 #include "platform/android/controller_state.h"
 
 #include <cassert>
@@ -130,11 +131,40 @@ static void testR1Shortcuts()
     assert(pad.read(110, kScreenWidth).buttons == kConfirm);
 }
 
+static void testActionWheel()
+{
+    ActionWheel wheel(4);
+    wheel.point(0.1f, 0);
+    assert(wheel.selected == -1);
+    wheel.point(0, -1);
+    assert(wheel.selected == 0);
+    wheel.point(1, 0);
+    assert(wheel.selected == 1);
+    wheel.point(0, 1);
+    assert(wheel.selected == 2);
+    wheel.point(-1, 0);
+    assert(wheel.selected == 3);
+    wheel.point(-0.4f, 0);
+    assert(wheel.selected == 3);
+    wheel.point(0, 0);
+    assert(wheel.selected == -1);
+
+    ActionWheel three(3);
+    three.step(-1);
+    three.point(0, 0);
+    assert(three.selected == 2);
+    three.step(1);
+    assert(three.selected == 0);
+    three.point(0.85f, 0.5f);
+    assert(three.selected == 1);
+}
+
 } // namespace fallout
 
 int main()
 {
     using namespace fallout;
+    testActionWheel();
     testR1Shortcuts();
     testStickDrift();
     testPrecisionCursor();

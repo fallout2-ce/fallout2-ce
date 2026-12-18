@@ -350,6 +350,7 @@ if(ANDROID)
     endif()
     target_sources(${EXECUTABLE_NAME} PRIVATE
         "src/platform/android/controller.cc"
+        "src/platform/android/controller_actions.cc"
         "src/platform/android/controller_guide.cc"
     )
 endif()

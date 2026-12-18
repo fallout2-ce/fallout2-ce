@@ -54,6 +54,7 @@
 
 #ifdef __ANDROID__
 #include "platform/android/controller.h"
+#include "platform/android/controller_actions.h"
 #endif
 
 namespace fallout {
@@ -3297,6 +3298,12 @@ static int _combat_input()
             break;
         }
 
+#ifdef __ANDROID__
+        if (keyCode == kControllerPreviousTarget || keyCode == kControllerNextTarget) {
+            controllerCycleTarget(_combat_list, _list_com, keyCode == kControllerNextTarget ? 1 : -1);
+            keyCode = -1;
+        }
+#endif
         if (keyCode == KEY_SPACE) {
             break;
         }

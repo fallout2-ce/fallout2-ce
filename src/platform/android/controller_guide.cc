@@ -289,8 +289,10 @@ void showControllerGuide(bool settingsPage)
     };
     using I = PadIcon;
     constexpr int firstRow = 70;
-    constexpr int rowHeight = 50;
-    constexpr int rowCount = 5;
+    constexpr int rowHeight = 35;
+    bool* toggles[] = { &settings.swapped, &settings.symbols, nullptr,
+        &settings.combatShortcuts, nullptr, &settings.actionWheel, &settings.cycleTargets };
+    constexpr int rowCount = sizeof(toggles) / sizeof(toggles[0]);
     int selected = 0;
     bool failed = false;
     ButtonStyle style;
@@ -312,57 +314,57 @@ void showControllerGuide(bool settingsPage)
             fontSetCurrent(101);
         };
         if (settingsPage) {
-            const char* labels[] = { "Primary trigger", "HUD symbols", "Stick dead zone", "Combat shortcuts", "Button style" };
-            const char* notes[] = { "Click and drag", "Show button hints", "Ignore small movements", "Controller only", settings.style == ButtonStyle::Auto ? styleName(style) : "Manual override" };
-            for (int i = 0; i < rowCount; i++) {
+            const char* labels[] = { "Primary trigger", "HUD symbols", "Stick dead zone", "Combat shortcuts", "Button style", "Action wheel", "Cycle targets" };
+            for (int i = 0; i < rowCount; ++i) {
                 int y = firstRow + i * rowHeight;
-                if (i == selected) box(36, y, 568, 48, COLOR_DARK_GREEN);
-                group(56, y + 5, labels[i]);
-                text(56, y + 28, notes[i], COLOR_WHITE);
-                if (i == 4) {
-                    const char* choice = styleName(settings.style);
-                    box(299, y + 4, 298, 40, COLOR_GREEN);
-                    box(301, y + 6, 294, 36, COLOR_BLACK);
-                    text(315, y + 18, "<", COLOR_GREEN);
-                    text(448 - fontGetStringWidth(choice) / 2, y + 18, choice, COLOR_GREEN);
-                    text(572, y + 18, ">", COLOR_GREEN);
-                } else if (i == 3) {
-                    for (int j = 0; j < 2; ++j) {
-                        bool lit = settings.combatShortcuts == (j == 0);
-                        int x = 299 + j * 154;
-                        box(x, y + 4, 144, 42, lit ? COLOR_GREEN : COLOR_DARK_GREY);
-                        box(x + 2, y + 6, 140, 38, COLOR_BLACK);
-                        text(x + (j ? 43 : 18), y + 19, j ? "Original" : "Quality of life", lit ? COLOR_GREEN : COLOR_LIGHT_GREY);
-                    }
-                } else if (i < 2) {
-                    bool left = i == 0 ? swap : settings.symbols;
-                    for (int j = 0; j < 2; j++) {
-                        int x = 342 + 126 * j;
-                        bool lit = left == (j == 0);
-                        box(x, y + 4, 110, 42, lit ? COLOR_GREEN : COLOR_DARK_GREY);
-                        box(x + 2, y + 6, 106, 38, COLOR_BLACK);
-                        if (i == 0) drawPadIcon(pixels, w, x + 28, y + 24, j ? I::R2 : I::L2, style);
-                        text(x + 46, y + 19, i ? (j ? "OFF" : "ON") : name(j ? I::R2 : I::L2), lit ? COLOR_GREEN : COLOR_LIGHT_GREY);
-                    }
-                } else {
+                if (i == selected) box(36, y, 568, rowHeight - 1, COLOR_DARK_GREEN);
+                group(50, y + 7, labels[i]);
+                if (i == 2) {
                     char value[8];
                     std::snprintf(value, sizeof(value), "%d%%", settings.deadzone);
-                    text(342, y + 18, "[-]", COLOR_WHITE);
+                    text(315, y + 11, "[-]", COLOR_WHITE);
                     for (int j = 0; j < 20; j++)
-                        box(378 + j * 7, y + 16, 5, 16, j * 2 < settings.deadzone ? COLOR_GREEN : COLOR_DARK_GREY);
-                    text(526, y + 18, value, COLOR_GREEN);
-                    text(570, y + 18, "[+]", COLOR_WHITE);
+                        box(353 + j * 8, y + 9, 6, 16, j * 2 < settings.deadzone ? COLOR_GREEN : COLOR_DARK_GREY);
+                    text(522, y + 11, value, COLOR_GREEN);
+                    text(560, y + 11, "[+]", COLOR_WHITE);
+                } else if (i == 4) {
+                    char choice[48];
+                    if (settings.style == ButtonStyle::Auto)
+                        std::snprintf(choice, sizeof(choice), "Auto (%s)", styleName(style));
+                    else
+                        std::snprintf(choice, sizeof(choice), "%s", styleName(style));
+                    box(299, y + 3, 298, 28, COLOR_GREEN);
+                    box(301, y + 5, 294, 24, COLOR_BLACK);
+                    text(315, y + 11, "<", COLOR_GREEN);
+                    text(448 - fontGetStringWidth(choice) / 2, y + 11, choice, COLOR_GREEN);
+                    text(572, y + 11, ">", COLOR_GREEN);
+                } else {
+                    bool left = *toggles[i];
+                    for (int j = 0; j < 2; ++j) {
+                        bool lit = left == (j == 0);
+                        int x = 299 + j * 154;
+                        box(x, y + 3, 144, 28, lit ? COLOR_GREEN : COLOR_DARK_GREY);
+                        box(x + 2, y + 5, 140, 24, COLOR_BLACK);
+                        const char* choice = j ? "OFF" : "ON";
+                        if (i == 3) choice = j ? "Original" : "Quality of life";
+                        if (i == 0) {
+                            drawPadIcon(pixels, w, x + 36, y + 16, j ? I::R2 : I::L2, style);
+                            choice = name(j ? I::R2 : I::L2);
+                        }
+                        text(x + 72 - fontGetStringWidth(choice) / 2, y + 11, choice, lit ? COLOR_GREEN : COLOR_LIGHT_GREY);
+                    }
                 }
             }
-            const char* note = "D-pad to select and adjust";
+            const char* notes[] = { "Choose the trigger for click and drag.", "Show button hints beside in-game controls.",
+                "Ignore small stick movements.", "Keep the usual controls in combat.", "Symbols only. Controls stay in place.",
+                "Hold click over an object. Choose with stick or D-pad.", "With crosshair, use D-pad up/down to cycle opponents." };
             char detail[96];
-            if (selected == 3) {
+            const char* note = notes[selected];
+            if (selected == 3 && settings.combatShortcuts) {
                 std::snprintf(detail, sizeof(detail), "On your turn, %s targets and %s ends the turn.", name(I::A), name(I::B));
-                note = settings.combatShortcuts ? detail : "Keep the usual controls in combat.";
-            } else if (selected == 4) {
-                note = "Changes button symbols only. Controls stay in place.";
+                note = detail;
             }
-            text(44, 323, failed ? "Unable to save settings" : note, COLOR_LIGHT_GREEN_3);
+            text(44, 325, failed ? "Unable to save settings" : note, COLOR_LIGHT_GREEN_3);
         } else {
             auto row = [&](int x, int y, I icon, const char* key, const char* action) {
                 drawPadIcon(pixels, w, x + 12, y + 5, icon, style);
@@ -383,10 +385,10 @@ void showControllerGuide(bool settingsPage)
             row(36, 104, I::RS, "Right stick", "Move cursor");
             row(36, 128, I::R3, name(I::R3), "Precision cursor");
             row(36, 152, I::LS, "Left stick", "Pan map");
-            row(36, 176, I::Dpad, "D-pad", "Scroll lists");
+            row(36, 176, I::Dpad, "D-pad", settings.cycleTargets ? "Lists / targets" : "Scroll lists");
             chord(36, 200, I::Y, "Map");
             group(334, 76, "ACTIONS");
-            row(334, 104, swap ? I::L2 : I::R2, name(swap ? I::L2 : I::R2), "Click / drag");
+            row(334, 104, swap ? I::L2 : I::R2, name(swap ? I::L2 : I::R2), settings.actionWheel ? "Click / drag / wheel" : "Click / drag");
             row(334, 128, swap ? I::R2 : I::L2, name(swap ? I::R2 : I::L2), "Right click");
             row(334, 152, I::R1, name(I::R1), "Cycle attack");
             hold(334, 176, I::L1, "Highlight items");
@@ -427,10 +429,8 @@ void showControllerGuide(bool settingsPage)
             if (y >= 363 && y < 403 && x >= 398 && x < 604) key = KEY_RETURN;
             if (settingsPage && y >= firstRow && y < firstRow + rowCount * rowHeight && x >= 36 && x < 604) {
                 selected = (y - firstRow) / rowHeight;
-                if ((selected == 3 || selected == 4) && x >= 299)
-                    key = x < 453 ? KEY_ARROW_LEFT : KEY_ARROW_RIGHT;
-                else if (x >= 330)
-                    key = x < 460 ? KEY_ARROW_LEFT : KEY_ARROW_RIGHT;
+                if (x >= 299)
+                    key = x < 448 ? KEY_ARROW_LEFT : KEY_ARROW_RIGHT;
                 else
                     draw();
             }
@@ -445,14 +445,10 @@ void showControllerGuide(bool settingsPage)
             selected = (selected + (key == KEY_ARROW_UP ? rowCount - 1 : 1)) % rowCount;
         } else if (key == KEY_ARROW_LEFT || key == KEY_ARROW_RIGHT) {
             bool left = key == KEY_ARROW_LEFT;
-            if (selected == 0)
-                settings.swapped = left;
-            else if (selected == 1)
-                settings.symbols = left;
+            if (toggles[selected])
+                *toggles[selected] = left;
             else if (selected == 4)
                 settings.style = static_cast<ButtonStyle>((static_cast<int>(settings.style) + (left ? 3 : 1)) % 4);
-            else if (selected == 3)
-                settings.combatShortcuts = left;
             else
                 settings.deadzone = std::clamp(settings.deadzone + (left ? -1 : 1), 5, 40);
         } else
