@@ -25,15 +25,18 @@ enum ControllerButton : unsigned {
 
     // Actions resolved from the order of button events.
     kCycleAttack = 4096,
-    kSwapHands = 8192
+    kSwapHands = 8192,
+    kMap = 16384,
+    kPipBoy = 32768
 };
 
 // Android publishes state on the UI thread. Only the game thread advances time.
 class ControllerState {
 public:
     struct Sample {
-        int dx = 0, dy = 0, panX = 0, panY = 0, wheel = 0;
+        int dx = 0, dy = 0, wheel = 0;
         unsigned buttons = 0;
+        bool waitingForChord = false;
     };
 
     void update(float x, float y, float lx, float ly, unsigned buttons,
@@ -50,18 +53,25 @@ public:
         vx = x * speed;
         vy = y * speed;
         if (!speed) rx = ry = 0;
-        if (std::hypot(lx, ly) > std::max(dead, .32f)) {
-            panX = std::abs(lx) < .28f ? 0 : (lx > 0 ? 1 : -1);
-            panY = std::abs(ly) < .28f ? 0 : (ly > 0 ? 1 : -1);
+        if (std::hypot(lx, ly) > dead) {
+            // Divide the stick into eight directions, 22.5 degrees to either side.
+            constexpr float diagonalThreshold = 0.41421356f; // tan(22.5 degrees)
+            panX = std::abs(lx) < std::abs(ly) * diagonalThreshold ? 0 : (lx > 0 ? 1 : -1);
+            panY = std::abs(ly) < std::abs(lx) * diagonalThreshold ? 0 : (ly > 0 ? 1 : -1);
         } else {
             panX = panY = 0;
             panning = false;
         }
-        // Wait for R1 release so swapping hands never cycles the attack first.
+        // A chord consumes R1 so releasing it won't also cycle the attack.
         if (buttons & kR1Down) cyclePending = true;
-        if (cyclePending && (buttons & kInventory)) {
-            buttons = (buttons & ~kInventory) | kSwapHands;
-            cyclePending = false;
+        if (cyclePending) {
+            if (buttons & kInventory)
+                buttons = (buttons & ~kInventory) | kSwapHands;
+            else if (buttons & kSkilldex)
+                buttons = (buttons & ~kSkilldex) | kMap;
+            else if (buttons & kConfirm)
+                buttons = (buttons & ~kConfirm) | kPipBoy;
+            if (buttons & (kSwapHands | kMap | kPipBoy)) cyclePending = false;
         }
         if (buttons & (kR1Up | kR1Cancel)) {
             if (cyclePending && (buttons & kR1Up)) buttons |= kCycleAttack;
@@ -99,16 +109,24 @@ public:
         rx -= s.dx;
         ry -= s.dy;
         s.buttons = held | tapped;
+        s.waitingForChord = cyclePending;
         tapped = 0;
         s.wheel = pendingWheel;
         pendingWheel = 0;
-        if ((panX || panY) && (!panning || now - lastPan >= 48)) {
-            s.panX = panX;
-            s.panY = panY;
-            panning = true;
-            lastPan = now;
-        }
         return s;
+    }
+
+    struct Pan {
+        int x, y;
+    };
+
+    Pan readPan(uint32_t now)
+    {
+        std::lock_guard<std::mutex> lock(guard);
+        if ((!panX && !panY) || (panning && now - lastPan < 48)) return { 0, 0 };
+        panning = true;
+        lastPan = now;
+        return { panX, panY };
     }
 
 private:

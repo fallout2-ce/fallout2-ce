@@ -114,7 +114,6 @@ static const OptionsMenuButtonSpec optionsMenuButtonSpecs[] = {
     { OPTIONS_MENU_BUTTON_PREFERENCES, 2, false },
 #ifdef __ANDROID__
     { kControllerGuide, 0, false, "Controls L3" },
-    { kControllerSettings, 0, false, "Pad Setup" },
 #endif
     { OPTIONS_MENU_BUTTON_HELP, 0, true },
     { OPTIONS_MENU_BUTTON_EXIT, 3, false },
@@ -285,7 +284,7 @@ static int optionsWindowInit()
     }
 
 #ifdef __ANDROID__
-    extraHeight = 2 * (_optionsFrmImages[OPTIONS_WINDOW_FRM_BUTTON_ON].getHeight() + 3);
+    extraHeight = _optionsFrmImages[OPTIONS_WINDOW_FRM_BUTTON_ON].getHeight() + 3;
     if (extraHeight > _optionsFrmImages[0].getHeight() / 2) goto err;
 #endif
     optionsWindowX = (screenGetWidth() - _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getWidth()) / 2;

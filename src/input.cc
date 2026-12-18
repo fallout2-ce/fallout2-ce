@@ -209,6 +209,12 @@ int inputGetInput([[maybe_unused]] InputContext context)
 
     v3 = dequeueInputEvent();
 #ifdef __ANDROID__
+    if (context == InputContext::Gameplay || context == InputContext::PlayerTurn) {
+        updateControllerGameplay(context == InputContext::PlayerTurn);
+    }
+    if (v3 == kControllerTakeAll) {
+        return context == InputContext::Loot ? KEY_LOWERCASE_A : -1;
+    }
     if (v3 == kControllerConfirm || v3 == kControllerBack) {
         v3 = controllerButtonKey(v3, context == InputContext::PlayerTurn);
     }

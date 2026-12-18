@@ -55,6 +55,10 @@
 #include "tile.h"
 #include "window_manager.h"
 
+#ifdef __ANDROID__
+#include "platform/android/controller.h"
+#endif
+
 namespace fallout {
 
 #define INVENTORY_WINDOW_X 80
@@ -5055,6 +5059,11 @@ int inventoryOpenLooting(Object* looter, Object* target)
     // Trigger game mode change _after_ window and loot_obj are set up
     ScopedGameMode gm(GameMode::kLoot);
 
+#ifdef __ANDROID__
+    if (!_gIsSteal && controllerHintsEnabled()) {
+        drawTakeAllHint(gInventoryWindow, inventoryLootLayout.takeAllButtonX);
+    }
+#endif
     bool isCaughtStealing = false;
     int stealingXp = 0;
     int stealingXpBonus = 10;
@@ -5067,7 +5076,7 @@ int inventoryOpenLooting(Object* looter, Object* target)
             break;
         }
 
-        int keyCode = inputGetInput();
+        int keyCode = inputGetInput(_gIsSteal ? InputContext::General : InputContext::Loot);
         MouseButtonEvent mouseEvent = mouseGetEvent();
         InventoryScrollerDisplayContext inventoryScrollerContext { INVENTORY_WINDOW_TYPE_LOOT, nullptr };
         InventoryScrollerDisplayContext targetScrollerContext { INVENTORY_WINDOW_TYPE_LOOT, _target_pud };

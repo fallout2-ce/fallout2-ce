@@ -12,7 +12,7 @@ extern bool gBlockMouseUpEvent;
 
 int inputInit();
 void inputExit();
-enum class InputContext { General, PlayerTurn };
+enum class InputContext { General, Gameplay, PlayerTurn, Loot };
 int inputGetInput(InputContext context = InputContext::General);
 void get_input_position(int* x, int* y);
 void _process_bk();

@@ -52,6 +52,10 @@
 #include "trait_defs.h"
 #include "window_manager.h"
 
+#ifdef __ANDROID__
+#include "platform/android/controller.h"
+#endif
+
 namespace fallout {
 
 #define CALLED_SHOT_WINDOW_Y (20)
@@ -3306,6 +3310,10 @@ static int _combat_input()
 
         scheduler.finishUpdate();
     }
+
+#ifdef __ANDROID__
+    syncControllerHud(controllerHintsEnabled(), false, false);
+#endif
 
     GameQuitRequest gameQuitRequest = _game_user_wants_to_quit;
     if (_game_user_wants_to_quit == GAME_QUIT_REQUEST_END_COMBAT) {

@@ -39,13 +39,18 @@ static void testPanAndScroll()
     ControllerState pad;
     pad.update(0, 0, 0, 1, 0, 1, false, kDeadzone);
     auto first = pad.read(10, kScreenWidth);
-    assert(first.panY == 1 && first.wheel == 1);
+    assert(pad.readPan(10).y == 1 && first.wheel == 1);
 
     // Holding the stick repeats the pan, but the scroll only happens once.
     auto next = pad.read(20, kScreenWidth);
-    assert(next.panY == 0 && next.wheel == 0);
-    auto repeat = pad.read(58, kScreenWidth);
-    assert(repeat.panY == 1 && repeat.wheel == 0);
+    assert(pad.readPan(20).y == 0 && next.wheel == 0);
+    assert(pad.readPan(58).y == 1);
+    pad.update(0, 0, .2f, -.2f, 0, 0, false, kDeadzone);
+    auto diagonal = pad.readPan(106);
+    assert(diagonal.x == 1 && diagonal.y == -1);
+    pad.update(0, 0, -.4f, .05f, 0, 0, false, kDeadzone);
+    auto left = pad.readPan(154);
+    assert(left.x == -1 && left.y == 0);
 }
 
 static void testHeldTriggerAndShortcut()
@@ -76,11 +81,12 @@ static void testResetClearsPendingInput()
 
     auto afterReset = pad.read(10, kScreenWidth);
     assert(afterReset.dx == 0 && afterReset.dy == 0);
-    assert(afterReset.panX == 0 && afterReset.panY == 0);
+    auto pan = pad.readPan(10);
+    assert(pan.x == 0 && pan.y == 0);
     assert(afterReset.buttons == 0 && afterReset.wheel == 0);
 }
 
-static void testWeaponShortcuts()
+static void testR1Shortcuts()
 {
     ControllerState pad;
     auto press = [&](unsigned button) {
@@ -107,6 +113,21 @@ static void testWeaponShortcuts()
     pad.reset();
     press(kR1Up);
     assert(pad.read(60, kScreenWidth).buttons == 0);
+
+    press(kR1Down);
+    assert(pad.read(70, kScreenWidth).waitingForChord);
+    press(kSkilldex);
+    auto map = pad.read(80, kScreenWidth);
+    assert(map.buttons == kMap && !map.waitingForChord);
+    press(kR1Up);
+    assert(pad.read(90, kScreenWidth).buttons == 0);
+
+    press(kR1Down);
+    press(kConfirm);
+    press(kR1Up);
+    assert(pad.read(100, kScreenWidth).buttons == kPipBoy);
+    press(kConfirm);
+    assert(pad.read(110, kScreenWidth).buttons == kConfirm);
 }
 
 } // namespace fallout
@@ -114,7 +135,7 @@ static void testWeaponShortcuts()
 int main()
 {
     using namespace fallout;
-    testWeaponShortcuts();
+    testR1Shortcuts();
     testStickDrift();
     testPrecisionCursor();
     testPanAndScroll();

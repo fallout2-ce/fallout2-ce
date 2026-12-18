@@ -13,6 +13,8 @@ import android.widget.Toast;
 
 import org.libsdl.app.SDLActivity;
 
+import java.util.Locale;
+
 import static android.view.KeyEvent.*;
 import static android.view.MotionEvent.*;
 
@@ -36,6 +38,9 @@ final class Gamepad implements InputManager.InputDeviceListener {
     private static final int HAT_DELAY_MS = 360;
     private static final int HAT_REPEAT_MS = 110;
     private static final String PREF_COMBAT = "combatShortcuts";
+    private static final String PREF_STYLE = "buttonStyle";
+    // Match ButtonStyle in controller.h. Zero follows the active device.
+    private static final int XBOX = 1, PLAYSTATION = 2, SWITCH = 3;
     private static final String PREF_SWAP = "swap";
     private static final String PREF_SYMBOLS = "hudSymbols";
     private static final String PREF_DEADZONE = "dead";
@@ -44,8 +49,8 @@ final class Gamepad implements InputManager.InputDeviceListener {
     private static final int HAT_LEFT = -1;
     private static final int HAT_RIGHT = -2;
 
-    private static native void configure(boolean swap, boolean symbols, int deadzone, boolean combatShortcuts);
-    private static native void setConnected(boolean connected);
+    private static native void configure(boolean swap, boolean symbols, int deadzone, boolean combatShortcuts, int style);
+    private static native void setConnected(boolean connected, int detectedStyle);
     private static native void clearInput();
     private static native void publish(float x, float y, float lx, float ly,
         int buttons, int wheel, boolean precision);
@@ -76,7 +81,8 @@ final class Gamepad implements InputManager.InputDeviceListener {
         configure(preferences.getBoolean(PREF_SWAP, false),
                 preferences.getBoolean(PREF_SYMBOLS, true),
                 preferences.getInt(PREF_DEADZONE, 16),
-                preferences.getBoolean(PREF_COMBAT, true));
+                preferences.getBoolean(PREF_COMBAT, true),
+                preferences.getInt(PREF_STYLE, 0));
     }
 
     private void openSettings() {
@@ -86,12 +92,13 @@ final class Gamepad implements InputManager.InputDeviceListener {
         }
     }
 
-    void saveSettings(boolean swap, boolean symbols, int deadzone, boolean combatShortcuts) {
+    void saveSettings(boolean swap, boolean symbols, int deadzone, boolean combatShortcuts, int style) {
         preferences.edit()
                 .putBoolean(PREF_SWAP, swap)
                 .putBoolean(PREF_SYMBOLS, symbols)
                 .putInt(PREF_DEADZONE, deadzone)
                 .putBoolean(PREF_COMBAT, combatShortcuts)
+                .putInt(PREF_STYLE, style)
                 .apply();
     }
 
@@ -111,16 +118,26 @@ final class Gamepad implements InputManager.InputDeviceListener {
         return resumed && activity.hasWindowFocus();
     }
 
+    private static int detectStyle(InputDevice pad) {
+        if (pad == null) return XBOX;
+        String name = pad.getName().toLowerCase(Locale.ROOT);
+        if (pad.getVendorId() == 0x054c || name.contains("dualsense")
+                || name.contains("dualshock") || name.contains("playstation")) return PLAYSTATION;
+        if (pad.getVendorId() == 0x057e || name.contains("joy-con")
+                || name.contains("switch pro") || name.contains("nintendo")) return SWITCH;
+        return XBOX;
+    }
+
     private void refreshDevices() {
+        InputDevice candidate = null;
         for (int id : InputDevice.getDeviceIds()) {
             InputDevice input = InputDevice.getDevice(id);
-            if (input != null && !input.isVirtual() && (input.supportsSource(InputDevice.SOURCE_GAMEPAD)
-                    || input.supportsSource(InputDevice.SOURCE_JOYSTICK))) {
-                setConnected(true);
-                return;
-            }
+            if (input == null || input.isVirtual() || !(input.supportsSource(InputDevice.SOURCE_GAMEPAD)
+                    || input.supportsSource(InputDevice.SOURCE_JOYSTICK))) continue;
+            if (candidate == null || id == device) candidate = input;
+            if (id == device) break;
         }
-        setConnected(false);
+        setConnected(candidate != null, detectStyle(candidate));
     }
 
     @Override public void onInputDeviceRemoved(int id) {
@@ -139,7 +156,7 @@ final class Gamepad implements InputManager.InputDeviceListener {
         if (device != id) {
             reset();
             device = id;
-            setConnected(true);
+            setConnected(true, detectStyle(InputDevice.getDevice(id)));
         }
     }
 
