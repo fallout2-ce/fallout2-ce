@@ -546,22 +546,22 @@ bool xbaseOpen(const std::string& path)
 
     if (dbaseErrorFlags != DBaseErrorFlags::None) {
         if ((dbaseErrorFlags & DBaseErrorFlags::Empty) != DBaseErrorFlags::None) {
-            debugPrint("[xfile] %s: empty archive\n", path);
+            debugPrint("[xfile] %s: empty archive\n", path.c_str());
         }
         if ((dbaseErrorFlags & DBaseErrorFlags::Zip64) != DBaseErrorFlags::None) {
-            debugPrint("[xfile] %s: ZIP64 format (unsupported)\n", path);
+            debugPrint("[xfile] %s: ZIP64 format (unsupported)\n", path.c_str());
         }
         if ((dbaseErrorFlags & DBaseErrorFlags::MultiDisk) != DBaseErrorFlags::None) {
-            debugPrint("[xfile] %s: multi-disk ZIP (unsupported)\n", path);
+            debugPrint("[xfile] %s: multi-disk ZIP (unsupported)\n", path.c_str());
         }
         if ((dbaseErrorFlags & DBaseErrorFlags::Encrypted) != DBaseErrorFlags::None) {
-            debugPrint("[xfile] %s: encrypted entries (unsupported)\n", path);
+            debugPrint("[xfile] %s: encrypted entries (unsupported)\n", path.c_str());
         }
         if ((dbaseErrorFlags & DBaseErrorFlags::Descriptors) != DBaseErrorFlags::None) {
-            debugPrint("[xfile] %s: data descriptors (unsupported)\n", path);
+            debugPrint("[xfile] %s: data descriptors (unsupported)\n", path.c_str());
         }
         if ((dbaseErrorFlags & DBaseErrorFlags::UnsupportedMethod) != DBaseErrorFlags::None) {
-            debugPrint("[xfile] %s: unsupported compression method(s)\n", path);
+            debugPrint("[xfile] %s: unsupported compression method(s)\n", path.c_str());
         }
     }
 
