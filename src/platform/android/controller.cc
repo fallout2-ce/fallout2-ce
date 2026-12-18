@@ -34,31 +34,31 @@ ControllerSettings controllerSettings()
     return options;
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_alexbatalov_fallout2ce_Gamepad_configure(JNIEnv*, jclass, jboolean swap, jboolean symbols, jint dead)
+#define GAMEPAD_JNI(method) Java_com_alexbatalov_fallout2ce_Gamepad_##method
+
+extern "C" JNIEXPORT void JNICALL GAMEPAD_JNI(configure)(JNIEnv*, jclass, jboolean swap, jboolean symbols, jint dead)
 {
     options = { swap != 0, symbols != 0, std::clamp(dead, 5, 40) };
     deadzone.store(options.deadzone);
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_alexbatalov_fallout2ce_Gamepad_setConnected(JNIEnv*, jclass, jboolean present)
+extern "C" JNIEXPORT void JNICALL GAMEPAD_JNI(setConnected)(JNIEnv*, jclass, jboolean present)
 {
     connected.store(present);
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_alexbatalov_fallout2ce_Gamepad_clearInput(JNIEnv*, jclass)
+extern "C" JNIEXPORT void JNICALL GAMEPAD_JNI(clearInput)(JNIEnv*, jclass)
 {
     controller.reset();
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_alexbatalov_fallout2ce_Gamepad_publish(JNIEnv*, jclass, jfloat x, jfloat y,
+extern "C" JNIEXPORT void JNICALL GAMEPAD_JNI(publish)(JNIEnv*, jclass, jfloat x, jfloat y,
     jfloat lx, jfloat ly, jint buttons, jint wheel, jboolean precise)
 {
     controller.update(x, y, lx, ly, buttons, wheel, precise, deadzone.load());
 }
+
+#undef GAMEPAD_JNI
 
 bool saveControllerSettings(ControllerSettings next)
 {
