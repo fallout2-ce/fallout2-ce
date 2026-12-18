@@ -177,7 +177,14 @@ jobs:
 
       - name: Configure
         run: |
-          cmake --preset ios
+          if [[ "${{ github.ref }}" == "refs/heads/main" && "${{ github.repository }}" == "fallout2-ce/fallout2-ce" ]]; then
+            cmake --preset ios
+          else
+            cmake --preset ios \
+              -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY="" \
+              -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED=NO \
+              -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
+          fi
 
       - name: Build
         run: |
