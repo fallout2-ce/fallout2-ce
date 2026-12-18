@@ -7,6 +7,19 @@
 
 namespace fallout {
 
+// Keep these flags in sync with Gamepad.java.
+// Triggers stay down until released. Shortcuts fire once per press.
+enum ControllerButton : unsigned {
+    kPrimary = 1,
+    kSecondary = 2,
+    kCharacter = 4,
+    kInventory = 8,
+    kSkilldex = 16,
+    kCycleAttack = 32,
+    kGuide = 64,
+    kSettings = 128
+};
+
 // Android publishes state on the UI thread. Only the game thread advances time.
 class ControllerState {
 public:
@@ -39,7 +52,7 @@ public:
         // Preserve short taps that begin and end between two game ticks.
         tapped |= buttons & ~held;
         // Only triggers stay down. Every other bit is a one-shot action.
-        held = buttons & 3u;
+        held = buttons & (kPrimary | kSecondary);
         pendingWheel += wheel;
     }
 

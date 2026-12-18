@@ -1,26 +1,95 @@
+// Run from the repository root
+// clang++ -std=c++17 -Isrc tests/android_controller_test.cc -o /tmp/controller_test && /tmp/controller_test
 #include "platform/android/controller_state.h"
+
 #include <cassert>
-using namespace fallout;
+#include <cstdio>
+
+namespace fallout {
+
+constexpr int kScreenWidth = 1280;
+constexpr int kDeadzone = 16;
+
+static void testStickDrift()
+{
+    ControllerState pad;
+    pad.update(0.12f, 0.05f, 0, 0, 0, 0, false, kDeadzone);
+
+    // Small movements inside the dead zone must not accumulate over time.
+    for (int time = 0; time < 1000; time += 10) {
+        auto cursor = pad.read(time, kScreenWidth);
+        assert(cursor.dx == 0 && cursor.dy == 0);
+    }
+}
+
+static void testPrecisionCursor()
+{
+    ControllerState pad;
+    pad.update(1, 0, 0, 0, 0, 0, false, kDeadzone);
+    auto normal = pad.read(10, kScreenWidth);
+    assert(normal.dx == 12);
+
+    pad.update(1, 0, 0, 0, 0, 0, true, kDeadzone);
+    auto precise = pad.read(20, kScreenWidth);
+    assert(precise.dx > 0 && precise.dx < normal.dx);
+}
+
+static void testPanAndScroll()
+{
+    ControllerState pad;
+    pad.update(0, 0, 0, 1, 0, 1, false, kDeadzone);
+    auto first = pad.read(10, kScreenWidth);
+    assert(first.panY == 1 && first.wheel == 1);
+
+    // Holding the stick repeats the pan, but the scroll only happens once.
+    auto next = pad.read(20, kScreenWidth);
+    assert(next.panY == 0 && next.wheel == 0);
+    auto repeat = pad.read(58, kScreenWidth);
+    assert(repeat.panY == 1 && repeat.wheel == 0);
+}
+
+static void testHeldTriggerAndShortcut()
+{
+    ControllerState pad;
+    pad.update(0, 0, 0, 0, kPrimary | kInventory, 0, false, kDeadzone);
+    assert(pad.read(10, kScreenWidth).buttons == (kPrimary | kInventory));
+    assert(pad.read(20, kScreenWidth).buttons == kPrimary);
+
+    pad.update(0, 0, 0, 0, 0, 0, false, kDeadzone);
+    assert(pad.read(30, kScreenWidth).buttons == 0);
+}
+
+static void testTapBetweenFrames()
+{
+    ControllerState pad;
+    pad.update(0, 0, 0, 0, kSecondary, 0, false, kDeadzone);
+    pad.update(0, 0, 0, 0, 0, 0, false, kDeadzone);
+    assert(pad.read(10, kScreenWidth).buttons == kSecondary);
+    assert(pad.read(20, kScreenWidth).buttons == 0);
+}
+
+static void testResetClearsPendingInput()
+{
+    ControllerState pad;
+    pad.update(1, 1, 1, 1, kPrimary | kSecondary | kInventory, 1, false, kDeadzone);
+    pad.reset();
+
+    auto afterReset = pad.read(10, kScreenWidth);
+    assert(afterReset.dx == 0 && afterReset.dy == 0);
+    assert(afterReset.panX == 0 && afterReset.panY == 0);
+    assert(afterReset.buttons == 0 && afterReset.wheel == 0);
+}
+
+} // namespace fallout
+
 int main()
 {
-    ControllerState p;
-    p.update(.12f, .05f, 0, 0, 0, 0, false, 16);
-    for (int i = 0; i < 100; i++)
-        assert(p.read(i * 10, 1280).dx == 0);
-    p.update(1, 0, 0, 1, 1, 1, false, 16);
-    auto a = p.read(1000, 1280);
-    assert(a.panY == 1 && a.buttons == 1 && a.wheel == 1 && a.dx == 12);
-    auto b = p.read(1010, 1280);
-    assert(!b.panY && b.buttons == 1 && !b.wheel);
-    p.update(1, 0, 0, 0, 0, 0, true, 16);
-    auto c = p.read(1020, 1280);
-    assert(!c.buttons && c.dx > 0 && c.dx < a.dx);
-    p.update(0, 0, 0, 0, 2, 0, false, 16);
-    p.update(0, 0, 0, 0, 0, 0, false, 16);
-    assert(p.read(1030, 1280).buttons == 2);
-    assert(!p.read(1040, 1280).buttons);
-    p.update(1, 1, 1, 1, 3, 0, false, 16);
-    p.reset();
-    auto d = p.read(9000, 1280);
-    assert(!d.dx && !d.dy && !d.panX && !d.panY && !d.buttons);
+    using namespace fallout;
+    testStickDrift();
+    testPrecisionCursor();
+    testPanAndScroll();
+    testHeldTriggerAndShortcut();
+    testTapBetweenFrames();
+    testResetClearsPendingInput();
+    puts("Android controller tests passed.");
 }

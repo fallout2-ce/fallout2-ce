@@ -11,18 +11,7 @@
 #include <jni.h>
 
 namespace fallout {
-// Keep these flags in sync with Gamepad.java.
-// Triggers stay down until released. Shortcuts fire once per press.
-enum ControllerButton : unsigned {
-    kPrimary = 1,
-    kSecondary = 2,
-    kCharacter = 4,
-    kInventory = 8,
-    kSkilldex = 16,
-    kCycleAttack = 32,
-    kGuide = 64,
-    kSettings = 128
-};
+
 static ControllerState controller;
 static std::atomic<bool> connected { false };
 static std::atomic<int> deadzone { 16 };
@@ -34,31 +23,31 @@ ControllerSettings controllerSettings()
     return options;
 }
 
-#define GAMEPAD_JNI(method) Java_com_alexbatalov_fallout2ce_Gamepad_##method
-
-extern "C" JNIEXPORT void JNICALL GAMEPAD_JNI(configure)(JNIEnv*, jclass, jboolean swap, jboolean symbols, jint dead)
+extern "C" JNIEXPORT void JNICALL
+Java_com_alexbatalov_fallout2ce_Gamepad_configure(JNIEnv*, jclass, jboolean swap, jboolean symbols, jint dead)
 {
     options = { swap != 0, symbols != 0, std::clamp(dead, 5, 40) };
     deadzone.store(options.deadzone);
 }
 
-extern "C" JNIEXPORT void JNICALL GAMEPAD_JNI(setConnected)(JNIEnv*, jclass, jboolean present)
+extern "C" JNIEXPORT void JNICALL
+Java_com_alexbatalov_fallout2ce_Gamepad_setConnected(JNIEnv*, jclass, jboolean present)
 {
     connected.store(present);
 }
 
-extern "C" JNIEXPORT void JNICALL GAMEPAD_JNI(clearInput)(JNIEnv*, jclass)
+extern "C" JNIEXPORT void JNICALL
+Java_com_alexbatalov_fallout2ce_Gamepad_clearInput(JNIEnv*, jclass)
 {
     controller.reset();
 }
 
-extern "C" JNIEXPORT void JNICALL GAMEPAD_JNI(publish)(JNIEnv*, jclass, jfloat x, jfloat y,
+extern "C" JNIEXPORT void JNICALL
+Java_com_alexbatalov_fallout2ce_Gamepad_publish(JNIEnv*, jclass, jfloat x, jfloat y,
     jfloat lx, jfloat ly, jint buttons, jint wheel, jboolean precise)
 {
     controller.update(x, y, lx, ly, buttons, wheel, precise, deadzone.load());
 }
-
-#undef GAMEPAD_JNI
 
 bool saveControllerSettings(ControllerSettings next)
 {
