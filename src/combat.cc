@@ -1939,6 +1939,7 @@ static Object* gCalledShotCritter;
 
 // 0x56D374 call_win
 static int gCalledShotWindow;
+static bool gCalledShotSelecting = false;
 
 // 0x56D378 combat_elev
 static MapElevation _combat_elev;
@@ -6115,6 +6116,7 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
     gameMouseSetCursor(MOUSE_CURSOR_ARROW);
 
     int eventCode;
+    gCalledShotSelecting = true;
     while (true) {
         eventCode = inputGetInput();
 
@@ -6132,6 +6134,7 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
 
         scheduler.finishUpdate();
     }
+    gCalledShotSelecting = false;
 
     _gmouse_enable();
 
@@ -6152,6 +6155,11 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
     soundPlayFile("icsxxxx1");
 
     return 0;
+}
+
+bool combatIsSelectingHitLocation()
+{
+    return gCalledShotSelecting;
 }
 
 // check for possibility of performing attacking

@@ -201,6 +201,11 @@ static const char* testAgentScreenName()
         { GameMode::kCombat, "combat" },
     };
 
+    // The called shot window has no game mode of its own. Keys 0-7 pick a body part, 4 is the torso.
+    if (combatIsSelectingHitLocation()) {
+        return "combat-called-shot";
+    }
+
     for (const auto& screen : screens) {
         if (GameMode::isInGameMode(screen.flag)) {
             return screen.name;

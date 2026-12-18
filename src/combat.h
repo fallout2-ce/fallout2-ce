@@ -65,6 +65,8 @@ void _combat_anim_finished();
 CombatBadShot _combat_check_bad_shot(Object* attacker, Object* defender, HitMode hitMode, bool aiming);
 bool _combat_to_hit(Object* target, int* accuracy);
 void _combat_attack_this(Object* target);
+// True while the called shot window waits for a body part.
+bool combatIsSelectingHitLocation();
 void _combat_outline_on();
 void _combat_outline_off();
 void _combat_highlight_change();
