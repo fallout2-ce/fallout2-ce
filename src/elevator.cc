@@ -823,8 +823,10 @@ static void elevatorsLoadConfig(Config* elevatorsConfig)
         gElevatorBackgrounds[index] = configuredBackgrounds[type];
         gElevatorLevels[index] = configuredLevels[type];
         gElevatorLevelLabels[index] = defaultElevatorLevelLabels[type];
-        snprintf(sectionKey, sizeof(sectionKey), "%d", index);
-        elevatorLoadButtonKeys(elevatorsConfig, sectionKey, index);
+        if (index >= ELEVATOR_COUNT) {
+            snprintf(sectionKey, sizeof(sectionKey), "%d", index);
+            elevatorLoadButtonKeys(elevatorsConfig, sectionKey, index);
+        }
     }
 }
 

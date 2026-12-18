@@ -24,7 +24,7 @@ CE reads the file selected by `[Misc] ElevatorsFile` in `ddraw.ini`. Elevator se
 
 To use a custom definition's `MainFrm`, `ButtonsFrm`, and `ButtonCount`, set `Image` to its own section number. A new presentation defaults to two buttons; specifying `ButtonCount` permits two to four. When `Image` selects another presentation, that presentation's count takes precedence over the requested elevator's `ButtonCount`.
 
-CE supports an optional `ButtonKeys` override on each elevator section. For example, `ButtonKeys=G,1,2` assigns those shortcuts to the three buttons from top to bottom. Supply one distinct printable ASCII character per button, separated by commas. An invalid list logs a warning and leaves the built-in shortcuts selected by `Image` in effect. Sfall versions without `ButtonKeys` support ignore the setting.
+Like `ButtonCount`, `ButtonKeys` is available on custom elevator sections (24–49). It also works when the custom elevator uses a built-in `Image`. For example, `ButtonKeys=G,1,2` assigns those shortcuts to the three buttons from top to bottom. Supply one distinct printable ASCII character per button, separated by commas. An invalid list logs a warning and leaves the built-in shortcuts selected by `Image` in effect. Sfall versions without `ButtonKeys` support ignore the setting.
 
 Letter shortcuts are case-insensitive in CE, including built-in shortcuts such as `G` for ground. For example, `g` and `G` activate the same shortcut and count as a duplicate if both appear in a `ButtonKeys` list.
 
