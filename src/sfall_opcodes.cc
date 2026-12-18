@@ -1622,12 +1622,18 @@ static void op_explosions_metarule(Program* program)
         break;
     case EXPL_SET_DYNAMITE_EXPLOSION_DAMAGE:
         explosiveSetDamage(ItemProtoTypeId::Dynamite, param1, param2);
+        programStackPushInteger(program, 0);
         break;
     case EXPL_SET_PLASTIC_EXPLOSION_DAMAGE:
         explosiveSetDamage(ItemProtoTypeId::PlasticExplosives, param1, param2);
+        programStackPushInteger(program, 0);
         break;
     case EXPL_SET_EXPLOSION_MAX_TARGET:
         explosionSetMaxTargets(param1);
+        programStackPushInteger(program, 0);
+        break;
+    default:
+        programStackPushInteger(program, 0);
         break;
     }
 }
@@ -2435,11 +2441,13 @@ static void op_show_iface_tag(Program* program)
         DudeState state = static_cast<DudeState>(tag);
         switch (state) {
         case DUDE_STATE_SNEAKING:
-        case DUDE_STATE_POISONED:
-        case DUDE_STATE_RADIATED:
         case DUDE_STATE_LEVEL_UP_AVAILABLE:
         case DUDE_STATE_ADDICTED:
             dudeEnableState(state);
+            return;
+        case DUDE_STATE_POISONED:
+        case DUDE_STATE_RADIATED:
+            interfaceTagShow(tag);
             return;
         default:
             programPrintError("unsupported tag %d", tag);
@@ -2458,11 +2466,13 @@ static void op_hide_iface_tag(Program* program)
         DudeState state = static_cast<DudeState>(tag);
         switch (state) {
         case DUDE_STATE_SNEAKING:
-        case DUDE_STATE_POISONED:
-        case DUDE_STATE_RADIATED:
         case DUDE_STATE_LEVEL_UP_AVAILABLE:
         case DUDE_STATE_ADDICTED:
             dudeDisableState(state);
+            return;
+        case DUDE_STATE_POISONED:
+        case DUDE_STATE_RADIATED:
+            interfaceTagHide(tag);
             return;
         default:
             programPrintError("unsupported tag %d", tag);
@@ -2478,7 +2488,7 @@ static void op_is_iface_tag_active(Program* program)
     int tag = programStackPopInteger(program);
     bool isActive = false;
 
-    if (dudeStateIsValid(tag)) {
+    if (dudeStateIsValid(tag) && tag != DUDE_STATE_POISONED && tag != DUDE_STATE_RADIATED) {
         isActive = dudeHasState(static_cast<DudeState>(tag));
     } else {
         isActive = interfaceTagIsActive(tag);

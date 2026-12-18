@@ -2540,8 +2540,13 @@ static void interfaceBarFree()
 // NOTE: This function is not referenced in the original code.
 //
 // 0x4614A0 reset_box_bar_win
+static bool gManualPoisonedTag = false;
+static bool gManualRadiatedTag = false;
+
 static void indicatorBarReset()
 {
+    gManualPoisonedTag = false;
+    gManualRadiatedTag = false;
     if (gIndicatorBarWindow != -1) {
         windowDestroy(gIndicatorBarWindow);
         gIndicatorBarWindow = -1;
@@ -2581,13 +2586,13 @@ int indicatorBarRefresh()
             }
         }
 
-        if (dudeHasState(DUDE_STATE_POISONED)) {
+        if (dudeHasState(DUDE_STATE_POISONED) || gManualPoisonedTag) {
             if (indicatorBarAdd(INDICATOR_POISONED)) {
                 ++count;
             }
         }
 
-        if (dudeHasState(DUDE_STATE_RADIATED)) {
+        if (dudeHasState(DUDE_STATE_RADIATED) || gManualRadiatedTag) {
             if (indicatorBarAdd(INDICATOR_RADIATED)) {
                 ++count;
             }
@@ -2869,6 +2874,23 @@ int interfaceTagGetMax()
 
 bool interfaceTagShow(int tag)
 {
+    if (tag == DUDE_STATE_POISONED) {
+        if (gManualPoisonedTag) {
+            return false;
+        }
+        gManualPoisonedTag = true;
+        indicatorBarRefresh();
+        return true;
+    }
+    if (tag == DUDE_STATE_RADIATED) {
+        if (gManualRadiatedTag) {
+            return false;
+        }
+        gManualRadiatedTag = true;
+        indicatorBarRefresh();
+        return true;
+    }
+
     CustomIndicatorDescription* indicator = indicatorBarGetCustomTag(tag);
     if (indicator == nullptr || indicator->isActive) {
         return false;
@@ -2881,6 +2903,23 @@ bool interfaceTagShow(int tag)
 
 bool interfaceTagHide(int tag)
 {
+    if (tag == DUDE_STATE_POISONED) {
+        if (!gManualPoisonedTag) {
+            return false;
+        }
+        gManualPoisonedTag = false;
+        indicatorBarRefresh();
+        return true;
+    }
+    if (tag == DUDE_STATE_RADIATED) {
+        if (!gManualRadiatedTag) {
+            return false;
+        }
+        gManualRadiatedTag = false;
+        indicatorBarRefresh();
+        return true;
+    }
+
     CustomIndicatorDescription* indicator = indicatorBarGetCustomTag(tag);
     if (indicator == nullptr || !indicator->isActive) {
         return false;
@@ -2893,6 +2932,13 @@ bool interfaceTagHide(int tag)
 
 bool interfaceTagIsActive(int tag)
 {
+    if (tag == DUDE_STATE_POISONED) {
+        return dudeHasState(DUDE_STATE_POISONED) || gManualPoisonedTag;
+    }
+    if (tag == DUDE_STATE_RADIATED) {
+        return dudeHasState(DUDE_STATE_RADIATED) || gManualRadiatedTag;
+    }
+
     CustomIndicatorDescription* indicator = indicatorBarGetCustomTag(tag);
     return indicator != nullptr && indicator->isActive;
 }
