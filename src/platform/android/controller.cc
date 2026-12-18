@@ -11,7 +11,8 @@
 #include <jni.h>
 
 namespace fallout {
-// Shared with Gamepad.java. Clicks can be held, shortcuts last one sample.
+// Keep these flags in sync with Gamepad.java.
+// Triggers stay down until released. Shortcuts fire once per press.
 enum ControllerButton : unsigned {
     kPrimary = 1,
     kSecondary = 2,
