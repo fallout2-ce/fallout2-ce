@@ -413,6 +413,17 @@ static bool contentConfigMigrateFromSfall(Config* sfallConfig, const char* conte
         migrated = true;
     }
 
+    auto migrateFlag = [&](const char* sfallKey, const char* section, const char* key) {
+        bool enabled;
+        if (!gameConfigHasKey(&gContentConfig, section, key)
+            && configGetBool(sfallConfig, kSfallMisc, sfallKey, &enabled) && enabled
+            && configSetBool(migratedConfig.get(), section, key, true)) {
+            migrated = true;
+        }
+    };
+    migrateFlag("DisableArroyoEvents", CONTENT_CONFIG_MISC_SECTION, "disable_arroyo_events");
+    migrateFlag("DisableSpecialAreas", CONTENT_CONFIG_WORLDMAP_SECTION, "disable_special_areas");
+
     // Migrate start date/time only when explicitly set (not the sfall -1 sentinel).
     auto migrateStartInt = [&](const char* sfallKey, const char* targetKey, int defaultValue) {
         int value;
