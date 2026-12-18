@@ -27,10 +27,10 @@ struct DialogOption {
 struct DialogReply {
     void* text;
     char* label;
-    void* audio;
+    void* field_8;
     DialogOption* options;
+    int field_10;
     int optionsCount;
-    int field_14;
     int field_18; // probably font number
 };
 
@@ -44,41 +44,30 @@ struct Dialog {
     int field_18;
 };
 
-DialogReply* _getReply();
-void _replyAddOption(const char* a1, const char* a2, int a3);
-void _replyAddOptionProc(const char* a1, int a2, int a3);
-void _optionFree(DialogOption* a1);
-void _replyFree();
-int _endDialog();
-void _printLine(int win, char** strings, int strings_num, int a4, int a5, int a6, int a7, ColorWithFlags color, TextAlignment textAlignment);
-void _printStr(int win, char* a2, int a3, int a4, int a5, int a6, ColorWithFlags color, TextAlignment textAlignment, int a9);
-int _abortReply(int a1);
-void _endReply();
-void _drawStr(int win, char* a2, int font, int width, int height, int left, int top, ColorWithFlags color, TextAlignment textAlignment, int a10);
-int _dialogStart(Program* a1);
+int _dialogStart(Program* program);
 int _dialogRestart();
-int _dialogGotoReply(const char* a1);
-int dialogSetReplyTitle(const char* a1);
+int _dialogGotoReply(const char* label);
+int dialogSetReplyTitle(const char* title);
 int _dialogReply(const char* a1, const char* a2);
-int _dialogOption(const char* a1, const char* a2);
-int _dialogOptionProc(const char* a1, int a2);
+int _dialogOption(const char* optionText, const char* replyText);
+int _dialogOptionProc(const char* optionText, int proc);
 int dialogMessage(const char* a1, const char* a2, int timeout);
 int dialogGo(int a1);
 int _dialogGetExitPoint();
 int _dialogQuit();
-int dialogSetOptionWindow(int a1, int a2, int a3, int a4, char* a5);
-int dialogSetReplyWindow(int a1, int a2, int a3, int a4, char* a5);
-int dialogSetBorder(int a1, int a2);
-int _dialogSetScrollUp(int a1, int a2, char* a3, char* a4, char* a5, char* a6, int a7);
-int _dialogSetScrollDown(int a1, int a2, char* a3, char* a4, char* a5, char* a6, int a7);
+int dialogSetOptionWindow(int x, int y, int width, int height, char* background);
+int dialogSetReplyWindow(int x, int y, int width, int height, char* background);
+int dialogSetBorder(int x, int y);
+int _dialogSetScrollUp(int button, int x, char* normalImage, char* pressedImage, char* hoverImage, char* disabledImage, int y);
+int _dialogSetScrollDown(int button, int x, char* normalImage, char* pressedImage, char* hoverImage, char* disabledImage, int y);
 int dialogSetOptionSpacing(int value);
-int dialogSetOptionColor(float a1, float a2, float a3);
-int dialogSetReplyColor(float a1, float a2, float a3);
+int dialogSetOptionColor(float r, float g, float b);
+int dialogSetReplyColor(float r, float g, float b);
 int _dialogSetOptionFlags(int flags);
 void dialogInit();
 void _dialogClose();
 int _dialogGetDialogDepth();
-void _dialogRegisterWinDrawCallbacks(DialogFunc1* a1, DialogFunc2* a2);
+void _dialogRegisterWinDrawCallbacks(DialogFunc1* replyWinDrawCallback, DialogFunc2* optionsWinDrawCallback);
 int _dialogToggleMediaFlag(int a1);
 int _dialogGetMediaFlag();
 
