@@ -3870,7 +3870,9 @@ static int wmWorldMapFunc(int a1)
 // 0x4C056C wmCheckGameAreaEvents
 int wmCheckGameAreaEvents()
 {
-    if (wmGenData.currentAreaId == CITY_FAKE_VAULT_13_A) {
+    bool disableSpecialAreas;
+    configGetBool(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "disable_special_areas", &disableSpecialAreas, false);
+    if (wmGenData.currentAreaId == CITY_FAKE_VAULT_13_A && !disableSpecialAreas) {
         // NOTE: Uninline.
         wmAreaSetVisibleState(CITY_FAKE_VAULT_13_A, CITY_STATE_UNKNOWN, true);
 
