@@ -17,20 +17,25 @@ import static android.view.KeyEvent.*;
 import static android.view.MotionEvent.*;
 
 final class Gamepad implements InputManager.InputDeviceListener {
-    // Keep in sync with ControllerButton in controller.cc.
+    // Keep in sync with ControllerButton in controller_state.h.
     private static final int PRIMARY = 1;
     private static final int SECONDARY = 2;
     private static final int CHARACTER = 4;
     private static final int INVENTORY = 8;
     private static final int SKILLDEX = 16;
-    private static final int CYCLE_ATTACK = 32;
+    private static final int R1_DOWN = 32;
     private static final int GUIDE = 64;
     private static final int SETTINGS = 128;
+    private static final int CONFIRM = 256;
+    private static final int BACK = 512;
+    private static final int R1_UP = 1024;
+    private static final int R1_CANCEL = 2048;
 
     private static final int NO_DEVICE = Integer.MIN_VALUE;
     private static final int SELECT_HOLD_MS = 650;
     private static final int HAT_DELAY_MS = 360;
     private static final int HAT_REPEAT_MS = 110;
+    private static final String PREF_COMBAT = "combatShortcuts";
     private static final String PREF_SWAP = "swap";
     private static final String PREF_SYMBOLS = "hudSymbols";
     private static final String PREF_DEADZONE = "dead";
@@ -39,7 +44,7 @@ final class Gamepad implements InputManager.InputDeviceListener {
     private static final int HAT_LEFT = -1;
     private static final int HAT_RIGHT = -2;
 
-    private static native void configure(boolean swap, boolean symbols, int deadzone);
+    private static native void configure(boolean swap, boolean symbols, int deadzone, boolean combatShortcuts);
     private static native void setConnected(boolean connected);
     private static native void clearInput();
     private static native void publish(float x, float y, float lx, float ly,
@@ -70,7 +75,8 @@ final class Gamepad implements InputManager.InputDeviceListener {
         preferences = activity.getSharedPreferences("gamepad", Activity.MODE_PRIVATE);
         configure(preferences.getBoolean(PREF_SWAP, false),
                 preferences.getBoolean(PREF_SYMBOLS, true),
-                preferences.getInt(PREF_DEADZONE, 16));
+                preferences.getInt(PREF_DEADZONE, 16),
+                preferences.getBoolean(PREF_COMBAT, true));
     }
 
     private void openSettings() {
@@ -80,11 +86,12 @@ final class Gamepad implements InputManager.InputDeviceListener {
         }
     }
 
-    void saveSettings(boolean swap, boolean symbols, int deadzone) {
+    void saveSettings(boolean swap, boolean symbols, int deadzone, boolean combatShortcuts) {
         preferences.edit()
                 .putBoolean(PREF_SWAP, swap)
                 .putBoolean(PREF_SYMBOLS, symbols)
                 .putInt(PREF_DEADZONE, deadzone)
+                .putBoolean(PREF_COMBAT, combatShortcuts)
                 .apply();
     }
 
@@ -248,7 +255,10 @@ final class Gamepad implements InputManager.InputDeviceListener {
             break;
         case KEYCODE_BUTTON_X: if (first) send(INVENTORY, 0); break;
         case KEYCODE_BUTTON_Y: if (first) send(SKILLDEX, 0); break;
-        case KEYCODE_BUTTON_R1: if (first) send(CYCLE_ATTACK, 0); break;
+        case KEYCODE_BUTTON_R1:
+            if (first) send(R1_DOWN, 0);
+            else if (!down) send(e.isCanceled() ? R1_CANCEL : R1_UP, 0);
+            break;
         case KEYCODE_BUTTON_L1:
             forwardKey(code, KEYCODE_SHIFT_LEFT, down);
             break;
@@ -256,14 +266,15 @@ final class Gamepad implements InputManager.InputDeviceListener {
         case KEYCODE_DPAD_DOWN:
             if (down && hat == 0) send(0, code == KEYCODE_DPAD_UP ? 1 : -1);
             break;
-        case KEYCODE_DPAD_LEFT:
-        case KEYCODE_DPAD_RIGHT:
         case KEYCODE_BUTTON_A:
         case KEYCODE_BUTTON_B:
+            // Resolve these on the game thread so menus keep Confirm and Back.
+            if (first) send(code == KEYCODE_BUTTON_A ? CONFIRM : BACK, 0);
+            break;
+        case KEYCODE_DPAD_LEFT:
+        case KEYCODE_DPAD_RIGHT:
         case KEYCODE_BUTTON_START:
-            int key = code == KEYCODE_BUTTON_A ? KEYCODE_ENTER
-                : code == KEYCODE_BUTTON_START || code == KEYCODE_BUTTON_B ? KEYCODE_ESCAPE : code;
-            forwardKey(code, key, down);
+            forwardKey(code, code == KEYCODE_BUTTON_START ? KEYCODE_ESCAPE : code, down);
             break;
         default: return false;
         }

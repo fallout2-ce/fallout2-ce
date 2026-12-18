@@ -33,27 +33,62 @@ enum class PadIcon { A,
     L1,
     R1,
     L2,
-    R2 };
+    R2,
+    Swap };
 
-static void drawPadIcon(unsigned char* dst, int pitch, int cx, int cy, PadIcon icon)
+static void drawPadIcon(unsigned char* dst, int pitch, int cx, int cy, PadIcon icon, bool narrow = false)
 {
     using I = PadIcon;
+    if (icon == I::Swap) {
+        drawPadIcon(dst, pitch, cx - 14, cy, I::R1);
+        drawPadIcon(dst, pitch, cx + 15, cy, I::X);
+        for (int i = -2; i <= 2; ++i) {
+            dst[cy * pitch + cx + 2 + i] = COLOR_WHITE;
+            dst[(cy + i) * pitch + cx + 2] = COLOR_WHITE;
+        }
+        return;
+    }
+    // The gap beside the Options button is only 23 pixels wide.
+    if (icon == I::Start || icon == I::Select) {
+        constexpr const char* start[] = {
+            "111 111 010 110 111",
+            "100 010 101 101 010",
+            "111 010 111 110 010",
+            "001 010 101 101 010",
+            "111 010 101 101 010",
+        };
+        constexpr const char* select[] = {
+            "111 111 100 111 111 111",
+            "100 100 100 100 100 010",
+            "111 110 100 110 100 010",
+            "001 100 100 100 100 010",
+            "111 111 111 111 111 010",
+        };
+        auto rows = icon == I::Start ? start : select;
+        int width = std::strlen(rows[0]);
+        auto* plate = dst + (cy - 6) * pitch + cx - width / 2 - 2;
+        bufferFill(plate, width + 4, 13, pitch, COLOR_LIGHT_ORANGE);
+        bufferFill(plate + pitch + 1, width + 2, 11, pitch, COLOR_BLACK);
+        for (int y = 0; y < 5; ++y)
+            for (int x = 0; x < width; ++x)
+                if (rows[y][x] == '1') plate[(y + 4) * pitch + x + 2] = COLOR_LIGHT_ORANGE;
+        return;
+    }
     const char* labels[] = { "A", "B", "X", "Y", "", "", "", "L", "R", "L3", "R3", "L1", "R1", "L2", "R2" };
     const char* label = labels[static_cast<int>(icon)];
     const bool shoulder = icon >= I::L1;
     const bool stick = icon >= I::LS && icon <= I::R3;
-    const bool small = icon == I::Select || icon == I::Start;
     const Color ink = icon == I::A ? COLOR_GREEN : icon == I::B ? COLOR_LIGHT_RED
         : icon == I::X                                          ? _colorTable[rgb555(0x73C8FF)]
         : icon == I::Y                                          ? COLOR_LIGHT_GOLD
                                                                 : COLOR_LIGHT_ORANGE;
-    const int r = small ? 8 : stick ? 10
-                                    : 9;
+    const int r = stick ? 10 : 9;
     auto pixel = [&](int x, int y, Color c) { dst[(cy + y) * pitch + cx + x] = c; };
     for (int y = -r; y <= r; ++y) {
-        int w = shoulder ? 12 : r;
+        int w = shoulder ? 12 : narrow ? 6
+                                       : r;
         for (int x = -w; x <= w; ++x) {
-            int d = x * x + y * y;
+            int d = (narrow ? x * x * 9 / 4 : x * x) + y * y;
             bool outside = shoulder ? (std::abs(x) + std::abs(y) > 18) : d > r * r;
             if (outside) continue;
             bool edge = shoulder ? (std::abs(x) == w || std::abs(y) == r || std::abs(x) + std::abs(y) == 18)
@@ -62,16 +97,7 @@ static void drawPadIcon(unsigned char* dst, int pitch, int cx, int cy, PadIcon i
                                                 : COLOR_BLACK);
         }
     }
-    if (icon == I::Start) {
-        for (int y : { -3, 0, 3 })
-            for (int x = -4; x <= 4; ++x)
-                pixel(x, y, ink);
-    } else if (icon == I::Select) {
-        for (int n : { -2, 1 })
-            for (int y = -2; y <= 3; y++)
-                for (int x = -3; x <= 3; x++)
-                    pixel(x + n, y + n, (x == -3 || x == 3 || y == -2 || y == 3) ? ink : COLOR_BLACK);
-    } else if (icon == I::Dpad) {
+    if (icon == I::Dpad) {
         for (int y = -5; y <= 5; y++)
             for (int x = -5; x <= 5; x++)
                 if (std::abs(x) <= 1 || std::abs(y) <= 1) pixel(x, y, ink);
@@ -83,47 +109,60 @@ static void drawPadIcon(unsigned char* dst, int pitch, int cx, int cy, PadIcon i
         fontSetCurrent(previous);
     }
 }
-static bool padHudVisible;
 
-// Keep only the metal directly under each hint. Restoring the entire bar
-// would also revert the current weapon, HP, action points and messages.
+struct HudHint {
+    int x, y, width, height;
+    PadIcon icon;
+    unsigned char original[53 * 21] {};
+    bool visible = false;
+};
+
+static HudHint hints[] = {
+    { 255, 50, 19, 19, PadIcon::X },
+    { 255, 78, 23, 13, PadIcon::Start },
+    { 558, 17, 19, 19, PadIcon::Y },
+    { 512, 67, 27, 13, PadIcon::Select },
+    { 186, 14, 53, 19, PadIcon::Swap },
+    { 439, 14, 25, 19, PadIcon::R1 },
+    { 283, 14, 19, 19, PadIcon::A },
+    { 573, 54, 13, 19, PadIcon::B },
+};
+
 void resetControllerHud()
 {
-    padHudVisible = false;
+    for (auto& hint : hints)
+        hint.visible = false;
 }
 
-void syncControllerHud(bool visible)
+void syncControllerHud(bool visible, bool turn, bool attack)
 {
-    if (gInterfaceBarWindow == -1 || visible == padHudVisible
-        || gInterfaceBarContentOffset < 0 || gInterfaceBarContentOffset + 640 > gInterfaceBarWidth) return;
-    auto* buffer = windowGetBuffer(gInterfaceBarWindow);
-    if (!buffer) return;
-    struct Hint {
-        int x, y, width, height;
-        PadIcon icon;
-        unsigned char original[25 * 21];
-    };
-    static Hint hints[] = {
-        { 255, 50, 19, 19, PadIcon::X, {} },
-        { 255, 78, 17, 17, PadIcon::Start, {} },
-        { 558, 17, 19, 19, PadIcon::Y, {} },
-        { 516, 67, 17, 17, PadIcon::Select, {} },
-        { 285, 14, 25, 19, PadIcon::R1, {} },
-    };
-    auto patch = [&](int x, int y, int width, int height, unsigned char* backing) {
-        auto* start = buffer + y * gInterfaceBarWidth + gInterfaceBarContentOffset + x;
-        if (visible)
-            blitBufferToBuffer(start, width, height, gInterfaceBarWidth, backing, width);
-        else
-            blitBufferToBuffer(backing, width, height, width, start, gInterfaceBarWidth);
-    };
-    for (auto& h : hints) {
-        patch(h.x - h.width / 2, h.y - h.height / 2, h.width, h.height, h.original);
-        if (visible) drawPadIcon(buffer, gInterfaceBarWidth, h.x + gInterfaceBarContentOffset, h.y, h.icon);
+    if (gInterfaceBarWindow == -1 || gInterfaceBarContentOffset < 0
+        || gInterfaceBarContentOffset + INTERFACE_BAR_WIDTH > gInterfaceBarWidth) return;
+
+    bool changed = false;
+    for (auto& hint : hints) {
+        bool show = visible;
+        if (hint.icon == PadIcon::A) show &= attack;
+        if (hint.icon == PadIcon::B) show &= turn;
+        if (hint.visible == show) continue;
+
+        // Restore only the metal under each hint, leaving the live HUD intact.
+        auto* buffer = windowGetBuffer(gInterfaceBarWindow);
+        if (!buffer) return;
+        int x = gInterfaceBarContentOffset + hint.x;
+        auto* start = buffer + (hint.y - hint.height / 2) * gInterfaceBarWidth + x - hint.width / 2;
+        if (show) {
+            blitBufferToBuffer(start, hint.width, hint.height, gInterfaceBarWidth, hint.original, hint.width);
+            drawPadIcon(buffer, gInterfaceBarWidth, x, hint.y, hint.icon, hint.icon == PadIcon::B);
+        } else {
+            blitBufferToBuffer(hint.original, hint.width, hint.height, hint.width, start, gInterfaceBarWidth);
+        }
+        hint.visible = show;
+        changed = true;
     }
-    padHudVisible = visible;
-    windowRefresh(gInterfaceBarWindow);
+    if (changed) windowRefresh(gInterfaceBarWindow);
 }
+
 void showControllerGuide(bool settingsPage)
 {
     auto settings = controllerSettings();
@@ -151,6 +190,9 @@ void showControllerGuide(bool settingsPage)
         fontDrawText(pixels + y * w + x, str, w - x - 20, w, color);
     };
     using I = PadIcon;
+    constexpr int firstRow = 70;
+    constexpr int rowHeight = 62;
+    constexpr int rowCount = 4;
     int selected = 0;
     bool failed = false;
     auto draw = [&]() {
@@ -169,14 +211,22 @@ void showControllerGuide(bool settingsPage)
             fontSetCurrent(101);
         };
         if (settingsPage) {
-            const char* labels[] = { "Primary trigger", "HUD symbols", "Stick dead zone" };
-            const char* notes[] = { "Click and drag", "Show button hints", "Ignore small movements" };
-            for (int i = 0; i < 3; i++) {
-                int y = 78 + i * 78;
-                if (i == selected) box(36, y, 568, 66, COLOR_DARK_GREEN);
+            const char* labels[] = { "Primary trigger", "HUD symbols", "Stick dead zone", "Combat shortcuts" };
+            const char* notes[] = { "Click and drag", "Show button hints", "Ignore small movements", "Controller only" };
+            for (int i = 0; i < rowCount; i++) {
+                int y = firstRow + i * rowHeight;
+                if (i == selected) box(36, y, 568, 60, COLOR_DARK_GREEN);
                 group(56, y + 10, labels[i]);
                 text(56, y + 36, notes[i], COLOR_WHITE);
-                if (i < 2) {
+                if (i == 3) {
+                    for (int j = 0; j < 2; ++j) {
+                        bool lit = settings.combatShortcuts == (j == 0);
+                        int x = 299 + j * 154;
+                        box(x, y + 12, 144, 42, lit ? COLOR_GREEN : COLOR_DARK_GREY);
+                        box(x + 2, y + 14, 140, 38, COLOR_BLACK);
+                        text(x + (j ? 43 : 18), y + 27, j ? "Original" : "Quality of life", lit ? COLOR_GREEN : COLOR_LIGHT_GREY);
+                    }
+                } else if (i < 2) {
                     bool left = i == 0 ? swap : settings.symbols;
                     for (int j = 0; j < 2; j++) {
                         int x = 342 + 126 * j;
@@ -196,7 +246,12 @@ void showControllerGuide(bool settingsPage)
                     text(570, y + 26, "[+]", COLOR_WHITE);
                 }
             }
-            text(44, 323, failed ? "Unable to save settings" : "D-pad to select and adjust", COLOR_LIGHT_GREEN_3);
+            const char* note = "D-pad to select and adjust";
+            if (selected == 3) {
+                note = settings.combatShortcuts ? "On your turn, A targets and B ends the turn."
+                                                : "Keep the usual A and B controls in combat.";
+            }
+            text(44, 323, failed ? "Unable to save settings" : note, COLOR_LIGHT_GREEN_3);
         } else {
             auto row = [&](int x, int y, I icon, const char* key, const char* action) {
                 drawPadIcon(pixels, w, x + 12, y + 5, icon);
@@ -213,16 +268,17 @@ void showControllerGuide(bool settingsPage)
             row(334, 128, swap ? I::R2 : I::L2, swap ? "R2" : "L2", "Right click");
             row(334, 152, I::R1, "R1", "Cycle attack");
             row(334, 176, I::L1, "Hold L1", "Highlight items");
-            group(36, 216, "CHARACTER");
-            row(36, 244, I::X, "X", "Inventory");
-            row(36, 268, I::Y, "Y", "Skilldex");
-            row(36, 292, I::Select, "Select", "Character sheet");
-            row(36, 316, I::Start, "Start", "Options");
-            group(334, 216, "SYSTEM");
-            row(334, 244, I::A, "A", "Confirm");
-            row(334, 268, I::B, "B", "Back");
-            row(334, 292, I::L3, "L3", "Open / close guide");
-            row(334, 316, I::Select, "Hold Select", "Pad setup");
+            row(334, 200, I::X, "R1 + X", "Swap hands");
+            group(36, 226, "CHARACTER");
+            row(36, 254, I::X, "X", "Inventory");
+            row(36, 278, I::Y, "Y", "Skilldex");
+            row(36, 302, I::Select, "Select", "Character sheet");
+            row(36, 326, I::Start, "Start", "Options");
+            group(334, 226, "SYSTEM");
+            row(334, 254, I::A, "A", settings.combatShortcuts ? "Confirm / Target" : "Confirm");
+            row(334, 278, I::B, "B", settings.combatShortcuts ? "Back / End turn" : "Back");
+            row(334, 302, I::L3, "L3", "Open / close guide");
+            row(334, 326, I::Select, "Hold Select", "Pad setup");
         }
         box(36, 355, 568, 1, COLOR_DARK_GREEN);
         fontSetCurrent(103);
@@ -244,9 +300,11 @@ void showControllerGuide(bool settingsPage)
             mouseGetPositionInWindow(win, &x, &y);
             if (y >= 363 && y < 403 && x >= 36 && x < 200) break;
             if (y >= 363 && y < 403 && x >= 398 && x < 604) key = KEY_RETURN;
-            if (settingsPage && y >= 78 && y < 312 && x >= 36 && x < 604) {
-                selected = (y - 78) / 78;
-                if (x >= 330)
+            if (settingsPage && y >= firstRow && y < firstRow + rowCount * rowHeight && x >= 36 && x < 604) {
+                selected = (y - firstRow) / rowHeight;
+                if (selected == 3 && x >= 299)
+                    key = x < 453 ? KEY_ARROW_LEFT : KEY_ARROW_RIGHT;
+                else if (x >= 330)
                     key = x < 460 ? KEY_ARROW_LEFT : KEY_ARROW_RIGHT;
                 else
                     draw();
@@ -259,13 +317,15 @@ void showControllerGuide(bool settingsPage)
             if (saveControllerSettings(settings)) break;
             failed = true;
         } else if (key == KEY_ARROW_UP || key == KEY_ARROW_DOWN) {
-            selected = (selected + (key == KEY_ARROW_UP ? 2 : 1)) % 3;
+            selected = (selected + (key == KEY_ARROW_UP ? rowCount - 1 : 1)) % rowCount;
         } else if (key == KEY_ARROW_LEFT || key == KEY_ARROW_RIGHT) {
             bool left = key == KEY_ARROW_LEFT;
             if (selected == 0)
                 settings.swapped = left;
             else if (selected == 1)
                 settings.symbols = left;
+            else if (selected == 3)
+                settings.combatShortcuts = left;
             else
                 settings.deadzone = std::clamp(settings.deadzone + (left ? -1 : 1), 5, 40);
         } else

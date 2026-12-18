@@ -16,7 +16,7 @@ static ControllerState controller;
 static std::atomic<bool> connected { false };
 static std::atomic<int> deadzone { 16 };
 // Configured before SDL starts, then accessed on the game thread.
-static ControllerSettings options { false, true, 16 };
+static ControllerSettings options { false, true, 16, true };
 
 ControllerSettings controllerSettings()
 {
@@ -24,9 +24,9 @@ ControllerSettings controllerSettings()
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_alexbatalov_fallout2ce_Gamepad_configure(JNIEnv*, jclass, jboolean swap, jboolean symbols, jint dead)
+Java_com_alexbatalov_fallout2ce_Gamepad_configure(JNIEnv*, jclass, jboolean swap, jboolean symbols, jint dead, jboolean combatShortcuts)
 {
-    options = { swap != 0, symbols != 0, std::clamp(dead, 5, 40) };
+    options = { swap != 0, symbols != 0, std::clamp(dead, 5, 40), combatShortcuts != 0 };
     deadzone.store(options.deadzone);
 }
 
@@ -55,8 +55,8 @@ bool saveControllerSettings(ControllerSettings next)
     auto activity = static_cast<jobject>(SDL_AndroidGetActivity());
     if (!env || !activity) return false;
     auto cls = env->GetObjectClass(activity);
-    auto method = env->GetMethodID(cls, "saveControllerSettings", "(ZZI)V");
-    if (method) env->CallVoidMethod(activity, method, next.swapped, next.symbols, next.deadzone);
+    auto method = env->GetMethodID(cls, "saveControllerSettings", "(ZZIZ)V");
+    if (method) env->CallVoidMethod(activity, method, next.swapped, next.symbols, next.deadzone, next.combatShortcuts);
     env->DeleteLocalRef(cls);
     env->DeleteLocalRef(activity);
     if (env->ExceptionCheck()) {
@@ -68,9 +68,33 @@ bool saveControllerSettings(ControllerSettings next)
     return true;
 }
 
+static bool combatShortcutsActive()
+{
+    return options.combatShortcuts && GameMode::getCurrentGameMode() == (GameMode::kCombat | GameMode::kPlayerTurn)
+        && gInterfaceBarWindow != -1 && interfaceBarEnabled() && !touch_get_touchscreen_mode();
+}
+
+static bool attackSelected()
+{
+    HitMode mode;
+    bool aiming;
+    return interfaceGetCurrentHitMode(&mode, &aiming) == 0;
+}
+
+int controllerButtonKey(int button, bool playerTurn)
+{
+    if (!playerTurn || !combatShortcutsActive()) {
+        return button == kControllerBack ? KEY_ESCAPE : KEY_RETURN;
+    }
+    if (button == kControllerBack) return KEY_SPACE;
+    // Do not spend AP reloading or using an item when selecting the crosshair.
+    return attackSelected() ? -20 : -1;
+}
+
 void readController(int& x, int& y, MouseButtonEvent& buttons, int& wheel)
 {
-    syncControllerHud(connected.load() && options.symbols);
+    bool turn = combatShortcutsActive();
+    syncControllerHud(connected.load() && options.symbols, turn, turn && attackSelected());
     auto pad = controller.read(SDL_GetTicks(), screenGetWidth());
     if (pad.buttons & (options.swapped ? kSecondary : kPrimary)) buttons |= MouseButtonEvent::LeftButtonDown;
     if (pad.buttons & (options.swapped ? kPrimary : kSecondary)) buttons |= MouseButtonEvent::RightButtonDown;
@@ -82,6 +106,10 @@ void readController(int& x, int& y, MouseButtonEvent& buttons, int& wheel)
         x += pad.dx;
         y += pad.dy;
     }
+    if (pad.buttons & kBack)
+        enqueueInputEvent(kControllerBack);
+    else if (pad.buttons & kConfirm)
+        enqueueInputEvent(kControllerConfirm);
     if (pad.buttons & kGuide) enqueueInputEvent(kControllerGuide);
     if (pad.buttons & kSettings) enqueueInputEvent(kControllerSettings);
     if (pad.wheel && GameMode::isInGameMode(GameMode::kHelp)) {
@@ -95,6 +123,7 @@ void readController(int& x, int& y, MouseButtonEvent& buttons, int& wheel)
     if (pad.buttons & kCharacter) enqueueInputEvent(KEY_LOWERCASE_C);
     if (pad.buttons & kInventory) enqueueInputEvent(KEY_LOWERCASE_I);
     if (pad.buttons & kSkilldex) enqueueInputEvent(KEY_LOWERCASE_S);
+    if (pad.buttons & kSwapHands) enqueueInputEvent(KEY_LOWERCASE_B);
     if (pad.buttons & kCycleAttack) enqueueInputEvent(KEY_LOWERCASE_N);
 
     if (pad.panX) enqueueInputEvent(pad.panX < 0 ? KEY_ARROW_LEFT : KEY_ARROW_RIGHT);

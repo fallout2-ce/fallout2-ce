@@ -195,7 +195,7 @@ void inputExit()
 }
 
 // 0x4C8B78
-int inputGetInput()
+int inputGetInput([[maybe_unused]] InputContext context)
 {
     int v3;
 
@@ -209,6 +209,9 @@ int inputGetInput()
 
     v3 = dequeueInputEvent();
 #ifdef __ANDROID__
+    if (v3 == kControllerConfirm || v3 == kControllerBack) {
+        v3 = controllerButtonKey(v3, context == InputContext::PlayerTurn);
+    }
     if (v3 == kControllerGuide || v3 == kControllerSettings) {
         if (GameMode::isInGameMode(GameMode::kHelp)) {
             return v3 == kControllerGuide ? KEY_ESCAPE : KEY_TAB;

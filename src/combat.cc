@@ -3279,7 +3279,7 @@ static int _combat_input()
             break;
         }
 
-        int keyCode = inputGetInput();
+        int keyCode = inputGetInput(InputContext::PlayerTurn);
 
         // SFALL: CombatLoopHook.
         sfall_gl_scr_process_main();

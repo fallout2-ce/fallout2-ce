@@ -15,9 +15,17 @@ enum ControllerButton : unsigned {
     kCharacter = 4,
     kInventory = 8,
     kSkilldex = 16,
-    kCycleAttack = 32,
+    kR1Down = 32,
     kGuide = 64,
-    kSettings = 128
+    kSettings = 128,
+    kConfirm = 256,
+    kBack = 512,
+    kR1Up = 1024,
+    kR1Cancel = 2048,
+
+    // Actions resolved from the order of button events.
+    kCycleAttack = 4096,
+    kSwapHands = 8192
 };
 
 // Android publishes state on the UI thread. Only the game thread advances time.
@@ -49,6 +57,18 @@ public:
             panX = panY = 0;
             panning = false;
         }
+        // Wait for R1 release so swapping hands never cycles the attack first.
+        if (buttons & kR1Down) cyclePending = true;
+        if (cyclePending && (buttons & kInventory)) {
+            buttons = (buttons & ~kInventory) | kSwapHands;
+            cyclePending = false;
+        }
+        if (buttons & (kR1Up | kR1Cancel)) {
+            if (cyclePending && (buttons & kR1Up)) buttons |= kCycleAttack;
+            cyclePending = false;
+        }
+        buttons &= ~(kR1Down | kR1Up | kR1Cancel);
+
         // Preserve short taps that begin and end between two game ticks.
         tapped |= buttons & ~held;
         // Only triggers stay down. Every other bit is a one-shot action.
@@ -59,6 +79,7 @@ public:
     void reset()
     {
         std::lock_guard<std::mutex> lock(guard);
+        cyclePending = false;
         vx = vy = rx = ry = 0;
         panX = panY = pendingWheel = held = tapped = 0;
         panning = false;
@@ -91,6 +112,7 @@ public:
     }
 
 private:
+    bool cyclePending = false;
     std::mutex guard;
     float vx = 0, vy = 0, rx = 0, ry = 0;
     unsigned held = 0, tapped = 0;

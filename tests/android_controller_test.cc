@@ -80,11 +80,41 @@ static void testResetClearsPendingInput()
     assert(afterReset.buttons == 0 && afterReset.wheel == 0);
 }
 
+static void testWeaponShortcuts()
+{
+    ControllerState pad;
+    auto press = [&](unsigned button) {
+        pad.update(0, 0, 0, 0, button, 0, false, kDeadzone);
+    };
+
+    press(kR1Down);
+    assert(pad.read(10, kScreenWidth).buttons == 0);
+    press(kR1Up);
+    assert(pad.read(20, kScreenWidth).buttons == kCycleAttack);
+
+    press(kR1Down);
+    press(kInventory);
+    press(kR1Up);
+    assert(pad.read(30, kScreenWidth).buttons == kSwapHands);
+    assert(pad.read(40, kScreenWidth).buttons == 0);
+
+    press(kR1Down);
+    press(kR1Cancel);
+    press(kInventory);
+    assert(pad.read(50, kScreenWidth).buttons == kInventory);
+
+    press(kR1Down);
+    pad.reset();
+    press(kR1Up);
+    assert(pad.read(60, kScreenWidth).buttons == 0);
+}
+
 } // namespace fallout
 
 int main()
 {
     using namespace fallout;
+    testWeaponShortcuts();
     testStickDrift();
     testPrecisionCursor();
     testPanAndScroll();
