@@ -49,7 +49,7 @@ enum class ZipSignature : int {
 static ZipSignature dbaseCheckZipSignature(FILE* stream);
 static bool dfileDecompressInit(z_streamp stream, DBaseFormat format, unsigned char* buffer);
 static bool dbaseParseZip(DBase* dbase, FILE* stream, DBaseErrorFlags& errorFlags);
-static DFile* dfileOpenInternal(DBase* dbase, const char* filename, const char* mode, DFile* dfile);
+static DFile* dfileOpenInternal(DBase* dbase, const std::string& filename, const std::string& mode, DFile* dfile);
 static int dfileReadCharInternal(DFile* stream);
 static bool dfileReadCompressed(DFile* stream, void* ptr, size_t size);
 static void dfileUngetCompressed(DFile* stream, int ch);
@@ -57,11 +57,11 @@ static void dfileUngetCompressed(DFile* stream, int ch);
 // Reads .DAT or .ZIP file contents.
 //
 // 0x4E4F58 dbase_open
-DBase* dbaseOpen(const char* filePath, DBaseErrorFlags* errorFlags)
+DBase* dbaseOpen(const std::string& filePath, DBaseErrorFlags* errorFlags)
 {
-    assert(filePath); // "filename", "dfile.c", 74
+    assert(!filePath.empty()); // "filename", "dfile.c", 74
 
-    FILE* stream = compat_fopen(filePath, "rb");
+    FILE* stream = compat_fopen(filePath.c_str(), "rb");
     if (stream == nullptr) {
         return nullptr;
     }
@@ -85,7 +85,7 @@ DBase* dbaseOpen(const char* filePath, DBaseErrorFlags* errorFlags)
     if (zipStatus == ZipSignature::ZIP) {
         dbase->format = DBaseFormat::ZIP;
         dbase->dataOffset = 0;
-        dbase->path = compat_strdup(filePath);
+        dbase->path = compat_strdup(filePath.c_str());
 
         DBaseErrorFlags zipErrorFlags = DBaseErrorFlags::None;
         if (!dbaseParseZip(dbase, stream, zipErrorFlags)
@@ -186,7 +186,7 @@ DBase* dbaseOpen(const char* filePath, DBaseErrorFlags* errorFlags)
         goto err;
     }
 
-    dbase->path = compat_strdup(filePath);
+    dbase->path = compat_strdup(filePath.c_str());
     dbase->dataOffset = fileSize - dbaseDataSize;
 
     fclose(stream);
@@ -240,14 +240,14 @@ bool dbaseClose(DBase* dbase)
 }
 
 // 0x4E5308 dbase_findfirst
-bool dbaseFindFirstEntry(DBase* dbase, DFileFindData* findFileData, const char* pattern)
+bool dbaseFindFirstEntry(DBase* dbase, DFileFindData* findFileData, const std::string& pattern)
 {
     // .dat files always have windows style paths
     for (int index = 0; index < dbase->entriesLength; index++) {
         DBaseEntry* entry = &(dbase->entries[index]);
-        if (fpattern_windows_match(pattern, entry->path)) {
+        if (fpattern_windows_match(pattern.c_str(), entry->path)) {
             strcpy(findFileData->fileName, entry->path);
-            strcpy(findFileData->pattern, pattern);
+            strcpy(findFileData->pattern, pattern.c_str());
             findFileData->index = index;
             return true;
         }
@@ -345,11 +345,11 @@ int dfileClose(DFile* stream)
 // [fopen].
 //
 // 0x4E5504 dfile_fopen
-DFile* dfileOpen(DBase* dbase, const char* filePath, const char* mode)
+DFile* dfileOpen(DBase* dbase, const std::string& filePath, const std::string& mode)
 {
     assert(dbase); // dfile.c, 295
-    assert(filePath); // dfile.c, 296
-    assert(mode); // dfile.c, 297
+    assert(!filePath.empty()); // dfile.c, 296
+    assert(!mode.empty()); // dfile.c, 297
 
     return dfileOpenInternal(dbase, filePath, mode, nullptr);
 }
@@ -357,10 +357,10 @@ DFile* dfileOpen(DBase* dbase, const char* filePath, const char* mode)
 // [vfprintf].
 //
 // 0x4E56C0 dfile_vfprintf
-int dfilePrintFormattedArgs(DFile* stream, const char* format, va_list args)
+int dfilePrintFormattedArgs(DFile* stream, const std::string& format, va_list args)
 {
     assert(stream); // "stream", "dfile.c", 368
-    assert(format); // "format", "dfile.c", 369
+    assert(!format.empty()); // "format", "dfile.c", 369
 
     return -1;
 }
@@ -456,9 +456,9 @@ int dfileWriteChar(int ch, DFile* stream)
 // [fputs].
 //
 // 0x4E5854 dfile_fputs
-int dfileWriteString(const char* string, DFile* stream)
+int dfileWriteString(const std::string& string, DFile* stream)
 {
-    assert(string); // "s", "dfile.c", 448
+    assert(!string.empty()); // "s", "dfile.c", 448
     assert(stream); // "stream", "dfile.c", 449
 
     // not implemented
@@ -935,9 +935,9 @@ static bool dbaseParseZip(DBase* dbase, FILE* stream, DBaseErrorFlags& errorFlag
 }
 
 // 0x4E5D9C dfile_fopen_helper
-static DFile* dfileOpenInternal(DBase* dbase, const char* filePath, const char* mode, DFile* dfile)
+static DFile* dfileOpenInternal(DBase* dbase, const std::string& filePath, const std::string& mode, DFile* dfile)
 {
-    DBaseEntry* entry = (DBaseEntry*)bsearch(filePath, dbase->entries, dbase->entriesLength, sizeof(*dbase->entries), dbaseFindEntryByFilePath);
+    DBaseEntry* entry = (DBaseEntry*)bsearch(filePath.c_str(), dbase->entries, dbase->entriesLength, sizeof(*dbase->entries), dbaseFindEntryByFilePath);
     if (entry == nullptr) {
         goto err;
     }
