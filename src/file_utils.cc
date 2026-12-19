@@ -7,9 +7,9 @@
 #include <string.h>
 #include <zlib.h>
 
-#include <vector>
-#include <cstdint>
 #include "platform_compat.h"
+#include <cstdint>
+#include <vector>
 
 namespace fallout {
 
