@@ -39,32 +39,17 @@
 
 namespace fallout {
 
-// Maximum length of dude's name length.
 #define DUDE_NAME_MAX_LENGTH (32)
-
-// The number of effects caused by radiation.
-//
-// A radiation effect is an identifier and does not have it's own name. It's
-// stat is specified in [gRadiationEffectStats], and it's amount is specified
-// in [gRadiationEffectPenalties] for every [RadiationLevel].
 #define RADIATION_EFFECT_COUNT 8
 
 static int _get_rad_damage_level(Object* obj, void* data);
 static int critter_kill_count_clear();
 static int _critterClearObjDrugs(Object* obj, void* data);
 
-// 0x50141C aCorpse
 static char _aCorpse[] = "corpse";
-
-// 0x501494
 static char empty[] = "";
-
-// 0x51833C name_critter
 static char* _name_critter = _aCorpse;
 
-// Modifiers to endurance for performing radiation damage check.
-//
-// 0x518340 bonus
 static const int gRadiationEnduranceModifiers[RADIATION_LEVEL_COUNT] = {
     2,
     0,
@@ -74,16 +59,6 @@ static const int gRadiationEnduranceModifiers[RADIATION_LEVEL_COUNT] = {
     -8,
 };
 
-// List of stats affected by radiation.
-//
-// The values of this list specify stats that can be affected by radiation.
-// The amount of penalty to every stat (identified by index) is stored
-// separately in [gRadiationEffectPenalties] per radiation level.
-//
-// The order of stats is important - primary stats must be at the top. See
-// [RADIATION_EFFECT_PRIMARY_STAT_COUNT] for more info.
-//
-// 0x518358 rad_stat
 static const Stat gRadiationEffectStats[RADIATION_EFFECT_COUNT] = {
     STAT_STRENGTH,
     STAT_PERCEPTION,
@@ -95,14 +70,8 @@ static const Stat gRadiationEffectStats[RADIATION_EFFECT_COUNT] = {
     STAT_HEALING_RATE,
 };
 
-// Denotes how many primary stats at the top of [gRadiationEffectStats] array.
-// These stats are used to determine if critter is alive after applying
-// radiation effects.
 #define RADIATION_EFFECT_PRIMARY_STAT_COUNT 6
 
-// List of stat modifiers caused by radiation at different radiation levels.
-//
-// 0x518378 rad_bonus
 static const int gRadiationEffectPenalties[RADIATION_LEVEL_COUNT][RADIATION_EFFECT_COUNT] = {
     // clang-format off
     {   0,   0,   0,   0,   0,   0,   0,   0 },
@@ -114,35 +83,234 @@ static const int gRadiationEffectPenalties[RADIATION_LEVEL_COUNT][RADIATION_EFFE
     // clang-format on
 };
 
-// 0x518438 critterClearObj
 static Object* _critterClearObj = nullptr;
-
-// scrname.msg
-//
-// 0x56D754 critter_scrmsg_file
 static MessageList gCritterMessageList;
-
-// 0x56D75C pc_name
 static char gDudeName[DUDE_NAME_MAX_LENGTH];
-
-// 0x56D77C sneak_working
 static int _sneak_working;
-
-// 0x56D780 pc_kill_counts
 static int gKillsByType[KILL_TYPE_DEFAULT_COUNT];
-
-// Something with radiation.
-//
-// 0x56D7CC old_rad_level
 static RadiationLevel oldRadLevel;
 
-// scrname_init
-// 0x42CF50 critter_init
+namespace {
+
+    inline bool isCritter(const Object* obj)
+    {
+        return ProtoId(obj).objectType() == OBJ_TYPE_CRITTER;
+    }
+
+    inline Proto* getCritterProto(const ProtoId& protoId)
+    {
+        if (protoId.objectType() != OBJ_TYPE_CRITTER) {
+            return nullptr;
+        }
+
+        Proto* proto = nullptr;
+        if (protoGetProto(protoId, &proto) == -1) {
+            return nullptr;
+        }
+
+        return proto;
+    }
+
+    inline RadiationEvent* asRadiationEvent(void* data)
+    {
+        return static_cast<RadiationEvent*>(data);
+    }
+
+    void showMiscMessage(int messageId)
+    {
+        MessageListItem messageListItem;
+        messageListItem.num = messageId;
+        if (messageListGetItem(&gMiscMessageList, &messageListItem)) {
+            displayMonitorAddMessage(messageListItem.text);
+        }
+    }
+
+    char* nameFromScript(Object* obj)
+    {
+        if (obj->scriptIndex == -1 && obj->sid != -1) {
+            Script* script = nullptr;
+            if (scriptGetScript(obj->sid, &script) != -1) {
+                obj->scriptIndex = script->index;
+            }
+        }
+
+        if (obj->scriptIndex == -1) {
+            return nullptr;
+        }
+
+        MessageListItem messageListItem;
+        messageListItem.num = 101 + obj->scriptIndex;
+        if (!messageListGetItem(&gCritterMessageList, &messageListItem)) {
+            return nullptr;
+        }
+        return messageListItem.text;
+    }
+
+    CritterFlags dudeStateToFlag(DudeState state)
+    {
+        switch (state) {
+        case DUDE_STATE_SNEAKING:
+            return CRITTER_DUDE_SNEAKING;
+        case DUDE_STATE_LEVEL_UP_AVAILABLE:
+            return CRITTER_DUDE_LEVEL_UP_AVAILABLE;
+        case DUDE_STATE_ADDICTED:
+            return CRITTER_DUDE_ADDICTED;
+        default:
+            return CRITTER_NONE;
+        }
+    }
+
+    bool setDudeFlag(DudeState state, bool enable)
+    {
+        const CritterFlags flags = dudeStateToFlag(state);
+        if (flags == CRITTER_NONE) {
+            return false;
+        }
+
+        Proto* proto = nullptr;
+        if (protoGetProto(gDude, &proto) == -1) {
+            return false;
+        }
+
+        if (enable) {
+            proto->critter.data.flags |= flags;
+        } else {
+            proto->critter.data.flags &= ~flags;
+        }
+        return true;
+    }
+
+    Object* findActiveGeigerCounter(Object* critter)
+    {
+        for (int slot = 1; slot <= 2; slot++) {
+            Object* item = (slot == 1) ? critterGetItem1(critter) : critterGetItem2(critter);
+            const ProtoId itemProtoId = ProtoId(item);
+            if (itemProtoId == ItemProtoTypeId::GeigerCounter
+                || itemProtoId == ItemProtoTypeId::ActivatedGeigerCounter) {
+                return item;
+            }
+        }
+        return nullptr;
+    }
+
+    RadiationLevel radiationLevelFromAmount(int radiation)
+    {
+        if (radiation > 999) return RADIATION_LEVEL_FATAL;
+        if (radiation > 599) return RADIATION_LEVEL_DEADLY;
+        if (radiation > 399) return RADIATION_LEVEL_CRITICAL;
+        if (radiation > 199) return RADIATION_LEVEL_ADVANCED;
+        if (radiation > 99) return RADIATION_LEVEL_MINOR;
+        return RADIATION_LEVEL_NONE;
+    }
+
+    void applyRadiationEffects(Object* obj, RadiationLevel level, bool healing)
+    {
+        const int levelIndex = level - 1;
+        const int modifier = healing ? -1 : 1;
+
+        for (int effect = 0; effect < RADIATION_EFFECT_COUNT; effect++) {
+            const Stat stat = gRadiationEffectStats[effect];
+            int value = critterGetBonusStat(obj, stat);
+            value += modifier * gRadiationEffectPenalties[levelIndex][effect];
+            critterSetBonusStat(obj, stat, value);
+        }
+    }
+
+    bool isKilledByRadiation(Object* obj)
+    {
+        for (int effect = 0; effect < RADIATION_EFFECT_PRIMARY_STAT_COUNT; effect++) {
+            const Stat stat = gRadiationEffectStats[effect];
+            const int base = critterGetBaseStatWithTraitModifier(obj, stat);
+            const int bonus = critterGetBonusStat(obj, stat);
+            if (base + bonus < PRIMARY_STAT_MIN) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool chooseDeathFrmId(Object* critter, AnimationType anim, FrmId& outFrmId)
+    {
+        if (critterIsProne(critter)) {
+            const AnimationType current = FrmId(critter).animationType();
+            if (current != ANIM_FALL_BACK && current != ANIM_FALL_FRONT) {
+                return false;
+            }
+
+            bool back = (current == ANIM_FALL_BACK);
+            if (!back) {
+                FrmId front = FrmId(critter, ANIM_FALL_FRONT_SF, critter->rotation + 1);
+                back = !front.exist();
+            }
+            outFrmId = back
+                ? FrmId(critter, ANIM_FALL_BACK_SF, critter->rotation + 1)
+                : FrmId(critter, ANIM_FALL_FRONT_SF, critter->rotation + 1);
+            return true;
+        }
+
+        if (anim < 0) {
+            anim = LAST_SF_DEATH_ANIM;
+        }
+        if (anim > LAST_SF_DEATH_ANIM) {
+            debugPrint("\nError: Critter Kill: death_frame out of range!");
+            anim = LAST_SF_DEATH_ANIM;
+        }
+
+        FrmId frmId = FrmId(critter, anim, critter->rotation + 1);
+        int violenceFixedFid = frmId.fid();
+        _obj_fix_violence_settings(&violenceFixedFid);
+        frmId = FrmId(violenceFixedFid);
+        if (!frmId.exist()) {
+            debugPrint("\nError: Critter Kill: Can't match fid!");
+            frmId = FrmId(critter, ANIM_FALL_BACK_BLOOD_SF, critter->rotation + 1);
+            violenceFixedFid = frmId.fid();
+            _obj_fix_violence_settings(&violenceFixedFid);
+            frmId = FrmId(violenceFixedFid);
+        }
+        outFrmId = frmId;
+        return true;
+    }
+
+    int sneakFailureTime(int sneak)
+    {
+        if (sneak > 250) return 100;
+        if (sneak > 200) return 120;
+        if (sneak > 170) return 150;
+        if (sneak > 135) return 200;
+        if (sneak > 100) return 300;
+        if (sneak > 80) return 400;
+        return 600;
+    }
+
+    bool critterPreventsRest(Object* critter, bool mapDisallowsRest)
+    {
+        if (critter == gDude) {
+            return false;
+        }
+        if ((critter->data.critter.combat.results & DAM_DEAD) != DAM_NONE) {
+            return false;
+        }
+        if (critter->data.critter.combat.whoHitMe == gDude) {
+            return true;
+        }
+        if (!mapDisallowsRest) {
+            return false;
+        }
+        return critter->data.critter.combat.team != gDude->data.critter.combat.team;
+    }
+
+    void clearKnockedOutFlag(Object* obj)
+    {
+        obj->data.critter.combat.results &= ~(DAM_KNOCKED_OUT | DAM_KNOCKED_DOWN);
+        obj->data.critter.combat.results |= DAM_KNOCKED_DOWN;
+    }
+
+} // namespace
+
 int critterInit()
 {
     dudeResetName();
 
-    // NOTE: Uninline;
     critter_kill_count_clear();
 
     if (!messageListInit(&gCritterMessageList)) {
@@ -163,23 +331,19 @@ int critterInit()
     return 0;
 }
 
-// 0x42CFE4 critter_reset
 void critterReset()
 {
     dudeResetName();
 
-    // NOTE: Uninline;
     critter_kill_count_clear();
 }
 
-// 0x42D004 critter_exit
 void critterExit()
 {
     messageListRepositorySetStandardMessageList(STANDARD_MESSAGE_LIST_SCRNAME, nullptr);
     messageListFree(&gCritterMessageList);
 }
 
-// 0x42D01C critter_load
 int critterLoad(File* stream)
 {
     if (fileReadInt32(stream, &_sneak_working) == -1) {
@@ -192,7 +356,6 @@ int critterLoad(File* stream)
     return protoCritterDataRead(stream, &(proto->critter.data));
 }
 
-// 0x42D058 critter_save
 int critterSave(File* stream)
 {
     if (fileWriteInt32(stream, _sneak_working) == -1) {
@@ -205,13 +368,11 @@ int critterSave(File* stream)
     return protoCritterDataWrite(stream, &(proto->critter.data));
 }
 
-// 0x42D094 critter_copy
 void critterProtoDataCopy(CritterProtoData* dest, CritterProtoData* src)
 {
     memcpy(dest, src, sizeof(CritterProtoData));
 }
 
-// 0x42D0A8 critter_name
 char* critterGetName(Object* obj)
 {
     if (obj == gDude) {
@@ -224,24 +385,7 @@ char* critterGetName(Object* obj)
         return overrideName;
     }
 
-    if (obj->scriptIndex == -1) {
-        if (obj->sid != -1) {
-            Script* script;
-            if (scriptGetScript(obj->sid, &script) != -1) {
-                obj->scriptIndex = script->index;
-            }
-        }
-    }
-
-    char* name = nullptr;
-    if (obj->scriptIndex != -1) {
-        MessageListItem messageListItem;
-        messageListItem.num = 101 + obj->scriptIndex;
-        if (messageListGetItem(&gCritterMessageList, &messageListItem)) {
-            name = messageListItem.text;
-        }
-    }
-
+    char* name = nameFromScript(obj);
     if (name == nullptr || *name == '\0') {
         name = protoGetName(obj);
     }
@@ -251,7 +395,6 @@ char* critterGetName(Object* obj)
     return name;
 }
 
-// 0x42D138 critter_pc_set_name
 int dudeSetName(const char* name)
 {
     if (strlen(name) <= DUDE_NAME_MAX_LENGTH) {
@@ -262,22 +405,19 @@ int dudeSetName(const char* name)
     return -1;
 }
 
-// 0x42D170 critter_pc_reset_name
 void dudeResetName()
 {
     strncpy(gDudeName, "None", DUDE_NAME_MAX_LENGTH);
 }
 
-// 0x42D18C critter_get_hits
 int critterGetHitPoints(Object* critter)
 {
-    return ProtoId(critter).objectType() == OBJ_TYPE_CRITTER ? critter->data.critter.hp : 0;
+    return isCritter(critter) ? critter->data.critter.hp : 0;
 }
 
-// 0x42D1A4 critter_adjust_hits
 int critterAdjustHitPoints(Object* critter, int hp)
 {
-    if (ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
+    if (!isCritter(critter)) {
         return 0;
     }
 
@@ -296,62 +436,40 @@ int critterAdjustHitPoints(Object* critter, int hp)
     return 0;
 }
 
-// 0x42D1F8 critter_get_poison
 int critterGetPoison(Object* critter)
 {
-    return ProtoId(critter).objectType() == OBJ_TYPE_CRITTER ? critter->data.critter.poison : 0;
+    return isCritter(critter) ? critter->data.critter.poison : 0;
 }
 
-// Adjust critter's current poison by specified amount.
-//
-// For unknown reason this function only works on dude.
-//
-// The [amount] can either be positive (adds poison) or negative (removes
-// poison).
-//
-// 0x42D210 critter_adjust_poison
 int critterAdjustPoison(Object* critter, int amount)
 {
-    MessageListItem messageListItem;
-
     if (critter != gDude) {
         return -1;
     }
 
     if (amount > 0) {
-        // Take poison resistance into account.
         amount -= amount * critterGetStat(critter, STAT_POISON_RESISTANCE) / 100;
     } else {
         if (gDude->data.critter.poison <= 0) {
-            // Critter is not poisoned and we're want to decrease it even
-            // further, which makes no sense.
             return 0;
         }
     }
 
     int newPoison = critter->data.critter.poison + amount;
+    int messageId;
     if (newPoison > 0) {
         critter->data.critter.poison = newPoison;
 
         queueClearByEventType(EVENT_TYPE_POISON, nullptr);
         queueAddEvent(10 * (505 - 5 * newPoison), gDude, nullptr, EVENT_TYPE_POISON);
 
-        // You have been poisoned!
-        messageListItem.num = 3000;
-        if (amount < 0) {
-            // You feel a little better.
-            messageListItem.num = 3002;
-        }
+        messageId = (amount < 0) ? 3002 : 3000;
     } else {
         critter->data.critter.poison = 0;
-
-        // You feel better.
-        messageListItem.num = 3003;
+        messageId = 3003;
     }
 
-    if (messageListGetItem(&gMiscMessageList, &messageListItem)) {
-        displayMonitorAddMessage(messageListItem.text);
-    }
+    showMiscMessage(messageId);
 
     if (critter == gDude) {
         indicatorBarRefresh();
@@ -360,7 +478,6 @@ int critterAdjustPoison(Object* critter, int amount)
     return 0;
 }
 
-// 0x42D318 critter_check_poison
 int poisonEventProcess(Object* obj, void* data)
 {
     if (obj != gDude) {
@@ -372,14 +489,8 @@ int poisonEventProcess(Object* obj, void* data)
 
     interfaceRenderHitPoints(false);
 
-    MessageListItem messageListItem;
-    // You take damage from poison.
-    messageListItem.num = 3001;
-    if (messageListGetItem(&gMiscMessageList, &messageListItem)) {
-        displayMonitorAddMessage(messageListItem.text);
-    }
+    showMiscMessage(3001);
 
-    // NOTE: Uninline.
     int hitPoints = critterGetHitPoints(obj);
     if (hitPoints > 5) {
         return 0;
@@ -388,17 +499,13 @@ int poisonEventProcess(Object* obj, void* data)
     return 1;
 }
 
-// 0x42D38C critter_get_rads
 int critterGetRadiation(Object* obj)
 {
-    return ProtoId(obj).objectType() == OBJ_TYPE_CRITTER ? obj->data.critter.radiation : 0;
+    return isCritter(obj) ? obj->data.critter.radiation : 0;
 }
 
-// 0x42D3A4 critter_adjust_rads
 int critterAdjustRadiation(Object* obj, int amount)
 {
-    MessageListItem messageListItem;
-
     if (obj != gDude) {
         return -1;
     }
@@ -410,51 +517,18 @@ int critterAdjustRadiation(Object* obj, int amount)
 
     if (amount > 0) {
         amount -= critterGetStat(obj, STAT_RADIATION_RESISTANCE) * amount / 100;
-    }
-
-    if (amount > 0) {
         proto->critter.data.flags |= CRITTER_DUDE_RADIATED;
     }
 
     if (amount > 0) {
-        Object* geigerCounter = nullptr;
-
-        Object* item1 = critterGetItem1(gDude);
-        const ProtoId item1ProtoId = ProtoId(item1);
-        if (item1ProtoId == ItemProtoTypeId::GeigerCounter || item1ProtoId == ItemProtoTypeId::ActivatedGeigerCounter) {
-            geigerCounter = item1;
-        }
-
-        Object* item2 = critterGetItem2(gDude);
-        const ProtoId item2ProtoId = ProtoId(item2);
-        if (item2ProtoId == ItemProtoTypeId::GeigerCounter || item2ProtoId == ItemProtoTypeId::ActivatedGeigerCounter) {
-            geigerCounter = item2;
-        }
-
-        if (geigerCounter != nullptr) {
-            if (miscItemIsOn(geigerCounter)) {
-                if (amount > 5) {
-                    // The geiger counter is clicking wildly.
-                    messageListItem.num = 1009;
-                } else {
-                    // The geiger counter is clicking.
-                    messageListItem.num = 1008;
-                }
-
-                if (messageListGetItem(&gMiscMessageList, &messageListItem)) {
-                    displayMonitorAddMessage(messageListItem.text);
-                }
-            }
+        Object* geigerCounter = findActiveGeigerCounter(gDude);
+        if (geigerCounter != nullptr && miscItemIsOn(geigerCounter)) {
+            showMiscMessage(amount > 5 ? 1009 : 1008);
         }
     }
 
     if (amount >= 10) {
-        // You have received a large dose of radiation.
-        messageListItem.num = 1007;
-
-        if (messageListGetItem(&gMiscMessageList, &messageListItem)) {
-            displayMonitorAddMessage(messageListItem.text);
-        }
+        showMiscMessage(1007);
     }
 
     obj->data.critter.radiation += amount;
@@ -469,8 +543,6 @@ int critterAdjustRadiation(Object* obj, int amount)
     return 0;
 }
 
-// 0x42D4F4 critter_check_rads
-// note: original ASM always returned 0
 int critterCheckRadiationEvent(Object* obj)
 {
     if (obj != gDude) {
@@ -487,29 +559,12 @@ int critterCheckRadiationEvent(Object* obj)
 
     queueClearByEventType(EVENT_TYPE_RADIATION, _get_rad_damage_level);
 
-    // NOTE: Uninline
-    int radiation = critterGetRadiation(obj);
-
-    RadiationLevel radiationLevel;
-    if (radiation > 999)
-        radiationLevel = RADIATION_LEVEL_FATAL;
-    else if (radiation > 599)
-        radiationLevel = RADIATION_LEVEL_DEADLY;
-    else if (radiation > 399)
-        radiationLevel = RADIATION_LEVEL_CRITICAL;
-    else if (radiation > 199)
-        radiationLevel = RADIATION_LEVEL_ADVANCED;
-    else if (radiation > 99)
-        radiationLevel = RADIATION_LEVEL_MINOR;
-    else
-        radiationLevel = RADIATION_LEVEL_NONE;
-
+    RadiationLevel radiationLevel = radiationLevelFromAmount(critterGetRadiation(obj));
     if (rollIsFailure(statRoll(obj, STAT_ENDURANCE, gRadiationEnduranceModifiers[radiationLevel], nullptr))) {
         radiationLevel++;
     }
 
     if (radiationLevel > oldRadLevel) {
-        // Create timer event for applying radiation damage.
         RadiationEvent* radiationEvent = (RadiationEvent*)internal_malloc(sizeof(*radiationEvent));
         if (radiationEvent == nullptr) {
             return 0;
@@ -525,20 +580,18 @@ int critterCheckRadiationEvent(Object* obj)
     return 0;
 }
 
-// 0x42D618 get_rad_damage_level
 static int _get_rad_damage_level(Object* obj, void* data)
 {
-    RadiationEvent* radiationEvent = (RadiationEvent*)data;
+    RadiationEvent* radiationEvent = asRadiationEvent(data);
 
     oldRadLevel = radiationEvent->radiationLevel;
 
     return 0;
 }
 
-// 0x42D624 clear_rad_damage
 int radiationClearDamage(Object* obj, void* data)
 {
-    RadiationEvent* radiationEvent = (RadiationEvent*)data;
+    RadiationEvent* radiationEvent = asRadiationEvent(data);
 
     if (radiationEvent->isHealing) {
         radiationProcess(obj, radiationEvent->radiationLevel, true);
@@ -547,75 +600,37 @@ int radiationClearDamage(Object* obj, void* data)
     return 1;
 }
 
-// Applies radiation.
-//
-// 0x42D63C process_rads
 void radiationProcess(Object* obj, RadiationLevel radiationLevel, bool isHealing)
 {
-    MessageListItem messageListItem;
-
     if (radiationLevel == RADIATION_LEVEL_NONE) {
         return;
     }
 
-    int radiationLevelIndex = radiationLevel - 1;
-    int modifier = isHealing ? -1 : 1;
-
     if (obj == gDude) {
-        // Radiation level message, higher is worse.
-        messageListItem.num = 1000 + radiationLevelIndex;
+        showMiscMessage(isHealing ? 3003 : 1000 + (radiationLevel - 1));
+    }
 
-        // SFALL: Fix radiation message when removing radiation effects.
-        if (isHealing) {
-            // You feel better.
-            messageListItem.num = 3003;
-        }
+    applyRadiationEffects(obj, radiationLevel, isHealing);
 
+    if (!isHealing
+        && (obj->data.critter.combat.results & DAM_DEAD) == DAM_NONE
+        && isKilledByRadiation(obj)) {
+        critterKill(obj, ANIM_INVALID, 1);
+    }
+
+    if ((obj->data.critter.combat.results & DAM_DEAD) != DAM_NONE && obj == gDude) {
+        MessageListItem messageListItem;
+        messageListItem.num = 1006;
         if (messageListGetItem(&gMiscMessageList, &messageListItem)) {
-            displayMonitorAddMessage(messageListItem.text);
-        }
-    }
-
-    for (int effect = 0; effect < RADIATION_EFFECT_COUNT; effect++) {
-        int value = critterGetBonusStat(obj, gRadiationEffectStats[effect]);
-        value += modifier * gRadiationEffectPenalties[radiationLevelIndex][effect];
-        critterSetBonusStat(obj, gRadiationEffectStats[effect], value);
-    }
-
-    // SFALL: Prevent death when removing radiation effects.
-    if (!isHealing) {
-        if ((obj->data.critter.combat.results & DAM_DEAD) == DAM_NONE) {
-            // Loop thru effects affecting primary stats. If any of the primary stat
-            // dropped below minimal value, kill it.
-            for (int effect = 0; effect < RADIATION_EFFECT_PRIMARY_STAT_COUNT; effect++) {
-                int base = critterGetBaseStatWithTraitModifier(obj, gRadiationEffectStats[effect]);
-                int bonus = critterGetBonusStat(obj, gRadiationEffectStats[effect]);
-                if (base + bonus < PRIMARY_STAT_MIN) {
-                    critterKill(obj, ANIM_INVALID, 1);
-                    break;
-                }
-            }
-        }
-    }
-
-    if ((obj->data.critter.combat.results & DAM_DEAD) != DAM_NONE) {
-        if (obj == gDude) {
-            // You have died from radiation sickness.
-            messageListItem.num = 1006;
-            if (messageListGetItem(&gMiscMessageList, &messageListItem)) {
-                // SFALL: Display a pop-up message box about death from radiation.
-                gameShowDeathDialog(messageListItem.text);
-            }
+            gameShowDeathDialog(messageListItem.text);
         }
     }
 }
 
-// 0x42D740 critter_process_rads
 int radiationEventProcess(Object* obj, void* data)
 {
-    RadiationEvent* radiationEvent = (RadiationEvent*)data;
+    RadiationEvent* radiationEvent = asRadiationEvent(data);
     if (!radiationEvent->isHealing) {
-        // Schedule healing stats event in 7 days.
         RadiationEvent* newRadiationEvent = (RadiationEvent*)internal_malloc(sizeof(*newRadiationEvent));
         if (newRadiationEvent != nullptr) {
             queueClearByEventType(EVENT_TYPE_RADIATION, radiationClearDamage);
@@ -630,7 +645,6 @@ int radiationEventProcess(Object* obj, void* data)
     return 1;
 }
 
-// 0x42D7A0 critter_load_rads
 int radiationEventRead(File* stream, void** dataPtr)
 {
     RadiationEvent* radiationEvent = (RadiationEvent*)internal_malloc(sizeof(*radiationEvent));
@@ -650,10 +664,9 @@ err:
     return -1;
 }
 
-// 0x42D7FC critter_save_rads
 int radiationEventWrite(File* stream, void* data)
 {
-    RadiationEvent* radiationEvent = (RadiationEvent*)data;
+    RadiationEvent* radiationEvent = asRadiationEvent(data);
 
     if (fileWriteInt32Enum<RadiationLevel>(stream, radiationEvent->radiationLevel) == -1) return -1;
     if (fileWriteInt32(stream, radiationEvent->isHealing) == -1) return -1;
@@ -661,32 +674,18 @@ int radiationEventWrite(File* stream, void* data)
     return 0;
 }
 
-// 0x42D82C critter_get_base_damage_type
 DamageType critterGetDamageType(Object* obj)
 {
-    const ProtoId protoId = ProtoId(obj);
-    if (protoId.objectType() != OBJ_TYPE_CRITTER) {
-        return DAMAGE_TYPE_NORMAL;
-    }
-
-    Proto* proto;
-    if (protoGetProto(protoId, &proto) == -1) {
-        return DAMAGE_TYPE_NORMAL;
-    }
-
-    return proto->critter.data.damageType;
+    Proto* proto = getCritterProto(ProtoId(obj));
+    return proto != nullptr ? proto->critter.data.damageType : DAMAGE_TYPE_NORMAL;
 }
 
-// NOTE: Inlined.
-//
-// 0x42D860 critter_kill_count_clear
 static int critter_kill_count_clear()
 {
     memset(gKillsByType, 0, sizeof(gKillsByType));
     return 0;
 }
 
-// 0x42D878 critter_kill_count_inc
 int killsIncByType(KillType killType)
 {
     if (killTypeIsValid(killType)) {
@@ -697,7 +696,6 @@ int killsIncByType(KillType killType)
     return -1;
 }
 
-// 0x42D8A8 critter_kill_count
 int killsGetByType(KillType killType)
 {
     if (killTypeIsValid(killType)) {
@@ -707,7 +705,6 @@ int killsGetByType(KillType killType)
     return 0;
 }
 
-// 0x42D8C0 critter_kill_count_load
 int killsLoad(File* stream)
 {
     if (fileReadInt32List(stream, gKillsByType, KILL_TYPE_DEFAULT_COUNT) == -1) {
@@ -718,7 +715,6 @@ int killsLoad(File* stream)
     return 0;
 }
 
-// 0x42D8F0 critter_kill_count_save
 int killsSave(File* stream)
 {
     if (fileWriteInt32List(stream, gKillsByType, KILL_TYPE_DEFAULT_COUNT) == -1) {
@@ -729,7 +725,6 @@ int killsSave(File* stream)
     return 0;
 }
 
-// 0x42D920 critter_kill_count_type
 KillType critterGetKillType(Object* obj)
 {
     if (obj == gDude) {
@@ -740,7 +735,7 @@ KillType critterGetKillType(Object* obj)
         return KILL_TYPE_MAN;
     }
 
-    const ProtoId protoId = obj;
+    const ProtoId protoId(obj);
     if (protoId.objectType() != OBJ_TYPE_CRITTER) {
         return KILL_TYPE_INVALID;
     }
@@ -751,7 +746,6 @@ KillType critterGetKillType(Object* obj)
     return proto->critter.data.killType;
 }
 
-// 0x42D974 critter_kill_name
 char* killTypeGetName(KillType killType)
 {
     if (killTypeIsValid(killType)) {
@@ -762,7 +756,6 @@ char* killTypeGetName(KillType killType)
     return empty;
 }
 
-// 0x42D9B4 critter_kill_info
 char* killTypeGetDescription(KillType killType)
 {
     if (killTypeIsValid(killType)) {
@@ -773,11 +766,9 @@ char* killTypeGetDescription(KillType killType)
     return empty;
 }
 
-// 0x42D9F4 critter_heal_hours
-// heals critters based on the number of elapsed hours
 int critterHealByHours(Object* critter, int hours)
 {
-    if (ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
+    if (!isCritter(critter)) {
         return -1;
     }
 
@@ -790,16 +781,14 @@ int critterHealByHours(Object* critter, int hours)
     return 0;
 }
 
-// 0x42DA54 critterClearObjDrugs
 static int _critterClearObjDrugs(Object* obj, void* data)
 {
     return obj == _critterClearObj;
 }
 
-// 0x42DA64 critter_kill
 void critterKill(Object* critter, AnimationType anim, bool refreshRect)
 {
-    if (ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
+    if (!isCritter(critter)) {
         return;
     }
 
@@ -811,61 +800,14 @@ void critterKill(Object* critter, AnimationType anim, bool refreshRect)
     partyMemberRemove(critter);
     scriptHooks_OnDeath(critter);
 
-    // NOTE: Original code uses goto to jump out from nested conditions below.
-    bool shouldChangeFid = false;
-    FrmId frmId;
-    if (critterIsProne(critter)) {
-        AnimationType current = FrmId(critter).animationType();
-        if (current == ANIM_FALL_BACK || current == ANIM_FALL_FRONT) {
-            bool back = false;
-            if (current == ANIM_FALL_BACK) {
-                back = true;
-            } else {
-                frmId = FrmId(critter, ANIM_FALL_FRONT_SF, critter->rotation + 1);
-                if (!frmId.exist()) {
-                    back = true;
-                }
-            }
-
-            if (back) {
-                frmId = FrmId(critter, ANIM_FALL_BACK_SF, critter->rotation + 1);
-            }
-
-            shouldChangeFid = true;
-        }
-    } else {
-        if (anim < 0) {
-            anim = LAST_SF_DEATH_ANIM;
-        }
-
-        if (anim > LAST_SF_DEATH_ANIM) {
-            debugPrint("\nError: Critter Kill: death_frame out of range!");
-            anim = LAST_SF_DEATH_ANIM;
-        }
-
-        frmId = FrmId(critter, anim, critter->rotation + 1);
-        int violenceFixedFid = frmId.fid();
-        _obj_fix_violence_settings(&violenceFixedFid);
-        frmId = FrmId(violenceFixedFid);
-        if (!frmId.exist()) {
-            debugPrint("\nError: Critter Kill: Can't match fid!");
-
-            frmId = FrmId(critter, ANIM_FALL_BACK_BLOOD_SF, critter->rotation + 1);
-            violenceFixedFid = frmId.fid();
-            _obj_fix_violence_settings(&violenceFixedFid);
-            frmId = FrmId(violenceFixedFid);
-        }
-
-        shouldChangeFid = true;
-    }
-
     Rect updatedRect;
     Rect tempRect;
 
-    if (shouldChangeFid) {
+    FrmId deathFrmId;
+    if (chooseDeathFrmId(critter, anim, deathFrmId)) {
         objectSetFrame(critter, 0, &updatedRect);
 
-        objectSetFrmId(critter, frmId, &tempRect);
+        objectSetFrmId(critter, deathFrmId, &tempRect);
         rectUnion(&updatedRect, &tempRect, &updatedRect);
     }
 
@@ -873,12 +815,9 @@ void critterKill(Object* critter, AnimationType anim, bool refreshRect)
         critter->flags |= OBJECT_NO_BLOCK;
         if ((critter->flags & OBJECT_FLAT) == OBJECT_NONE) {
             _obj_toggle_flat(critter, &tempRect);
+            rectUnion(&updatedRect, &tempRect, &updatedRect);
         }
     }
-
-    // NOTE: using uninitialized updatedRect/tempRect if fid was not set.
-
-    rectUnion(&updatedRect, &tempRect, &updatedRect);
 
     _obj_turn_off_light(critter, &tempRect);
     rectUnion(&updatedRect, &tempRect, &updatedRect);
@@ -903,9 +842,6 @@ void critterKill(Object* critter, AnimationType anim, bool refreshRect)
     }
 }
 
-// Returns experience for killing [critter].
-//
-// 0x42DCB8 critter_kill_exps
 int critterGetExp(Object* critter)
 {
     Proto* proto;
@@ -913,10 +849,9 @@ int critterGetExp(Object* critter)
     return proto->critter.data.experience;
 }
 
-// 0x42DCDC critter_is_active
 bool critterIsActive(Object* critter)
 {
-    if (ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
+    if (!isCritter(critter)) {
         return false;
     }
 
@@ -931,10 +866,9 @@ bool critterIsActive(Object* critter)
     return (critter->data.critter.combat.results & DAM_DEAD) == DAM_NONE;
 }
 
-// 0x42DD18 critter_is_dead
 bool critterIsDead(Object* critter)
 {
-    if (ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
+    if (!isCritter(critter)) {
         return false;
     }
 
@@ -949,20 +883,18 @@ bool critterIsDead(Object* critter)
     return false;
 }
 
-// 0x42DD58 critter_is_crippled
 bool critterIsCrippled(Object* critter)
 {
-    if (ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
+    if (!isCritter(critter)) {
         return false;
     }
 
     return (critter->data.critter.combat.results & DAM_CRIP) != DAM_NONE;
 }
 
-// 0x42DD80 critter_is_prone
 bool critterIsProne(Object* critter)
 {
-    if (ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
+    if (!isCritter(critter)) {
         return false;
     }
 
@@ -973,8 +905,6 @@ bool critterIsProne(Object* critter)
         || (anim >= FIRST_SF_DEATH_ANIM && anim <= LAST_SF_DEATH_ANIM);
 }
 
-// critter_body_type
-// 0x42DDC4 critter_body_type
 BodyType critterGetBodyType(Object* critter)
 {
     if (critter == nullptr) {
@@ -982,14 +912,8 @@ BodyType critterGetBodyType(Object* critter)
         return BODY_TYPE_BIPED;
     }
 
-    const ProtoId protoId = critter;
-    if (protoId.objectType() != OBJ_TYPE_CRITTER) {
-        return BODY_TYPE_BIPED;
-    }
-
-    Proto* proto;
-    protoGetProto(protoId, &proto);
-    return proto->critter.data.bodyType;
+    Proto* proto = getCritterProto(ProtoId(critter));
+    return proto != nullptr ? proto->critter.data.bodyType : BODY_TYPE_BIPED;
 }
 
 bool critterCanUseWeapon(Object* critter, Object* weapon, HitMode hitMode)
@@ -998,9 +922,8 @@ bool critterCanUseWeapon(Object* critter, Object* weapon, HitMode hitMode)
         return false;
     }
 
-    int damageFlags = critter->data.critter.combat.results;
+    const int damageFlags = critter->data.critter.combat.results;
     if ((damageFlags & DAM_CRIP_ARM_ANY) == DAM_CRIP_ARM_ANY) {
-        // both limbs are crippled
         return false;
     }
 
@@ -1008,7 +931,6 @@ bool critterCanUseWeapon(Object* critter, Object* weapon, HitMode hitMode)
         return false;
     }
 
-    // verify art exists
     Rotation rotation = critter->rotation + 1;
     WeaponAnimation animationCode = weaponGetAnimationCode(weapon);
     AnimationType weaponAnimationCode = weaponGetAnimationForHitMode(weapon, hitMode);
@@ -1026,12 +948,9 @@ CritterFrmId critterBuildGorisFrmId(Object* critter, CritterFrameId frameId)
 
     const FrmId frmId = FrmId(critter);
 
-    // Goris needs the live critter FID preserved exactly as-is except for the
-    // base FRM id swap between robe and claw body art.
     return CritterFrmId(frameId, frmId.animationType(), frmId.weaponAnimation(), frmId.rotation());
 }
 
-// 0x42DE58 pc_load_data
 int gcdLoad(const char* path)
 {
     File* stream = fileOpen(path, "rb");
@@ -1042,38 +961,24 @@ int gcdLoad(const char* path)
     Proto* proto;
     protoGetProto(gDude, &proto);
 
-    if (protoCritterDataRead(stream, &(proto->critter.data)) == -1) {
-        fileClose(stream);
-        return -1;
-    }
-
+    int rc = -1;
+    if (protoCritterDataRead(stream, &(proto->critter.data)) == -1) goto done;
     fileRead(gDudeName, DUDE_NAME_MAX_LENGTH, 1, stream);
-
-    if (skillsLoad(stream) == -1) {
-        fileClose(stream);
-        return -1;
-    }
-
-    if (traitsLoad(stream) == -1) {
-        fileClose(stream);
-        return -1;
-    }
-
-    if (fileReadInt32(stream, &gCharacterEditorRemainingCharacterPoints) == -1) {
-        fileClose(stream);
-        return -1;
-    }
+    if (skillsLoad(stream) == -1) goto done;
+    if (traitsLoad(stream) == -1) goto done;
+    if (fileReadInt32(stream, &gCharacterEditorRemainingCharacterPoints) == -1) goto done;
 
     proto->critter.data.baseStats[STAT_DAMAGE_RESISTANCE_EMP] = 100;
     proto->critter.data.bodyType = BODY_TYPE_BIPED;
     proto->critter.data.experience = 0;
     proto->critter.data.killType = KILL_TYPE_MAN;
+    rc = 0;
 
+done:
     fileClose(stream);
-    return 0;
+    return rc;
 }
 
-// 0x42DF70 critter_read_data
 int protoCritterDataRead(File* stream, CritterProtoData* critterData)
 {
     if (fileReadInt32Enum<CritterFlags>(stream, &(critterData->flags)) == -1) return -1;
@@ -1084,18 +989,6 @@ int protoCritterDataRead(File* stream, CritterProtoData* critterData)
     if (fileReadInt32(stream, &(critterData->experience)) == -1) return -1;
     if (fileReadInt32Enum<KillType>(stream, &(critterData->killType)) == -1) return -1;
 
-    // NOTE: For unknown reason damage type is not present in two protos: Sentry
-    // Bot and Weak Brahmin. These two protos are 412 bytes, not 416.
-    //
-    // Given that only Floating Eye Bot, Floater, and Nasty Floater have
-    // natural damage type other than normal, I think addition of natural
-    // damage type as a feature was a last minute design decision. Most protos
-    // were updated, but not all. Another suggestion is that some team member
-    // used outdated toolset to build those two protos (mapper or whatever
-    // they used to create protos in the first place).
-    //
-    // Regardless of the reason, damage type is considered optional by original
-    // code as seen at 0x42E01B.
     if (fileReadInt32Enum<DamageType>(stream, &(critterData->damageType)) == -1) {
         critterData->damageType = DAMAGE_TYPE_NORMAL;
     }
@@ -1103,7 +996,6 @@ int protoCritterDataRead(File* stream, CritterProtoData* critterData)
     return 0;
 }
 
-// 0x42E08C pc_save_data
 int gcdSave(const char* path)
 {
     File* stream = fileOpen(path, "wb");
@@ -1114,33 +1006,19 @@ int gcdSave(const char* path)
     Proto* proto;
     protoGetProto(gDude, &proto);
 
-    if (protoCritterDataWrite(stream, &(proto->critter.data)) == -1) {
-        fileClose(stream);
-        return -1;
-    }
-
+    int rc = -1;
+    if (protoCritterDataWrite(stream, &(proto->critter.data)) == -1) goto done;
     fileWrite(gDudeName, DUDE_NAME_MAX_LENGTH, 1, stream);
+    if (skillsSave(stream) == -1) goto done;
+    if (traitsSave(stream) == -1) goto done;
+    if (fileWriteInt32(stream, gCharacterEditorRemainingCharacterPoints) == -1) goto done;
+    rc = 0;
 
-    if (skillsSave(stream) == -1) {
-        fileClose(stream);
-        return -1;
-    }
-
-    if (traitsSave(stream) == -1) {
-        fileClose(stream);
-        return -1;
-    }
-
-    if (fileWriteInt32(stream, gCharacterEditorRemainingCharacterPoints) == -1) {
-        fileClose(stream);
-        return -1;
-    }
-
+done:
     fileClose(stream);
-    return 0;
+    return rc;
 }
 
-// 0x42E174 critter_write_data
 int protoCritterDataWrite(File* stream, CritterProtoData* critterData)
 {
     if (fileWriteInt32Enum<CritterFlags>(stream, critterData->flags) == -1) return -1;
@@ -1155,30 +1033,11 @@ int protoCritterDataWrite(File* stream, CritterProtoData* critterData)
     return 0;
 }
 
-// 0x42E220 pc_flag_off
 void dudeDisableState(DudeState state)
 {
-    CritterFlags flags;
-    switch (state) {
-    case DUDE_STATE_SNEAKING:
-        flags = CRITTER_DUDE_SNEAKING;
-        break;
-    case DUDE_STATE_LEVEL_UP_AVAILABLE:
-        flags = CRITTER_DUDE_LEVEL_UP_AVAILABLE;
-        break;
-    case DUDE_STATE_ADDICTED:
-        flags = CRITTER_DUDE_ADDICTED;
-        break;
-    default:
+    if (!setDudeFlag(state, false)) {
         return;
     }
-
-    Proto* proto;
-    if (protoGetProto(gDude, &proto) == -1) {
-        return;
-    }
-
-    proto->critter.data.flags &= ~flags;
 
     if (state == DUDE_STATE_SNEAKING) {
         queueRemoveEventsByType(gDude, EVENT_TYPE_SNEAK);
@@ -1187,30 +1046,11 @@ void dudeDisableState(DudeState state)
     indicatorBarRefresh();
 }
 
-// 0x42E26C pc_flag_on
 void dudeEnableState(DudeState state)
 {
-    CritterFlags flags;
-    switch (state) {
-    case DUDE_STATE_SNEAKING:
-        flags = CRITTER_DUDE_SNEAKING;
-        break;
-    case DUDE_STATE_LEVEL_UP_AVAILABLE:
-        flags = CRITTER_DUDE_LEVEL_UP_AVAILABLE;
-        break;
-    case DUDE_STATE_ADDICTED:
-        flags = CRITTER_DUDE_ADDICTED;
-        break;
-    default:
+    if (!setDudeFlag(state, true)) {
         return;
     }
-
-    Proto* proto;
-    if (protoGetProto(gDude, &proto) == -1) {
-        return;
-    }
-
-    proto->critter.data.flags |= flags;
 
     if (state == DUDE_STATE_SNEAKING) {
         sneakEventProcess(nullptr, nullptr);
@@ -1219,14 +1059,12 @@ void dudeEnableState(DudeState state)
     indicatorBarRefresh();
 }
 
-// 0x42E2B0 pc_flag_toggle
 void dudeToggleState(DudeState state)
 {
     if (!dudeStateIsValid(state)) {
         return;
     }
 
-    // NOTE: Uninline.
     if (dudeHasState(state)) {
         dudeDisableState(state);
     } else {
@@ -1234,33 +1072,25 @@ void dudeToggleState(DudeState state)
     }
 }
 
-// 0x42E2F8 is_pc_flag
 bool dudeHasState(DudeState state)
 {
     if (!dudeStateIsValid(state)) {
         return false;
     }
 
-    CritterFlags flags;
-    switch (state) {
-    case DUDE_STATE_POISONED:
+    if (state == DUDE_STATE_POISONED) {
         return critterGetPoison(gDude) > POISON_INDICATOR_THRESHOLD;
-    case DUDE_STATE_RADIATED:
+    }
+    if (state == DUDE_STATE_RADIATED) {
         return critterGetRadiation(gDude) > RADATION_INDICATOR_THRESHOLD;
-    case DUDE_STATE_SNEAKING:
-        flags = CRITTER_DUDE_SNEAKING;
-        break;
-    case DUDE_STATE_LEVEL_UP_AVAILABLE:
-        flags = CRITTER_DUDE_LEVEL_UP_AVAILABLE;
-        break;
-    case DUDE_STATE_ADDICTED:
-        flags = CRITTER_DUDE_ADDICTED;
-        break;
-    default:
+    }
+
+    const CritterFlags flags = dudeStateToFlag(state);
+    if (flags == CRITTER_NONE) {
         return false;
     }
 
-    Proto* proto;
+    Proto* proto = nullptr;
     if (protoGetProto(gDude, &proto) == -1) {
         return false;
     }
@@ -1268,28 +1098,13 @@ bool dudeHasState(DudeState state)
     return (proto->critter.data.flags & flags) != CRITTER_NONE;
 }
 
-// 0x42E32C critter_sneak_check
 int sneakEventProcess(Object* obj, void* data)
 {
     int time;
-
-    int sneak = skillGetValue(gDude, SKILL_SNEAK);
+    const int sneak = skillGetValue(gDude, SKILL_SNEAK);
     if (rollIsFailure(skillRoll(gDude, SKILL_SNEAK, 0, nullptr))) {
-        time = 600;
+        time = sneakFailureTime(sneak);
         _sneak_working = false;
-
-        if (sneak > 250)
-            time = 100;
-        else if (sneak > 200)
-            time = 120;
-        else if (sneak > 170)
-            time = 150;
-        else if (sneak > 135)
-            time = 200;
-        else if (sneak > 100)
-            time = 300;
-        else if (sneak > 80)
-            time = 400;
     } else {
         time = 600;
         _sneak_working = true;
@@ -1300,19 +1115,14 @@ int sneakEventProcess(Object* obj, void* data)
     return 0;
 }
 
-// 0x42E3E4 critter_sneak_clear
 int critterDisableSneak(Object* obj, void* data)
 {
     dudeDisableState(DUDE_STATE_SNEAKING);
     return 1;
 }
 
-// Returns true if dude is really sneaking.
-//
-// 0x42E3F4 is_pc_sneak_working
 bool dudeIsSneaking()
 {
-    // NOTE: Uninline.
     if (dudeHasState(DUDE_STATE_SNEAKING)) {
         return _sneak_working;
     }
@@ -1320,30 +1130,21 @@ bool dudeIsSneaking()
     return false;
 }
 
-// 0x42E424 critter_wake_up
 int knockoutEventProcess(Object* obj, void* data)
 {
     if ((obj->data.critter.combat.results & DAM_DEAD) != DAM_NONE) {
         return 0;
     }
 
-    bool wasKnockedOut = (obj->data.critter.combat.results & DAM_KNOCKED_OUT) != DAM_NONE;
-
-    obj->data.critter.combat.results &= ~(DAM_KNOCKED_OUT | DAM_KNOCKED_DOWN);
-    obj->data.critter.combat.results |= DAM_KNOCKED_DOWN;
+    const bool wasKnockedOut = (obj->data.critter.combat.results & DAM_KNOCKED_OUT) != DAM_NONE;
+    clearKnockedOutFlag(obj);
 
     if (isInCombat()) {
         obj->data.critter.combat.maneuver |= CRITTER_MANEUVER_ENGAGING;
-
-        // SFALL: Fix for critter_state function when a critter in combat
-        // recovers from the knockout state outside its turn.
         if (wasKnockedOut) {
             obj->data.critter.combat.results |= DAM_KNOCKOUT_WOKEN;
         }
     } else if (mapExitScriptsRunning()) {
-        // SFALL: Fixes for knockout/down issues: the time advanced in
-        // map_exit_p_proc wakes the critter up when the map is left, an
-        // animation would leave it prone: it stands at once.
         obj->data.critter.combat.results &= ~(DAM_KNOCKED_OUT | DAM_KNOCKED_DOWN);
 
         const FrmId frmId = FrmId(obj, ANIM_STAND, obj->rotation + 1);
@@ -1355,16 +1156,9 @@ int knockoutEventProcess(Object* obj, void* data)
     return 0;
 }
 
-// 0x42E460 critter_wake_clear
-//
-// SFALL: Fix for "NPC turns into a container" bug: a critter knocked out
-// when the player leaves its map is knocked down (still prone) and its wake
-// up event is removed; it stands up when the map is loaded again (see
-// `objectLoadAllInternal`). It was made standing without its flags (prone
-// frame cleared, the event kept).
 int knockoutClear(Object* obj, void* data)
 {
-    if (ProtoId(obj).objectType() == OBJ_TYPE_CRITTER && (obj->data.critter.combat.results & DAM_DEAD) == DAM_NONE) {
+    if (isCritter(obj) && (obj->data.critter.combat.results & DAM_DEAD) == DAM_NONE) {
         obj->data.critter.combat.results &= ~DAM_KNOCKED_OUT;
         obj->data.critter.combat.results |= DAM_KNOCKED_DOWN;
     }
@@ -1372,9 +1166,6 @@ int knockoutClear(Object* obj, void* data)
     return 1;
 }
 
-// 0x42E4C0 critter_set_who_hit_me
-// note: this is sometimes called with (attacker, defender) and sometimes with (defender, attacker).
-// `hitMe` may be nullptr
 int critterSetWhoHitMe(Object* critter, Object* hitMe)
 {
     if (critter == nullptr) {
@@ -1385,7 +1176,7 @@ int critterSetWhoHitMe(Object* critter, Object* hitMe)
         return -1;
     }
 
-    if (ProtoId(critter).objectType() == OBJ_TYPE_CRITTER) {
+    if (isCritter(critter)) {
         if (hitMe == nullptr || critter->data.critter.combat.team != hitMe->data.critter.combat.team || (rollIsFailure(statRoll(critter, STAT_INTELLIGENCE, -1, nullptr)) && (!objectIsPartyMember(critter) || !objectIsPartyMember(hitMe)))) {
             critter->data.critter.combat.whoHitMe = hitMe;
             if (hitMe == gDude) {
@@ -1397,46 +1188,26 @@ int critterSetWhoHitMe(Object* critter, Object* hitMe)
     return 0;
 }
 
-// 0x42E564 critter_can_obj_dude_rest
 bool critterCanDudeRest()
 {
     if (wmRestModeIsDisabled()) {
         return false;
     }
 
-    bool mapDisallowsRest = false;
-    if (!wmMapCanRestHere(gElevation)) {
-        mapDisallowsRest = true;
-    }
-
+    const bool mapDisallowsRest = !wmMapCanRestHere(gElevation);
     if (mapDisallowsRest && wmRestModeIsStrict()) {
         return false;
     }
 
+    Object** critterList = nullptr;
+    const int critterListLength = objectListCreate(-1, gElevation, OBJ_TYPE_CRITTER, &critterList);
+
     bool result = true;
-
-    Object** critterList;
-    int critterListLength = objectListCreate(-1, gElevation, OBJ_TYPE_CRITTER, &critterList);
-
-    // TODO: Check conditions in this loop.
     for (int index = 0; index < critterListLength; index++) {
-        Object* critter = critterList[index];
-        if ((critter->data.critter.combat.results & DAM_DEAD) != DAM_NONE) {
-            continue;
+        if (critterPreventsRest(critterList[index], mapDisallowsRest)) {
+            result = false;
+            break;
         }
-
-        if (critter == gDude) {
-            continue;
-        }
-
-        if (critter->data.critter.combat.whoHitMe != gDude) {
-            if (!mapDisallowsRest || critter->data.critter.combat.team == gDude->data.critter.combat.team) {
-                continue;
-            }
-        }
-
-        result = false;
-        break;
     }
 
     if (critterListLength != 0) {
@@ -1446,10 +1217,9 @@ bool critterCanDudeRest()
     return result;
 }
 
-// 0x42E62C critter_compute_ap_from_distance
 int critterGetMovementPointCostAdjustedForCrippledLegs(Object* critter, int distance)
 {
-    if (ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
+    if (!isCritter(critter)) {
         return 0;
     }
 
@@ -1466,7 +1236,6 @@ int critterGetMovementPointCostAdjustedForCrippledLegs(Object* critter, int dist
     return scriptHooks_MoveCost(critter, distance, actionPoints);
 }
 
-// 0x42E66C critterIsOverloaded
 bool critterIsEncumbered(Object* critter)
 {
     int maxWeight = critterGetStat(critter, STAT_CARRY_WEIGHT);
@@ -1474,7 +1243,6 @@ bool critterIsEncumbered(Object* critter)
     return maxWeight < currentWeight;
 }
 
-// 0x42E690 critter_is_fleeing
 bool critterIsFleeing(Object* critter)
 {
     return critter != nullptr
@@ -1482,63 +1250,26 @@ bool critterIsFleeing(Object* critter)
         : false;
 }
 
-// Checks proto critter flag.
-//
-// 0x42E6AC critter_flag_check
 bool critterFlagCheck(const ProtoId& protoId, CritterFlags flag)
 {
-    if (!protoId.valid()) {
-        return false;
-    }
-
-    if (protoId.objectType() != OBJ_TYPE_CRITTER) {
-        return false;
-    }
-
-    Proto* proto;
-    if (protoGetProto(protoId, &proto) == -1) {
-        return false;
-    }
-
-    return (proto->critter.data.flags & flag) != CRITTER_NONE;
+    Proto* proto = getCritterProto(protoId);
+    return proto != nullptr && (proto->critter.data.flags & flag) != CRITTER_NONE;
 }
 
-// 0x42E6F0 critter_flag_set
 void critterFlagSet(const ProtoId& protoId, CritterFlags flag)
 {
-    if (!protoId.valid()) {
-        return;
+    Proto* proto = getCritterProto(protoId);
+    if (proto != nullptr) {
+        proto->critter.data.flags |= flag;
     }
-
-    if (protoId.objectType() != OBJ_TYPE_CRITTER) {
-        return;
-    }
-
-    Proto* proto;
-    if (protoGetProto(protoId, &proto) == -1) {
-        return;
-    }
-
-    proto->critter.data.flags |= flag;
 }
 
-// 0x42E71C critter_flag_unset
 void critterFlagUnset(const ProtoId& protoId, CritterFlags flag)
 {
-    if (!protoId.valid()) {
-        return;
+    Proto* proto = getCritterProto(protoId);
+    if (proto != nullptr) {
+        proto->critter.data.flags &= ~flag;
     }
-
-    if (protoId.objectType() != OBJ_TYPE_CRITTER) {
-        return;
-    }
-
-    Proto* proto;
-    if (protoGetProto(protoId, &proto) == -1) {
-        return;
-    }
-
-    proto->critter.data.flags &= ~flag;
 }
 
 } // namespace fallout
