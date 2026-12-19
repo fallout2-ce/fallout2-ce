@@ -310,6 +310,8 @@ namespace {
         // [worldmap]
         { kSfallMisc, "TownMapHotkeysFix", CONTENT_CONFIG_WORLDMAP_SECTION, "town_map_hotkeys_fix", "1" },
         { kSfallMisc, "DisableHorrigan", CONTENT_CONFIG_WORLDMAP_SECTION, "disable_horrigan", "0" },
+        { kSfallMisc, "WorldMapEncounterFix", CONTENT_CONFIG_WORLDMAP_SECTION, "encounter_fix", "0" },
+        { kSfallMisc, "WorldMapEncounterRate", CONTENT_CONFIG_WORLDMAP_SECTION, "encounter_rate", "5" },
         { kSfallMisc, "DisableSpecialAreas", CONTENT_CONFIG_WORLDMAP_SECTION, "disable_special_areas", "0" },
         { kSfallMisc, "CityRepsList", CONTENT_CONFIG_WORLDMAP_SECTION, "city_reputation_list" },
         { kSfallInterface, "WorldMapTravelMarkers", CONTENT_CONFIG_WORLDMAP_SECTION, "trail_markers", "0" },
