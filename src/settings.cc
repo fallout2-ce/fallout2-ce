@@ -319,6 +319,7 @@ void initSettingsRegistry(bool isMapper)
     SETTING(violence_level);
     SETTING(target_highlight);
     SETTING(item_highlight);
+    SETTING_P(critter_highlight, clamp(CritterHighlightMode::Off, CritterHighlightMode::Obstructed));
     SETTING(combat_looks);
     SETTING(combat_messages);
     SETTING(combat_taunts);
