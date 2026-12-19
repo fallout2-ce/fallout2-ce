@@ -55,6 +55,30 @@ cmake -S . -B out/build/linux-x64-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build out/build/linux-x64-debug --target fallout2-ce
 ```
 
+### BSD
+
+- The `bsd-debug` and `bsd-release` presets cover all four BSDs
+
+Install SDL, CMake, Ninja and Git, assuming a graphical environment is already running and Xorg/Wayland are installed, zlib is provided by the base system:
+
+- FreeBSD and DragonFly BSD:
+```sh
+sudo pkg install cmake ninja git sdl2
+```
+- NetBSD:
+```sh
+sudo pkg_add cmake ninja-build git SDL2
+```
+- OpenBSD:
+```sh
+sudo pkg_add cmake ninja git sdl2
+```
+
+```sh
+cmake --preset bsd-debug
+cmake --build --preset bsd-debug --target fallout2-ce
+```
+
 ### Windows
 
 TODO: add Visual Studio build instructions. This will likely need a Visual Studio generator or preset plus the MSVC toolchain and Windows SDK.
