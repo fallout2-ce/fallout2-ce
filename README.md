@@ -148,6 +148,16 @@ $ mv fallout2 /Applications/Fallout2
 
 ### Android
 
+With a gamepad connected, move the cursor with the right stick and pan with the left. Click the right stick for precision. Press the left stick or choose **Options > Controls** for the guide. Open **Pad Setup** there to adjust the dead zone, swap triggers or hide HUD hints.
+
+**Button style** defaults to Auto and follows the active controller. If Android reports a different layout, choose Xbox, PlayStation or Switch. This changes the symbols only. Unrecognised controllers use Xbox symbols.
+
+With the arrow cursor over an object, hold the primary trigger to open the **Action wheel**. Choose with the right stick or D-pad and release the trigger to act. Centre the stick after tilting it or press Back to cancel. Switch the wheel off in Pad Setup to use the original menu.
+
+**Cycle targets** is off by default. Enable it in Pad Setup to move the crosshair between visible opponents with D-pad up and down on your turn. You still choose when to attack.
+
+On an Xbox layout, RT clicks or drags and LT right-clicks. Tap RB to cycle weapon actions. Hold RB and press X to swap hands, Y for the map or A for the Pip-Boy outside combat. Press X on a loot screen to take all. On your turn, A selects the attack cursor and B ends the turn. Choose **Original** under **Combat shortcuts** to keep the usual A and B controls.
+
 > **NOTE**: Fallout 2 was designed with mouse in mind. There are many controls that require precise cursor positioning, which is not possible with fingers. Current control scheme resembles trackpad usage:
 - One finger moves mouse cursor around.
 - Tap one finger for left mouse click.
