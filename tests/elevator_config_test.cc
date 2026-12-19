@@ -1,7 +1,7 @@
 // Run from the repository root on macOS:
 // clang++ -std=c++17 -ffunction-sections -fdata-sections -Isrc \
 //   -I/opt/homebrew/include/SDL2 tests/elevator_config_test.cc \
-//   src/config.cc src/dictionary.cc -Wl,-dead_strip \
+//   src/config.cc src/dictionary.cc -L/opt/homebrew/lib -lSDL2 -Wl,-dead_strip \
 //   -o /tmp/elevator_config_test && /tmp/elevator_config_test
 #include "../src/elevator.cc"
 
@@ -65,6 +65,7 @@ int main()
     set(custom.get(), 25, "Image", 4);
     set(custom.get(), 25, "ButtonCount", 2);
     set(custom.get(), 25, "MainFrm", 720);
+    assert(configSetString(custom.get(), "25", "ButtonKeys", "G,1"));
     set(custom.get(), 25, "ID1", 30);
     set(custom.get(), 25, "Elevation1", 2);
     set(custom.get(), 25, "Tile1", 31475);
@@ -90,6 +91,7 @@ int main()
     set(references.get(), 34, "ButtonCount", 3);
     set(references.get(), 34, "MainFrm", 720);
     set(references.get(), 34, "ButtonsFrm", -1);
+    assert(configSetString(references.get(), "34", "ButtonKeys", "g,5,7"));
     set(references.get(), 3, "Image", 4);
     set(references.get(), 4, "Image", 3);
     elevatorsLoadConfig(references.get());
@@ -98,7 +100,8 @@ int main()
     expectPresentation(1, 144, -1, 3, "123");
     expectPresentation(24, 700, 701, 4, "1234");
     expectPresentation(25, 710, 711, 2, "G1");
-    expectPresentation(26, 720, -1, 3, "");
+    expectPresentation(26, 720, -1, 3, "G57");
+    assert(elevatorGetLevelFromKeyCode(26, 'g') == 1);
     // Cycles swap presentations instead of overwriting the second target.
     expectPresentation(3, 146, -1, 3, "123");
     expectPresentation(4, 144, 145, 2, "34");
@@ -115,6 +118,8 @@ int main()
     set(inheritedCount.get(), 27, "MainFrm", 750);
     set(inheritedCount.get(), 28, "Image", 28);
     set(inheritedCount.get(), 28, "ButtonCount", 4);
+    assert(configSetString(inheritedCount.get(), "28", "ButtonKeys", "3,4,5,6"));
+    assert(configSetString(inheritedCount.get(), "27", "ButtonKeys", "5,7"));
     set(inheritedCount.get(), 29, "Image", 27);
     // Missing ButtonCount inherits the referenced definition's stored count.
     elevatorsLoadConfig(inheritedCount.get());
@@ -122,8 +127,28 @@ int main()
     expectPresentation(26, 740, 0, 3, "");
     // Section 27's own count defaults to two before section 28 is processed.
     // Its resolved count is four, but a reference to 27 uses its own count.
-    expectPresentation(27, 0, 0, 4, "");
-    expectPresentation(29, 750, 0, 2, "");
+    expectPresentation(27, 0, 0, 4, "3456");
+    expectPresentation(29, 750, 0, 2, "57");
+
+    ScopedConfig epa;
+    assert(epa);
+    set(epa.get(), 24, "Image", 24);
+    set(epa.get(), 24, "ButtonCount", 4);
+    set(epa.get(), 24, "MainFrm", 143);
+    set(epa.get(), 24, "ButtonsFrm", -1);
+    assert(configSetString(epa.get(), "24", "ButtonKeys", "3,4,5,6"));
+    set(epa.get(), 24, "ID2", 170);
+    set(epa.get(), 24, "Tile2", 23442);
+    set(epa.get(), 25, "Image", 24);
+    set(epa.get(), 25, "ID2", 171);
+    set(epa.get(), 25, "Tile2", 21908);
+    elevatorsLoadConfig(epa.get());
+    expectPresentation(24, 143, -1, 4, "3456");
+    expectPresentation(25, 143, -1, 4, "3456");
+    int westLevel = elevatorGetLevelFromKeyCode(25, '4');
+    assert(westLevel == 2);
+    assert(static_cast<int>(gElevatorDescriptions[25][westLevel - 1].map) == 171);
+    assert(gElevatorDescriptions[25][westLevel - 1].tile == 21908);
 
     ScopedConfig startingLevels;
     assert(startingLevels);
