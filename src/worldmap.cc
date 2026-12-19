@@ -551,6 +551,7 @@ static int wmInterfaceCenterOnParty();
 static void wmCheckGameEvents();
 static void wmClearRandomEncounterState();
 static bool wmTryMatchAreaContainingMapIdx(Map mapIdx, City* areaIdxPtr);
+static bool wmEncounterCheckDue();
 static int wmRndEncounterOccurred(Map* mapToLoadPtr);
 static int wmPartyFindCurSubTile();
 static int wmFindCurSubTileFromPos(int x, int y, SubtileInfo** subtilePtr);
@@ -1032,6 +1033,9 @@ static FrmImage _townFrmImage;
 static Map wmForceEncounterMapId = MAP_INVALID;
 static EncounterFlag wmForceEncounterFlags = ENCOUNTER_FLAG_NONE;
 static bool wmEncounterDetectionEnabled = true;
+static bool worldmapEncounterFix;
+static unsigned int worldmapEncounterRate;
+static unsigned int wmEncounterTravelUpdates;
 static int worldmapTravelDelay;
 static unsigned int wmLastTravelTick;
 static int worldmapTrailMarkers;
@@ -1460,6 +1464,10 @@ int wmWorldMap_init()
 
     // SFALL
     configGetBool(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "town_map_hotkeys_fix", &townMapHotkeysFix, true);
+    configGetBool(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "encounter_fix", &worldmapEncounterFix, false);
+    int encounterRate;
+    configGetInt(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "encounter_rate", &encounterRate, 5);
+    worldmapEncounterRate = static_cast<unsigned int>(encounterRate);
     configGetInt(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "travel_delay", &worldmapTravelDelay, 0);
     worldmapTravelDelay = std::clamp(worldmapTravelDelay, 0, 150);
     configGetInt(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "trail_markers", &worldmapTrailMarkers, 0);
@@ -1551,6 +1559,7 @@ static int wmGenDataInit()
 static int wmGenDataReset()
 {
     gDidMeetFrankHorrigan = false;
+    wmEncounterTravelUpdates = 0;
     wmGenData.currentSubtile = nullptr;
     wmGenData.dword_672E18 = 0;
     wmGenData.isWalking = false;
@@ -3593,6 +3602,11 @@ static int wmWorldMapFunc(int a1)
         MouseButtonEvent mouseEvent = mouseGetEvent();
 
         if (wmGenData.isWalking && wmTravelTickDue(now)) {
+            if (worldmapEncounterFix) {
+                // Sfall counts one update even when car travel adds movement steps.
+                wmEncounterTravelUpdates++;
+            }
+
             wmPartyWalkingStep();
 
             if (wmGenData.isInCar) {
@@ -3904,18 +3918,35 @@ static void wmCheckGameEvents()
     _scriptsCheckGameEvents(nullptr, wmBkWin);
 }
 
+static bool wmEncounterCheckDue()
+{
+    if (worldmapEncounterFix) {
+        if (wmEncounterTravelUpdates < worldmapEncounterRate) {
+            return false;
+        }
+
+        wmEncounterTravelUpdates = 0;
+        return true;
+    }
+
+    unsigned int now = getTicks();
+    if (getTicksBetween(now, wmLastRndTime) < 1500) {
+        return false;
+    }
+
+    wmLastRndTime = now;
+    return true;
+}
+
 // 0x4C0634 wmRndEncounterOccurred
 static int wmRndEncounterOccurred(Map* mapToLoadPtr)
 {
     assert(mapToLoadPtr != nullptr);
     *mapToLoadPtr = MAP_INVALID;
 
-    unsigned int now = getTicks();
-    if (getTicksBetween(now, wmLastRndTime) < 1500) {
+    if (!wmEncounterCheckDue()) {
         return 0;
     }
-
-    wmLastRndTime = now;
 
     if (abs(wmGenData.oldWorldPosX - wmGenData.worldPosX) < 3) {
         return 0;
@@ -5165,6 +5196,7 @@ static bool wmSelectLayout()
 static int wmInterfaceInit()
 {
     wmLastRndTime = getTicks();
+    wmEncounterTravelUpdates = 0;
 
     // SFALL: Fix default worldmap font.
     // CE: This setting affects only city names. In Sfall it's configurable via
