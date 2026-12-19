@@ -650,8 +650,26 @@ static int objectLoadAllInternal(File* stream)
     }
 
     if (gObjectFidsLength != objectCount) {
-        debugPrint("\nError loading objects: expected %d objects, read %d.\n", objectCount, gObjectFidsLength);
-        return -1;
+        // The elevation counts bound the reads. A stale total is recoverable
+        // when the parsed object lists account for the rest of the map file.
+        bool atEndOfFile;
+        if (stream->type == XFileType::GZFile) {
+            // The gzip backend cannot report the uncompressed file size.
+            atEndOfFile = fileReadChar(stream) == EOF && fileEof(stream);
+        } else {
+            long endOfObjects = fileTell(stream);
+            atEndOfFile = endOfObjects >= 0 && endOfObjects == fileGetSize(stream);
+        }
+        if (!atEndOfFile) {
+            debugPrint("\nError loading objects: expected %d objects, read %d before the end of the file.\n", objectCount, gObjectFidsLength);
+            return -1;
+        }
+
+        debugPrint("\nWarning loading objects: declared %d objects, read %d at end of file.\n", objectCount, gObjectFidsLength);
+        if (gObjectFidsLength == 0) {
+            internal_free(gObjectFids);
+            gObjectFids = nullptr;
+        }
     }
 
     _obj_rebuild_all_light();
