@@ -728,7 +728,7 @@ static int elevatorGetLevelFromEscKey(int elevator, int map)
     return -1;
 }
 
-static void elevatorLoadButtonKeys(Config* config, const char* section, int elevator)
+static void elevatorLoadButtonKeys(Config* config, const char* section, int buttonCount, std::array<char, ELEVATOR_LEVEL_MAX>& labels)
 {
     char* value;
     if (!configGetString(config, section, "ButtonKeys", &value)) {
@@ -737,10 +737,10 @@ static void elevatorLoadButtonKeys(Config* config, const char* section, int elev
 
     std::string_view keys(value);
     int keyCount = keys.empty() ? 0 : 1 + static_cast<int>(std::count(keys.begin(), keys.end(), ','));
-    if (keyCount != gElevatorLevels[elevator]) {
+    if (keyCount != buttonCount) {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
             "Elevator [%s]: ignoring ButtonKeys with %d entries, expected %d for the configured levels.",
-            section, keyCount, gElevatorLevels[elevator]);
+            section, keyCount, buttonCount);
         return;
     }
 
@@ -768,7 +768,7 @@ static void elevatorLoadButtonKeys(Config* config, const char* section, int elev
         }
         shortcuts[index] = shortcut;
     }
-    gElevatorLevelLabels[elevator] = shortcuts;
+    labels = shortcuts;
 }
 
 static void elevatorsLoadConfig(Config* elevatorsConfig)
@@ -783,6 +783,7 @@ static void elevatorsLoadConfig(Config* elevatorsConfig)
 
     auto configuredBackgrounds = defaultElevatorBackgrounds;
     auto configuredLevels = defaultElevatorLevels;
+    auto configuredLevelLabels = defaultElevatorLevelLabels;
     char sectionKey[4];
     char key[32];
     int imageTypes[ELEVATORS_MAX];
@@ -800,6 +801,7 @@ static void elevatorsLoadConfig(Config* elevatorsConfig)
             int levels = configuredLevels[type];
             configGetInt(elevatorsConfig, sectionKey, "ButtonCount", &levels);
             configuredLevels[index] = std::clamp(levels, 2, ELEVATOR_LEVEL_MAX);
+            elevatorLoadButtonKeys(elevatorsConfig, sectionKey, configuredLevels[index], configuredLevelLabels[index]);
         }
 
         configGetEnum<InterfaceFrameId>(elevatorsConfig, sectionKey, "MainFrm", &(configuredBackgrounds[index].backgroundFrmId));
@@ -822,11 +824,7 @@ static void elevatorsLoadConfig(Config* elevatorsConfig)
         int type = imageTypes[index];
         gElevatorBackgrounds[index] = configuredBackgrounds[type];
         gElevatorLevels[index] = configuredLevels[type];
-        gElevatorLevelLabels[index] = defaultElevatorLevelLabels[type];
-        if (index >= ELEVATOR_COUNT) {
-            snprintf(sectionKey, sizeof(sectionKey), "%d", index);
-            elevatorLoadButtonKeys(elevatorsConfig, sectionKey, index);
-        }
+        gElevatorLevelLabels[index] = configuredLevelLabels[type];
     }
 }
 
