@@ -10,6 +10,8 @@ namespace fallout {
 
 #define TILE_SET_CENTER_REFRESH_WINDOW 0x01
 #define TILE_SET_CENTER_FLAG_IGNORE_SCROLL_RESTRICTIONS 0x02
+// CE: Glide to the new center instead of snapping (map scrolling only).
+#define TILE_SET_CENTER_FLAG_SMOOTH 0x04
 
 #define TILE_MAX_DISTANCE 9999
 
@@ -72,6 +74,9 @@ void tileRenderEdgeBlackSquares(Rect* rect, MapElevation elevation, bool drawOnT
 bool _square_roof_intersect(int x, int y, MapElevation elevation);
 void _grid_render(Rect* rect, MapElevation elevation);
 int _tile_scroll_to(int tile, int flags);
+bool tileSmoothScrollIsEnabled();
+bool tileSmoothScrollCanStep(int dx, int dy);
+void tileSmoothScrollGetOffset(int* x, int* y);
 
 static bool tileIsValid(int tile)
 {

@@ -1083,6 +1083,9 @@ void _GNW95_process_message()
                 break;
             case SDL_WINDOWEVENT_FOCUS_LOST:
                 gProgramIsActive = false;
+                // Key releases can be missed while unfocused, which would leave
+                // held-key polling (smooth scrolling) stuck on.
+                keyboardReset();
                 mouseDeviceInitMode();
                 audioEnginePause();
                 break;

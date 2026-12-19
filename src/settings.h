@@ -102,6 +102,7 @@ struct ScreenSettings {
     WindowMode windowed = WindowMode::Fullscreen;
     bool mouse_lock = false;
     int scale = 1;
+    bool smooth_scroll = false;
 };
 
 struct UISettings {
