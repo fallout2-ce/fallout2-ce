@@ -1,11 +1,13 @@
 #include "elevator.h"
 
-#include <ctype.h>
 #include <string.h>
 
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <string_view>
+
+#include <SDL.h>
 
 #include "art.h"
 #include "cycle.h"
@@ -697,14 +699,18 @@ static void elevatorWindowFree()
 // 0x43F73C Check4Keys
 static int elevatorGetLevelFromKeyCode(int elevator, int keyCode)
 {
+    if (keyCode <= KEY_SPACE || keyCode > KEY_TILDE) {
+        return 0;
+    }
+
+    int shortcut = SDL_toupper(keyCode);
     for (int index = 0; index < ELEVATOR_LEVEL_MAX; index++) {
         char c = gElevatorLevelLabels[elevator][index];
         if (c == '\0') {
             break;
         }
 
-        // consider use std toupper instead of & 0xFF
-        if (c == (char)(keyCode & 0xFF)) {
+        if (c == shortcut) {
             return index + 1;
         }
     }
@@ -720,6 +726,49 @@ static int elevatorGetLevelFromEscKey(int elevator, int map)
         }
     }
     return -1;
+}
+
+static void elevatorLoadButtonKeys(Config* config, const char* section, int elevator)
+{
+    char* value;
+    if (!configGetString(config, section, "ButtonKeys", &value)) {
+        return;
+    }
+
+    std::string_view keys(value);
+    int keyCount = keys.empty() ? 0 : 1 + static_cast<int>(std::count(keys.begin(), keys.end(), ','));
+    if (keyCount != gElevatorLevels[elevator]) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+            "Elevator [%s]: ignoring ButtonKeys with %d entries, expected %d for the configured levels.",
+            section, keyCount, gElevatorLevels[elevator]);
+        return;
+    }
+
+    std::array<char, ELEVATOR_LEVEL_MAX> shortcuts {};
+    for (int index = 0; index < keyCount; index++) {
+        auto comma = keys.find(',');
+        auto key = keys.substr(0, comma);
+        keys.remove_prefix(comma == std::string_view::npos ? keys.size() : comma + 1);
+
+        auto first = key.find_first_not_of(" \t");
+        if (first == std::string_view::npos || first != key.find_last_not_of(" \t")
+            || key[first] <= KEY_SPACE || key[first] > KEY_TILDE) {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                "Elevator [%s]: ignoring ButtonKeys because each button needs a printable character.",
+                section);
+            return;
+        }
+
+        char shortcut = static_cast<char>(SDL_toupper(key[first]));
+        if (std::find(shortcuts.begin(), shortcuts.begin() + index, shortcut) != shortcuts.begin() + index) {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                "Elevator [%s]: ignoring ButtonKeys because '%c' is assigned to more than one button.",
+                section, shortcut);
+            return;
+        }
+        shortcuts[index] = shortcut;
+    }
+    gElevatorLevelLabels[elevator] = shortcuts;
 }
 
 static void elevatorsLoadConfig(Config* elevatorsConfig)
@@ -774,6 +823,10 @@ static void elevatorsLoadConfig(Config* elevatorsConfig)
         gElevatorBackgrounds[index] = configuredBackgrounds[type];
         gElevatorLevels[index] = configuredLevels[type];
         gElevatorLevelLabels[index] = defaultElevatorLevelLabels[type];
+        if (index >= ELEVATOR_COUNT) {
+            snprintf(sectionKey, sizeof(sectionKey), "%d", index);
+            elevatorLoadButtonKeys(elevatorsConfig, sectionKey, index);
+        }
     }
 }
 
