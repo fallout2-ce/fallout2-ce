@@ -30,6 +30,7 @@
 #include "mouse.h"
 #include "obj_types.h"
 #include "object.h"
+#include "palette.h"
 #include "party_member.h"
 #include "perk.h"
 #include "pipboy.h"
@@ -72,6 +73,14 @@ typedef enum ExplosionMetarule {
 static constexpr int kVersionMajor = 4;
 static constexpr int kVersionMinor = 3;
 static constexpr int kVersionPatch = 4;
+
+static void op_set_palette(Program* program)
+{
+    char* path = programStackPopString(program);
+    // Like sfall, apply the current palette even if loading the new one fails.
+    colorPaletteLoad(path);
+    paletteSetEntries(_cmap);
+}
 
 static void op_set_pipboy_available(Program* program)
 {
@@ -2760,6 +2769,7 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x827F, op_div);
 
     // 0x81f2 - void set_palette(string path)
+    interpreterRegisterOpcode(0x81F2, op_set_palette);
 
     // 0x81f3 - void remove_script(object)
     interpreterRegisterOpcode(0x81F3, op_remove_script);
