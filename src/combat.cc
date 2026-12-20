@@ -3736,10 +3736,6 @@ int _combat_attack(Object* attacker, Object* defender, HitMode hitMode, HitLocat
     }
 
     if (_gcsd != nullptr) {
-        if (_gcsd->overrideAttackResults) {
-            _main_ctd.defenderFlags = _gcsd->targetResults | (_main_ctd.defenderFlags & DAM_DEAD);
-        }
-
         if ((_main_ctd.attackerFlags & DAM_HIT) != DAM_NONE) {
             int originalDamage = _main_ctd.defenderDamage;
             _main_ctd.defenderDamage = std::min(
@@ -3754,6 +3750,16 @@ int _combat_attack(Object* attacker, Object* defender, HitMode hitMode, HitLocat
                 if (_main_ctd.defenderDamage < hp && hp <= originalDamage) {
                     _main_ctd.defenderFlags &= ~DAM_DEAD;
                 }
+            }
+        }
+
+        // Apply script results after the damage cap so an explicit death survives it.
+        if (_gcsd->overrideAttackResults) {
+            Dam targetResults = _gcsd->targetResults;
+            if ((targetResults & DAM_PRESERVE_FLAGS) != DAM_NONE) {
+                _main_ctd.defenderFlags |= targetResults & ~DAM_PRESERVE_FLAGS;
+            } else {
+                _main_ctd.defenderFlags = targetResults | (_main_ctd.defenderFlags & DAM_DEAD);
             }
         }
     }
