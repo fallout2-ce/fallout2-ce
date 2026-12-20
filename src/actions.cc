@@ -1379,6 +1379,44 @@ static int _action_use_skill_in_combat_error(Object* critter)
     return -1;
 }
 
+namespace {
+
+    bool canVolunteerForSkill(Object* companion, Skill skill)
+    {
+        const AnimationType anim = FrmId(companion).animationType();
+        return (anim == ANIM_STAND || anim == ANIM_WALK || anim == ANIM_RUNNING)
+            && partyMemberGetBestSkill(companion) == skill;
+    }
+
+    bool canUseSkillWithQuota(Object* critter, Skill skill)
+    {
+        return skillHasFreeUsageSlot(critter, skill)
+            && (critter == gDude || canVolunteerForSkill(critter, skill));
+    }
+
+    Object* selectSkillCompanion(Skill skill)
+    {
+        if (skill == SKILL_STEAL) {
+            return nullptr;
+        }
+
+        Object* best = partyMemberGetBestInSkill(skill);
+        Object* companion = nullptr;
+        if (best != nullptr && best != gDude && canVolunteerForSkill(best, skill)) {
+            companion = best;
+        }
+
+        // Keep vanilla selection until a spent quota rules out the best member or the player fallback.
+        if (settings.qol.separate_npc_skill_limits && isDailyLimitedSkill(skill)
+            && (!skillHasFreeUsageSlot(best, skill) || (companion == nullptr && !skillHasFreeUsageSlot(gDude, skill)))) {
+            companion = partyMemberGetBestInSkill(skill, canUseSkillWithQuota);
+        }
+
+        return companion == gDude ? nullptr : companion;
+    }
+
+} // namespace
+
 // skill_use
 // 0x41255C
 int actionUseSkill(Object* user, Object* target, Skill skill)
@@ -1479,52 +1517,28 @@ int actionUseSkill(Object* user, Object* target, Skill skill)
         debugPrint("\nskill_use: invalid skill used.");
     }
 
-    // Performer is either dude, or party member who's best at the specified
-    // skill in entire party, and this skill is his/her own best.
     Object* performer = hookResult.userOverridden ? user : gDude;
 
     if (user == gDude && !hookResult.userOverridden) {
-        Object* partyMember = partyMemberGetBestInSkill(skill);
-
-        if (partyMember == gDude) {
-            partyMember = nullptr;
-        }
-
-        // Only dude can perform stealing.
-        if (skill == SKILL_STEAL) {
-            partyMember = nullptr;
-        }
-
-        if (partyMember != nullptr) {
-            if (partyMemberGetBestSkill(partyMember) != skill) {
-                partyMember = nullptr;
-            }
-        }
+        Object* partyMember = selectSkillCompanion(skill);
 
         if (partyMember != nullptr) {
             performer = partyMember;
-            AnimationType anim = FrmId(partyMember).animationType();
-            if (anim != ANIM_WALK && anim != ANIM_RUNNING) {
-                if (anim != ANIM_STAND) {
-                    performer = gDude;
-                    partyMember = nullptr;
-                }
-            } else {
+            const AnimationType anim = FrmId(partyMember).animationType();
+            if (anim == ANIM_WALK || anim == ANIM_RUNNING) {
                 reg_anim_clear(partyMember);
             }
-        }
 
-        if (partyMember != nullptr) {
-            bool isDude = false;
-            if (objectGetDistanceBetween(gDude, target) <= 1) {
-                isDude = true;
-            }
+            const bool isDude = objectGetDistanceBetween(gDude, target) <= 1;
 
-            char* msg = skillsGetGenericResponse(partyMember, isDude);
+            // Skip the companion's response when the player is forced to act and has no daily uses left.
+            if (!isDude || !settings.qol.separate_npc_skill_limits || skillHasFreeUsageSlot(gDude, skill)) {
+                char* msg = skillsGetGenericResponse(partyMember, isDude);
 
-            Rect rect;
-            if (textObjectAdd(partyMember, msg, 101, COLOR_LIGHT_YELLOW, COLOR_BLACK, &rect) == 0) {
-                tileWindowRefreshRect(&rect, gElevation);
+                Rect rect;
+                if (textObjectAdd(partyMember, msg, 101, COLOR_LIGHT_YELLOW, COLOR_BLACK, &rect) == 0) {
+                    tileWindowRefreshRect(&rect, gElevation);
+                }
             }
 
             if (isDude) {
