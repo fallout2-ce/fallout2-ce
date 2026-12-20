@@ -4,6 +4,10 @@ This document tracks Fallout 2 CE compatibility with sfall.  This is for modders
 
 For now, this covers opcodes/metarules, and hooks.  In the future, it will include other ways of modifying the engine (like ini files), and other Sfall-specific behaviour.
 
+## Scripted combat
+
+CE follows sfall's default `attack_complex` behavior for target result flags. A zero value keeps the computed results. Explicit target flags preserve computed deaths, and damage bounds are applied to hits before the engine queues hit and death animations.
+
 ## HRP EDG Scroll-Blocker Support
 
 CE supports the `.edg` file format from the HRP (High Resolution Patch), which defines per-map scroll boundaries and square-level render clipping.

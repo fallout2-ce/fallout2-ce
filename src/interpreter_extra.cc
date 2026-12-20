@@ -1892,16 +1892,10 @@ static void opAttackComplex(Program* program)
         combat.minDamage = data[3];
         combat.maxDamage = data[2];
 
-        // TODO: Something is probably broken here, why it wants
-        // flags to be the same? Maybe because both of them
-        // are applied to defender because of the bug in 0x422F3C?
-        if (data[1] == data[0]) {
-            combat.overrideAttackResults = 1;
-            combat.targetResults = static_cast<Dam>(data[0]);
-            combat.attackerResults = static_cast<Dam>(data[1]);
-        } else {
-            combat.overrideAttackResults = 0;
-        }
+        // Match sfall's default attack_complex behavior. Zero leaves the
+        // target's computed results intact, including the death flag.
+        combat.overrideAttackResults = data[0] != 0;
+        combat.targetResults = static_cast<Dam>(data[0]);
 
         scriptsRequestCombat(&combat);
     }
