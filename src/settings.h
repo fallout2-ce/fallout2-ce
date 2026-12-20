@@ -159,6 +159,9 @@ struct UISettings {
     // Whether to scale movies to fit the screen while preserving aspect ratio.
     bool movie_aspect_fit = true;
 
+    // Use bilinear filtering when scaling fullscreen movies.
+    bool movie_filter = false;
+
     // Whether to load EDG files (HRP format) when loading maps. If loaded, they override default edge clipping and scroll blocking behavior.
     bool edg_support = true;
 

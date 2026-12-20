@@ -287,6 +287,7 @@ void initSettingsRegistry(bool isMapper)
     SETTING_P(death_screen_size, clamp(0, 1));
     SETTING_P(end_slide_size, clamp(0, 1));
     SETTING(movie_aspect_fit);
+    SETTING(movie_filter);
     SETTING(edg_support);
     SETTING(ignore_scroll_limit);
     SETTING(ignore_map_edges);
