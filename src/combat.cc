@@ -3736,21 +3736,31 @@ int _combat_attack(Object* attacker, Object* defender, HitMode hitMode, HitLocat
     }
 
     if (_gcsd != nullptr) {
-        _main_ctd.defenderDamage += _gcsd->damageBonus;
+        if ((_main_ctd.attackerFlags & DAM_HIT) != DAM_NONE) {
+            int originalDamage = _main_ctd.defenderDamage;
+            _main_ctd.defenderDamage = std::min(
+                std::max(originalDamage + _gcsd->damageBonus, _gcsd->minDamage),
+                _gcsd->maxDamage);
 
-        if (_main_ctd.defenderDamage < _gcsd->minDamage) {
-            _main_ctd.defenderDamage = _gcsd->minDamage;
+            if (_main_ctd.defenderDamage > originalDamage) {
+                _check_for_death(_main_ctd.defender, _main_ctd.defenderDamage, &_main_ctd.defenderFlags);
+            } else if (_main_ctd.defenderDamage < originalDamage
+                && FrmId(_main_ctd.defender).objectType() == OBJ_TYPE_CRITTER) {
+                int hp = critterGetHitPoints(_main_ctd.defender);
+                if (_main_ctd.defenderDamage < hp && hp <= originalDamage) {
+                    _main_ctd.defenderFlags &= ~DAM_DEAD;
+                }
+            }
         }
 
-        if (_main_ctd.defenderDamage > _gcsd->maxDamage) {
-            _main_ctd.defenderDamage = _gcsd->maxDamage;
-        }
-
+        // Apply script results after the damage cap so an explicit death survives it.
         if (_gcsd->overrideAttackResults) {
-            // FIXME: looks like a bug, two different fields are used to set
-            // one field.
-            _main_ctd.defenderFlags = _gcsd->attackerResults;
-            _main_ctd.defenderFlags = _gcsd->targetResults;
+            Dam targetResults = _gcsd->targetResults;
+            if ((targetResults & DAM_PRESERVE_FLAGS) != DAM_NONE) {
+                _main_ctd.defenderFlags |= targetResults & ~DAM_PRESERVE_FLAGS;
+            } else {
+                _main_ctd.defenderFlags = targetResults | (_main_ctd.defenderFlags & DAM_DEAD);
+            }
         }
     }
 
