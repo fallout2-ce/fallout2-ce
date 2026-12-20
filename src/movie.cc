@@ -131,7 +131,7 @@ static bool movieDirectOverlayEnsureTexture(int width, int height)
 
     SDL_SetTextureBlendMode(movieDirectOverlay.texture, SDL_BLENDMODE_NONE);
 #if SDL_VERSION_ATLEAST(2, 0, 12)
-    SDL_SetTextureScaleMode(movieDirectOverlay.texture, SDL_ScaleModeNearest);
+    SDL_SetTextureScaleMode(movieDirectOverlay.texture, settings.ui.movie_filter ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
 #endif
 
     movieDirectOverlay.srcWidth = width;
@@ -336,11 +336,11 @@ static void movieDirectImpl(unsigned char* pixels, int src_width, int src_height
         debugPrint("Movie output: x=%d, y=%d, w=%d, h=%d", movieOutputRect.x, movieOutputRect.y, movieOutputRect.w, movieOutputRect.h);
     }
 
-    if (movieOutputRect.w == src_width && movieOutputRect.h == src_height) {
+    if (!settings.ui.movie_filter && movieOutputRect.w == src_width && movieOutputRect.h == src_height) {
         movieDirectOverlay.active = false;
         _scr_blit(pixels, src_width, src_height, 0, 0, src_width, src_height, movieOutputRect.x, movieOutputRect.y);
     } else {
-        // we're scaling, so use an SDL overlay to render
+        // The overlay can filter the movie independently of the game frame.
         if (!movieDirectOverlayEnsureTexture(src_width, src_height)) {
             gMovieFlags |= MovieExtendedFlags::Error;
             return;
