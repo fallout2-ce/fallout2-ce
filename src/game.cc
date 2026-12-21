@@ -561,12 +561,22 @@ int gameHandleKey(int eventCode, bool isInCombatMode)
     // CE: With smooth scrolling, poll held arrow keys every frame instead of
     // relying on key repeat, which waits 500 ms and then repeats slower than the
     // scroll speed. Held keys resolve like key events, so numpad arrows count
-    // and Ctrl/Alt arrows are left to their own bindings.
-    if (tileSmoothScrollIsEnabled() && gProgramIsActive) {
+    // and Ctrl/Alt arrows are left to their own bindings. Skipped while the
+    // keyboard is disabled (e.g. game_ui_disable), since key releases aren't
+    // processed then; gameUiEnable resets the held keys afterwards.
+    if (tileSmoothScrollIsEnabled() && gProgramIsActive && !keyboardIsDisabled()) {
         int dx = static_cast<int>(keyboardIsLogicalKeyHeld(KEY_ARROW_RIGHT)) - static_cast<int>(keyboardIsLogicalKeyHeld(KEY_ARROW_LEFT));
         int dy = static_cast<int>(keyboardIsLogicalKeyHeld(KEY_ARROW_DOWN)) - static_cast<int>(keyboardIsLogicalKeyHeld(KEY_ARROW_UP));
         if (dx != 0 || dy != 0) {
-            mapScroll(dx, dy);
+            // When a diagonal is blocked on one axis, keep moving along the
+            // other. Compare the center tile rather than the return value:
+            // an EDG boundary step returns -1 even though the view moved.
+            int oldCenterTile = gCenterTile;
+            if (mapScroll(dx, dy) == -1 && dx != 0 && dy != 0 && gCenterTile == oldCenterTile) {
+                if (mapScroll(dx, 0) == -1 && gCenterTile == oldCenterTile) {
+                    mapScroll(0, dy);
+                }
+            }
         }
     }
 
