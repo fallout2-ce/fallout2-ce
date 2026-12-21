@@ -5450,6 +5450,10 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* 
         }
     }
 
+    if (immediate && result == INVENTORY_MOVE_RESULT_CAUGHT_STEALING) {
+        mouseCancelLeftClick();
+    }
+
     inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
 
     return result;
