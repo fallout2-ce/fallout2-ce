@@ -1,6 +1,6 @@
 # Fallout 2: Community Engine
 
-Fallout 2:CE is a fully working re-implementation of the classic Fallout engine, optimized for a hassle-free experience on multiple platforms, including Windows, Mac, iOS, Android, and Linux.  It provides high resolution support, quality-of-life improvements, and dozens upon dozens of bug fixes.
+Fallout 2:CE is a fully working re-implementation of the classic Fallout engine, optimized for a hassle-free experience on multiple platforms, including Windows, Mac, iOS, BSD, Android, and Linux.  It provides high resolution support, quality-of-life improvements, and dozens upon dozens of bug fixes.
 
 This is a fork of the original Fallout 2:CE project, which is no longer getting regular updates.
 
@@ -19,7 +19,7 @@ You *must* own the game to play. Purchase your copy on [GOG](https://www.gog.com
 
 Download CE from the link above, then extract the archive into your game folder. Launch `fallout2-ce.exe` on Windows (or the platform-specific executable) to play. CE has a lot of enhancements that require configuration. See [Configuration](#configuration) for examples.
 
-For detailed instructions on how to play on Mac, Linux, iOS, or Android, see the [Platform-specific instructions](#platform-specific-installation).
+For detailed instructions on how to play on Mac, Linux, FreeBSD, iOS, or Android, see the [Platform-specific instructions](#platform-specific-installation).
 
 ## Quality of life benefits over vanilla Fallout
 
@@ -123,6 +123,29 @@ $ innoextract ~/Downloads/setup_fallout_2_1.02_gog_v1_\(77792\).exe -d Fallout2
 ```
 
 - Download the Linux release archive, extract `fallout2-ce` and `ce.dat`, and copy them into this folder.
+
+- Run `./fallout2-ce`.
+
+### FreeBSD
+
+> Requires FreeBSD 14 or higher.
+
+- Use Windows installation as a base - it contains data assets needed to play. Copy `Fallout2` folder somewhere, for example `/home/john/Desktop/Fallout2`.
+
+- Just like on Linux, you can also extract the needed files from the GoG Installer:
+
+```console
+$ sudo pkg install innoextract
+$ innoextract ~/Downloads/setup_fallout_2_1.02_gog_v1_\(77792\).exe -d Fallout2
+```
+
+- Download the FreeBSD release archive, extract `fallout2-ce` and `ce.dat`, and copy them into this folder.
+
+- Install the SDL2 runtime library if you haven't already:
+
+```console
+$ sudo pkg install sdl2
+```
 
 - Run `./fallout2-ce`.
 
