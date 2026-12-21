@@ -1,6 +1,8 @@
 #ifndef CRITTER_H
 #define CRITTER_H
 
+#include <cstdint>
+
 #include "animation_defs.h"
 #include "art.h"
 #include "art_defs.h"
@@ -57,7 +59,7 @@ void critterProtoDataCopy(CritterProtoData* dest, CritterProtoData* src);
 int dudeSetName(const char* name);
 void dudeResetName();
 int critterGetHitPoints(Object* critter);
-int critterAdjustHitPoints(Object* critter, int hp);
+int critterAdjustHitPoints(Object* critter, std::int64_t hp);
 int critterGetPoison(Object* critter);
 int critterAdjustPoison(Object* obj, int amount);
 int poisonEventProcess(Object* obj, void* data);

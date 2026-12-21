@@ -4,6 +4,7 @@
 namespace fallout {
 
 bool ceSaveGameData(const char* path);
+bool ceSaveHasLegacyObjectIdCounter(const char* path);
 void ceLoadGameData(const char* path);
 
 } // namespace fallout

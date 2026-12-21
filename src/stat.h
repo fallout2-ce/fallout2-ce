@@ -1,6 +1,8 @@
 #ifndef STAT_H
 #define STAT_H
 
+#include <cstdint>
+
 #include "art.h"
 #include "db.h"
 #include "enums.h"
@@ -29,8 +31,15 @@ void statSetPcMinimum(Stat stat, int minimum);
 void statSetNpcMaximum(Stat stat, int maximum);
 void statSetNpcMinimum(Stat stat, int minimum);
 int critterGetStat(Object* critter, Stat stat);
+std::int64_t critterGetAdjustedBaseStat(Object* critter, Stat stat);
 int critterGetBaseStatWithTraitModifier(Object* critter, Stat stat);
 int critterGetBaseStat(Object* critter, Stat stat);
+int critterSetRawStat(Object* critter, Stat stat, int value, bool bonus);
+void critterClearStatOverrides();
+void critterRemoveStatOverride(Object* critter);
+void critterUpdateInheritedStat(const ProtoId& protoId, Stat stat, int value, bool bonus);
+bool critterSavePersistentStats(File* stream);
+bool critterLoadPersistentStats(File* stream);
 int critterGetBonusStat(Object* critter, Stat stat);
 int critterSetBaseStat(Object* critter, Stat stat, int value);
 int critterIncBaseStat(Object* critter, Stat stat);

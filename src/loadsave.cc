@@ -6,6 +6,7 @@
 #include <time.h>
 
 #include <algorithm>
+#include <filesystem>
 
 #include "art.h"
 #include "automap.h"
@@ -1968,30 +1969,38 @@ static int lsgPerformSaveGame()
         }
     }
 
-    // SFALL: Rest overrides are the first section of sfalldb.sav.
-    snprintf(_gmpath, sizeof(_gmpath), "SAVEGAME\\SLOT%.2d\\sfalldb.sav", _slot_cursor + 1);
-    _flptr = fileOpen(_gmpath, "wb");
-    if (_flptr == nullptr) {
-        debugPrint("LOADSAVE (SFALL): ** Error opening rest overrides for writing **\n");
-        _RestoreSave();
-        backgroundSoundResume();
-        return -1;
-    }
-    bool restSaved = wmRestOverridesSave(_flptr);
-    // Empty sfall critter base/bonus stat sections.
-    restSaved = restSaved && fileWriteInt32(_flptr, 0) != -1 && fileWriteInt32(_flptr, 0) != -1;
-    fileClose(_flptr);
-    if (!restSaved) {
-        debugPrint("LOADSAVE (SFALL): ** Error saving rest overrides **\n");
+    char ceSavePath[COMPAT_MAX_PATH];
+    snprintf(ceSavePath, sizeof(ceSavePath), "%s\\SAVEGAME\\SLOT%.2d\\ce.sav", _patches, _slot_cursor + 1);
+    if (!ceSaveGameData(ceSavePath)) {
+        debugPrint("LOADSAVE (CE): ** Error saving %s **\n", ceSavePath);
         _RestoreSave();
         backgroundSoundResume();
         return -1;
     }
 
-    char ceSavePath[COMPAT_MAX_PATH];
-    snprintf(ceSavePath, sizeof(ceSavePath), "%s\\SAVEGAME\\SLOT%.2d\\ce.sav", _patches, _slot_cursor + 1);
-    if (!ceSaveGameData(ceSavePath)) {
-        debugPrint("LOADSAVE (CE): ** Error saving %s **\n", ceSavePath);
+    // Commit the rest and stat sections together, after the other save files.
+    char sfallDbPath[COMPAT_MAX_PATH];
+    char sfallDbTempPath[COMPAT_MAX_PATH];
+    snprintf(sfallDbPath, sizeof(sfallDbPath), "%s\\SAVEGAME\\SLOT%.2d\\sfalldb.sav", _patches, _slot_cursor + 1);
+    snprintf(sfallDbTempPath, sizeof(sfallDbTempPath), "%s\\SAVEGAME\\SLOT%.2d\\sfalldb.tmp", _patches, _slot_cursor + 1);
+    snprintf(_gmpath, sizeof(_gmpath), "SAVEGAME\\SLOT%.2d\\sfalldb.tmp", _slot_cursor + 1);
+    File* overridesStream = fileOpen(_gmpath, "wb");
+    bool overridesSaved = false;
+    if (overridesStream != nullptr) {
+        overridesSaved = wmRestOverridesSave(overridesStream) && critterSavePersistentStats(overridesStream);
+        overridesSaved = fileClose(overridesStream) == 0 && overridesSaved;
+    }
+    std::error_code renameError;
+    if (overridesSaved) {
+        compat_windows_path_to_native(sfallDbPath);
+        compat_windows_path_to_native(sfallDbTempPath);
+        compat_resolve_path(sfallDbPath);
+        compat_resolve_path(sfallDbTempPath);
+        std::filesystem::rename(sfallDbTempPath, sfallDbPath, renameError);
+    }
+    if (!overridesSaved || renameError) {
+        compat_remove(sfallDbTempPath);
+        debugPrint("LOADSAVE (SFALL): ** Error saving rest or critter stat overrides **\n");
         _RestoreSave();
         backgroundSoundResume();
         return -1;
@@ -2661,13 +2670,22 @@ static int _PrepLoad(File* stream)
     // Restore after reset and before _SlotMap2Game executes map scripts, so
     // they see the saved overrides and their changes are not overwritten.
     char path[COMPAT_MAX_PATH];
+    snprintf(path, sizeof(path), "%s\\SAVEGAME\\SLOT%.2d\\ce.sav", _patches, _slot_cursor + 1);
+    const bool legacyCeCounter = ceSaveHasLegacyObjectIdCounter(path);
+    snprintf(path, sizeof(path), "SAVEGAME\\SLOT%.2d\\sfallgv.sav", _slot_cursor + 1);
+    File* globalsStream = fileOpen(path, "rb");
+    if (globalsStream != nullptr) {
+        sfallReserveSavedObjectIds(globalsStream, legacyCeCounter);
+        fileClose(globalsStream);
+    }
+
     snprintf(path, sizeof(path), "SAVEGAME\\SLOT%.2d\\sfalldb.sav", _slot_cursor + 1);
     File* restStream = fileOpen(path, "rb");
     if (restStream != nullptr) {
-        bool loaded = wmRestOverridesLoad(restStream);
+        bool loaded = wmRestOverridesLoad(restStream) && critterLoadPersistentStats(restStream);
         fileClose(restStream);
         if (!loaded) {
-            debugPrint("LOADSAVE (SFALL): ** Error loading rest overrides **\n");
+            debugPrint("LOADSAVE (SFALL): ** Error loading rest or critter stat overrides **\n");
             return -1;
         }
     }

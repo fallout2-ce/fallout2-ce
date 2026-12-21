@@ -292,6 +292,21 @@ static int partyMemberGetDescription(Object* object, PartyMemberDescription** pa
     return -1;
 }
 
+static constexpr int firstPartyMemberId = 18000;
+
+static int partyMemberObjectId(const ProtoId& protoId)
+{
+    return (protoId.pid() & ProtoId::kMaxProtoId) + firstPartyMemberId;
+}
+
+bool partyMemberUsesSharedStats(Object* object)
+{
+    const ProtoId protoId(object);
+    PartyMemberDescription* description;
+    return protoId == CritterProtoTypeId::Dude
+        || (object != nullptr && object->id == partyMemberObjectId(protoId) && partyMemberGetDescription(object, &description) == 0);
+}
+
 // 0x49425C partyMemberAISlotInit
 static void partyMemberDescriptionInit(PartyMemberDescription* partyMemberDescription)
 {
@@ -361,9 +376,12 @@ int partyMemberAdd(Object* object)
     partyMember->script = nullptr;
     partyMember->vars = nullptr;
 
-    int partyMemberId = (object->pid & ProtoId::kMaxProtoId) + 18000;
+    int partyMemberId = partyMemberObjectId(ProtoId(object));
     skillsUpdateCritterId(object->id, partyMemberId);
     object->id = partyMemberId;
+    if (partyMemberUsesSharedStats(object)) {
+        critterRemoveStatOverride(object);
+    }
     object->flags |= (OBJECT_NO_REMOVE | OBJECT_NO_SAVE);
 
     gPartyMembersLength++;
@@ -373,7 +391,7 @@ int partyMemberAdd(Object* object)
         script->flags |= (SCRIPT_FLAG_NO_SAVE | SCRIPT_FLAG_NO_REMOVE);
         script->ownerId = object->id;
 
-        object->sid = ((object->pid & ProtoId::kMaxProtoId) + 18000) | (object->sid & 0xFF000000);
+        object->sid = partyMemberId | (object->sid & 0xFF000000);
         script->sid = object->sid;
     }
 

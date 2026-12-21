@@ -34,6 +34,7 @@ int _partyMemberRestingHeal(int hours);
 Object* partyMemberFindByProtoId(const ProtoId& protoId);
 bool _isPotentialPartyMember(Object* object);
 bool objectIsPartyMember(Object* object);
+bool partyMemberUsesSharedStats(Object* object);
 bool partyMemberProtoIdCanEquipArmor(const ProtoId& protoId);
 int _getPartyMemberCount();
 int _partyMemberPrepItemSaveAll();

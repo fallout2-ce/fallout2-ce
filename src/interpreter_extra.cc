@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <algorithm>
+
 #include "actions.h"
 #include "animation.h"
 #include "art.h"
@@ -1319,9 +1321,9 @@ static void opSetCritterStat(Program* program)
 
     int result = 0;
     if (object != nullptr) {
-        if (object == gDude) {
-            int currentValue = critterGetBaseStatWithTraitModifier(object, stat);
-            critterSetBaseStat(object, stat, currentValue + value);
+        if (object == gDude || (stat == STAT_UNARMED_DAMAGE && ProtoId(object).objectType() == OBJ_TYPE_CRITTER)) {
+            const auto targetValue = critterGetAdjustedBaseStat(object, stat) + value;
+            critterSetBaseStat(object, stat, static_cast<int>(std::clamp<std::int64_t>(targetValue, INT_MIN, INT_MAX)));
         } else {
             scriptPredefinedError(program, "set_critter_stat", SCRIPT_ERROR_FOLLOWS);
             debugPrint(" Can't modify anyone except obj_dude!");

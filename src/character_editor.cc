@@ -5866,17 +5866,15 @@ static int characterEditorUpdateLevel()
         bool shouldReplayPerkGrants = characterEditorGetPerkOwed() == 0;
 
         for (int nextLevel = gCharacterEditorLastLevel + 1; nextLevel <= level; nextLevel++) {
-            int sp = pcGetStat(PC_STAT_UNSPENT_SKILL_POINTS);
+            std::int64_t sp = pcGetStat(PC_STAT_UNSPENT_SKILL_POINTS);
             sp += 5 + skillPointsPerLevelModifier;
-            sp += critterGetBaseStatWithTraitModifier(gDude, STAT_INTELLIGENCE) * 2;
+            sp += critterGetAdjustedBaseStat(gDude, STAT_INTELLIGENCE) * 2;
             sp += perkGetRank(gDude, PERK_EDUCATED) * perkGetEducatedBonus();
             sp += traitIsSelectedAndActive(TRAIT_SKILLED) * 5;
             if (traitIsSelectedAndActive(TRAIT_GIFTED)) {
                 sp -= 5;
             }
-            sp = std::clamp(sp, 0, 99);
-
-            pcSetStat(PC_STAT_UNSPENT_SKILL_POINTS, sp);
+            pcSetStat(PC_STAT_UNSPENT_SKILL_POINTS, static_cast<int>(std::clamp<std::int64_t>(sp, 0, 99)));
 
             if (shouldReplayPerkGrants) {
                 characterEditorGrantPerkAtLevel(nextLevel);

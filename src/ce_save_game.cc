@@ -15,6 +15,8 @@ namespace fallout {
 
 static constexpr char kPerksSection[] = "perks";
 static constexpr char kOwedLevelsKey[] = "owed_levels";
+static constexpr char kSfallGlobalsSection[] = "sfallgv";
+static constexpr char kLittleEndianCounterKey[] = "little_endian_object_id_counter";
 
 static std::string serializeOwedPerkLevels(const std::vector<int>& levels)
 {
@@ -68,11 +70,22 @@ bool ceSaveGameData(const char* path)
     }
 
     std::string owedLevels = serializeOwedPerkLevels(characterEditorGetOwedPerkLevels());
-    if (!configSetString(config.get(), kPerksSection, kOwedLevelsKey, owedLevels.c_str())) {
+    if (!configSetString(config.get(), kPerksSection, kOwedLevelsKey, owedLevels.c_str())
+        || !configSetInt(config.get(), kSfallGlobalsSection, kLittleEndianCounterKey, 1)) {
         return false;
     }
 
     return configWrite(config.get(), path, false);
+}
+
+bool ceSaveHasLegacyObjectIdCounter(const char* path)
+{
+    if (compat_access(path, 0) != 0) {
+        return false;
+    }
+    ScopedConfig config { path, false };
+    int littleEndian = 0;
+    return config && (!configGetInt(config.get(), kSfallGlobalsSection, kLittleEndianCounterKey, &littleEndian) || littleEndian != 1);
 }
 
 void ceLoadGameData(const char* path)
