@@ -6,7 +6,6 @@
 #include <time.h>
 
 #include <algorithm>
-#include <filesystem>
 
 #include "art.h"
 #include "automap.h"
@@ -1990,15 +1989,7 @@ static int lsgPerformSaveGame()
         overridesSaved = wmRestOverridesSave(overridesStream) && critterSavePersistentStats(overridesStream);
         overridesSaved = fileClose(overridesStream) == 0 && overridesSaved;
     }
-    std::error_code renameError;
-    if (overridesSaved) {
-        compat_windows_path_to_native(sfallDbPath);
-        compat_windows_path_to_native(sfallDbTempPath);
-        compat_resolve_path(sfallDbPath);
-        compat_resolve_path(sfallDbTempPath);
-        std::filesystem::rename(sfallDbTempPath, sfallDbPath, renameError);
-    }
-    if (!overridesSaved || renameError) {
+    if (!overridesSaved || compat_rename(sfallDbTempPath, sfallDbPath) != 0) {
         compat_remove(sfallDbTempPath);
         debugPrint("LOADSAVE (SFALL): ** Error saving rest or critter stat overrides **\n");
         _RestoreSave();
