@@ -2226,24 +2226,35 @@ static void tileSmoothScrollShiftWindow(int dx, int dy)
             rowLength);
     }
 
-    auto render = [](int left, int top, int right, int bottom) {
-        Rect rect = { left, top, right, bottom };
+    // The exposed strips (and the cursor rects) still hold stale pixels after
+    // the shift. tileRefreshGame skips clearing rects inside the EDG visible
+    // area, so clear them here first, as the map scroll refresh does, or
+    // transparent floor pixels would show old scenery through.
+    auto render = [](Rect rect) {
+        if (rectIntersection(&rect, &gTileWindowRect, &rect) == -1) {
+            return;
+        }
+        bufferFill(gTileWindowBuffer + rect.top * gTileWindowPitch + rect.left,
+            rectGetWidth(&rect),
+            rectGetHeight(&rect),
+            gTileWindowPitch,
+            COLOR_FIRST);
         gTileWindowRefreshElevationProc(&rect, gElevation);
     };
 
     if (dx != 0) {
-        render(dx > 0 ? 0 : width + dx, 0, dx > 0 ? dx - 1 : width - 1, height - 1);
+        render({ dx > 0 ? 0 : width + dx, 0, dx > 0 ? dx - 1 : width - 1, height - 1 });
     }
 
     if (dy != 0) {
-        render(0, dy > 0 ? 0 : height + dy, width - 1, dy > 0 ? dy - 1 : height - 1);
+        render({ 0, dy > 0 ? 0 : height + dy, width - 1, dy > 0 ? dy - 1 : height - 1 });
     }
 
     for (int index = 0; index < anchoredCount; index++) {
         Rect shifted = anchoredRects[index];
         rectOffset(&shifted, dx, dy);
         rectUnion(&shifted, &(anchoredRects[index]), &shifted);
-        gTileWindowRefreshElevationProc(&shifted, gElevation);
+        render(shifted);
     }
 
     gTileWindowRefreshProc(&gTileWindowRect);
