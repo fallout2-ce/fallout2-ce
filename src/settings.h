@@ -302,6 +302,7 @@ struct QolSettings {
     bool party_loot_and_barter = false;
     bool fast_ammo_load = true;
     bool move_landing_marker = true;
+    bool melee_move_and_attack = true;
 };
 
 struct MapperSettings {

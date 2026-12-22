@@ -61,6 +61,8 @@ static constexpr int REFRESH_BOUNCING_CURSOR = 0x01;
 static constexpr int REFRESH_HEX_CURSOR = 0x02;
 static constexpr int REFRESH_BOTH_CURSORS = REFRESH_BOUNCING_CURSOR | REFRESH_HEX_CURSOR;
 
+static constexpr unsigned int kHoverDelayMs = 250;
+
 // 0x518BF8 gmouse_initialized
 static bool gGameMouseInitialized = false;
 
@@ -329,8 +331,7 @@ Object* gGameMouseHexCursor;
 // 0x596C74
 static Object* gGameMousePointedObject;
 
-// Marks the hex where a combat move stops short, because the dude runs out of
-// AP or the target hex is occupied.
+// Marks the landing hex for a combat move or melee approach.
 Object* gGameMouseLandingMarker = nullptr;
 
 // AP count drawn over the landing marker, sized like the hex cursor.
@@ -359,7 +360,7 @@ static bool gameMouseClickOnInterfaceBar();
 static bool gameMouseLongPressUsesLootActionForCritter(Object* object);
 static void gameMouseLandingMarkerInit();
 static void gameMouseLandingMarkerFree();
-static void gameMouseShowLandingMarker(int tile, int actionPoints, bool reserved);
+static void gameMouseShowLandingMarker(int tile, int actionPoints, bool reserved, Color color = COLOR_WHITE);
 static void gameMouseDrawHexLabel(unsigned char* buffer, int width, int height, const char* string, Color color);
 static void gameMouseHideLandingMarker();
 
@@ -726,13 +727,14 @@ void gameMouseRefresh()
         // Pressing or releasing Ctrl changes where a move stops.
         if (_gmouse_3d_hover_test
             && gGameMouseMode == GAME_MOUSE_MODE_MOVE
+            && settings.qol.move_landing_marker
             && gGameMouseLandingMarker != nullptr
             && isInCombat()
             && dudeMoveGetReservedActionPoints() != gameMouseLandingMarkerReservedActionPoints) {
             _gmouse_3d_hover_test = false;
         }
 
-        if (_gmouse_3d_hover_test || getTicksBetween(v3, _gmouse_3d_last_move_time) < 250) {
+        if (_gmouse_3d_hover_test || getTicksBetween(v3, _gmouse_3d_last_move_time) < kHoverDelayMs) {
             return;
         }
 
@@ -848,7 +850,8 @@ void gameMouseRefresh()
                     Color color;
                     int accuracy;
                     char formattedAccuracy[8];
-                    if (_combat_to_hit(pointedObject, &accuracy)) {
+                    MeleeApproach approach;
+                    if (_combat_to_hit(pointedObject, &accuracy, &approach)) {
                         snprintf(formattedAccuracy, sizeof(formattedAccuracy), "%d%%", accuracy);
 
                         if (pointedObjectIsCritter) {
@@ -882,10 +885,18 @@ void gameMouseRefresh()
                         }
                     }
 
+                    if (approach.tile != -1) {
+                        gameMouseShowLandingMarker(approach.tile, approach.movementAp, false, approach.isAffordable() ? COLOR_WHITE : COLOR_RED);
+                    } else {
+                        gameMouseHideLandingMarker();
+                    }
+
                     if (gGameMousePointedObject != pointedObject) {
                         gGameMousePointedObject = pointedObject;
                     }
                 } else {
+                    gGameMousePointedObject = nullptr;
+                    gameMouseHideLandingMarker();
                     Rect tmp;
                     if (gameMouseUpdateHexCursorFid(&tmp) == 0) {
                         tileWindowRefreshRect(&tmp, gElevation);
@@ -902,7 +913,7 @@ void gameMouseRefresh()
         Color color;
         int landingTile = -1;
         int landingActionPoints = 0;
-        gameMouseLandingMarkerReservedActionPoints = gGameMouseLandingMarker != nullptr && isInCombat()
+        gameMouseLandingMarkerReservedActionPoints = settings.qol.move_landing_marker && gGameMouseLandingMarker != nullptr && isInCombat()
             ? dudeMoveGetReservedActionPoints()
             : -1;
         int distance = _make_path(gDude, gDude->tile, gGameMouseHexCursor->tile, nullptr, 1);
@@ -928,7 +939,7 @@ void gameMouseRefresh()
         }
 
         // Mark the hex where a combat move stops short of the cursor.
-        if (gGameMouseLandingMarker != nullptr && isInCombat()) {
+        if (settings.qol.move_landing_marker && gGameMouseLandingMarker != nullptr && isInCombat()) {
             int actionPoints = gDude->data.critter.combat.ap + _combat_free_move;
             landingTile = dudeMoveGetLandingTile(gGameMouseHexCursor->tile, actionPoints, nullptr, &landingActionPoints);
             if (landingTile == gGameMouseHexCursor->tile) {
@@ -1151,11 +1162,11 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
             }
 
             if (targetObj != nullptr) {
-                _combat_attack_this(targetObj);
-                _gmouse_3d_hover_test = true;
+                _combat_attack_this(targetObj, true);
+                _gmouse_3d_hover_test = !settings.qol.melee_move_and_attack;
                 gGameMouseLastY = mouseY;
                 gGameMouseLastX = mouseX;
-                _gmouse_3d_last_move_time = getTicks() - 250;
+                _gmouse_3d_last_move_time = getTicks() - kHoverDelayMs;
             }
             return;
         }
@@ -1733,7 +1744,7 @@ void gameMouseObjectsShow()
     }
 
     _gmouse_3d_hover_test = false;
-    _gmouse_3d_last_move_time = getTicks() - 250;
+    _gmouse_3d_last_move_time = getTicks() - kHoverDelayMs;
 }
 
 // 0x44CE34 gmouse_3d_off
@@ -2365,7 +2376,7 @@ void gameMouseObjectsFree()
 
 static void gameMouseLandingMarkerInit()
 {
-    if (!settings.qol.move_landing_marker) {
+    if (!settings.qol.move_landing_marker && !settings.qol.melee_move_and_attack) {
         return;
     }
 
@@ -2396,7 +2407,7 @@ static void gameMouseLandingMarkerFree()
     }
 }
 
-static void gameMouseShowLandingMarker(int tile, int actionPoints, bool reserved)
+static void gameMouseShowLandingMarker(int tile, int actionPoints, bool reserved, Color color)
 {
     if (gGameMouseLandingMarker == nullptr) {
         return;
@@ -2408,7 +2419,7 @@ static void gameMouseShowLandingMarker(int tile, int actionPoints, bool reserved
 
     char formattedActionPoints[8];
     snprintf(formattedActionPoints, sizeof(formattedActionPoints), "%d", actionPoints);
-    gameMouseDrawHexLabel(gameMouseLandingMarkerLabel, kLandingMarkerLabelWidth, kLandingMarkerLabelHeight, formattedActionPoints, COLOR_WHITE);
+    gameMouseDrawHexLabel(gameMouseLandingMarkerLabel, kLandingMarkerLabelWidth, kLandingMarkerLabelHeight, formattedActionPoints, color);
 
     Rect rect;
     if (objectSetLocation(gGameMouseLandingMarker, tile, gElevation, &rect) != 0) {
