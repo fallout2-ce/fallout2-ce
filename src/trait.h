@@ -1,6 +1,8 @@
 #ifndef TRAIT_H
 #define TRAIT_H
 
+#include <cstdint>
+
 #include "art.h"
 #include "db.h"
 #include "enums.h"
@@ -19,7 +21,7 @@ char* traitGetDescription(Trait trait);
 SkillDexFrmId traitGetFrmId(Trait trait);
 bool traitIsSelected(Trait trait);
 bool traitIsSelectedAndActive(Trait trait);
-int traitGetStatModifier(Stat stat);
+std::int64_t traitGetStatModifier(Stat stat);
 int traitGetSkillModifier(Skill skill);
 
 } // namespace fallout

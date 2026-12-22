@@ -111,7 +111,8 @@ See [`https://sfall-team.github.io/sfall/`](https://sfall-team.github.io/sfall/)
 | Group | Opcodes In Group | Compatibility | Notes |
 | --- | --- | --- | --- |
 | Direct memory access| read_byte,short,int,string<br>write_byte,short,int,string<br>call_offset_vX | 🚫 | Not possible.  Open an issue if you need functionality not covered by other opcodes. |
-| Stats | get/set_pc_base_stat<br>get/set_pc_extra_stat<br>get/set_critter_base_stat<br>get/set_critter_extra_stat | ✅ | CE uses engine stat helpers here instead of sfall's direct proto-field behavior, so derived-stat update behavior can differ. |
+| Stats | get/set_pc_base_stat<br>get/set_pc_extra_stat<br>get/set_critter_base_stat<br>get/set_critter_extra_stat | ✅ | CE requires the reserved party ID for shared companion stats and keeps engine stat adjustments separate from temporary script overrides. It rebuilds derived stats when restoring persistent SPECIAL changes. Derived results saturate at the signed 32-bit storage limits. |
+| Stats / Engine adjustment | set_critter_stat | Partial | The NPC poison exception still requires NPC poison handling. |
 | Stats / Alter min/max | get/set_stat_min/max<br>set_pc_stat_min/max<br>set_npc_stat_min/max | ✅ | - |
 | Skills | set_skill_max<br>get/set_critter_skill_points<br>get/set_available_skill_points<br>set_critter_skill_mod<br>set_base_skill_mod<br>mod_skill_points_per_level | ✅ | `set_base_skill_mod` is an old sfall alias for `set_skill_max` and will not be implemented. |
 | Graphics | graphics_funcs_available<br>force_graphics_refresh<br>get_screen_width<br>get_screen_height<br>set_palette | implemented: get_screen_width, get_screen_height, set_palette | `set_palette` loads the color table and immediately applies the palette, as in sfall. |

@@ -16,12 +16,14 @@
 #include "display_monitor.h"
 #include "game.h"
 #include "game_dialog.h"
+#include "inventory.h"
 #include "item.h"
 #include "loadsave.h"
 #include "map.h"
 #include "memory.h"
 #include "message.h"
 #include "object.h"
+#include "perk.h"
 #include "platform_compat.h"
 #include "proto.h"
 #include "proto_instance.h"
@@ -292,6 +294,21 @@ static int partyMemberGetDescription(Object* object, PartyMemberDescription** pa
     return -1;
 }
 
+static constexpr int firstPartyMemberId = 18000;
+
+static int partyMemberObjectId(const ProtoId& protoId)
+{
+    return (protoId.pid() & ProtoId::kMaxProtoId) + firstPartyMemberId;
+}
+
+bool partyMemberUsesSharedStats(Object* object)
+{
+    const ProtoId protoId(object);
+    PartyMemberDescription* description;
+    return protoId == CritterProtoTypeId::Dude
+        || (object != nullptr && object->id == partyMemberObjectId(protoId) && partyMemberGetDescription(object, &description) == 0);
+}
+
 // 0x49425C partyMemberAISlotInit
 static void partyMemberDescriptionInit(PartyMemberDescription* partyMemberDescription)
 {
@@ -361,9 +378,15 @@ int partyMemberAdd(Object* object)
     partyMember->script = nullptr;
     partyMember->vars = nullptr;
 
-    int partyMemberId = (object->pid & ProtoId::kMaxProtoId) + 18000;
-    skillsUpdateCritterId(object->id, partyMemberId);
+    int partyMemberId = partyMemberObjectId(ProtoId(object));
+    const int previousId = object->id;
+    const bool usedSharedStats = partyMemberUsesSharedStats(object);
+    skillsUpdateCritterId(previousId, partyMemberId);
     object->id = partyMemberId;
+    const bool useSharedStats = !usedSharedStats && partyMemberUsesSharedStats(object);
+    if (useSharedStats) {
+        critterTransferStatsToPartyPrototype(object, previousId);
+    }
     object->flags |= (OBJECT_NO_REMOVE | OBJECT_NO_SAVE);
 
     gPartyMembersLength++;
@@ -373,8 +396,15 @@ int partyMemberAdd(Object* object)
         script->flags |= (SCRIPT_FLAG_NO_SAVE | SCRIPT_FLAG_NO_REMOVE);
         script->ownerId = object->id;
 
-        object->sid = ((object->pid & ProtoId::kMaxProtoId) + 18000) | (object->sid & 0xFF000000);
+        object->sid = partyMemberId | (object->sid & 0xFF000000);
         script->sid = object->sid;
+    }
+
+    if (useSharedStats) {
+        // Armor perks take effect once the companion is in the party.
+        if (Object* armor = critterGetArmor(object)) {
+            perkAddEffect(object, armorGetPerk(armor));
+        }
     }
 
     critterSetTeam(object, 0);

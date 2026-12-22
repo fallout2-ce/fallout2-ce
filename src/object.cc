@@ -29,6 +29,7 @@
 #include "proto_instance.h"
 #include "scripts.h"
 #include "settings.h"
+#include "stat.h"
 #include "svga.h"
 #include "text_object.h"
 #include "tile.h"
@@ -3873,6 +3874,7 @@ static void objectDeallocate(Object** objectPtr)
     }
 
     _gmouse_remove_item_outline(*objectPtr);
+    critterRemoveStatOverride(*objectPtr);
 
     internal_free(*objectPtr);
 

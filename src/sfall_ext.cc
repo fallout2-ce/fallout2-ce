@@ -115,7 +115,7 @@ void sfallLoadMods()
 
 // SFALL: sfall writes the drug pids with raw 4-byte writes, so they are
 // little-endian (unlike `fileWriteInt32`).
-static bool sfallWriteInt32LE(File* stream, int32_t value)
+bool sfallWriteInt32LE(File* stream, int32_t value)
 {
     uint32_t bits = static_cast<uint32_t>(value);
     unsigned char bytes[4] = {
@@ -127,7 +127,7 @@ static bool sfallWriteInt32LE(File* stream, int32_t value)
     return fileWrite(bytes, sizeof(bytes), 1, stream) == 1;
 }
 
-static bool sfallReadInt32LE(File* stream, int32_t* valuePtr)
+bool sfallReadInt32LE(File* stream, int32_t* valuePtr)
 {
     unsigned char bytes[4];
     if (fileRead(bytes, sizeof(bytes), 1, stream) != 1) {
@@ -139,6 +139,34 @@ static bool sfallReadInt32LE(File* stream, int32_t* valuePtr)
         | (static_cast<uint32_t>(bytes[2]) << 16)
         | (static_cast<uint32_t>(bytes[3]) << 24));
     return true;
+}
+
+void sfallReserveSavedObjectIds(File* stream, SfallObjectIdCounterFormat format)
+{
+    // The global-variable collection is a count followed by 16-byte records.
+    int32_t count;
+    const long size = fileGetSize(stream);
+    if (size < 8 || !sfallReadInt32LE(stream, &count) || count < 0 || count > (size - 8) / 16
+        || fileSeek(stream, 4 + static_cast<long>(count) * 16, SEEK_SET) != 0) {
+        return;
+    }
+
+    const auto counterOffset = fileTell(stream);
+    int32_t counter = OBJECT_ID_UNIQUE_START;
+    int32_t savedCounter;
+    if (format != SfallObjectIdCounterFormat::BigEndian && sfallReadInt32LE(stream, &savedCounter)) {
+        counter = std::max(counter, savedCounter);
+    }
+    // Unmarked saves can come from either engine. Reserve through both
+    // interpretations so the allocator cannot reuse an ID from either format.
+    if (format != SfallObjectIdCounterFormat::LittleEndian
+        && fileSeek(stream, counterOffset, SEEK_SET) == 0
+        && fileReadInt32(stream, &savedCounter) == 0) {
+        counter = std::max(counter, savedCounter);
+    }
+    if (counter > scriptsGetUniqueObjectIdCounter()) {
+        scriptsRestoreUniqueObjectIdCounter(counter);
+    }
 }
 
 // Binary layout of sfallgv.sav (must match sfall's SaveGame2 / LoadGame_Before order):
@@ -153,7 +181,7 @@ bool sfallSaveGameData(File* stream)
         return false;
     }
 
-    if (fileWriteInt32(stream, scriptsGetUniqueObjectIdCounter()) == -1) {
+    if (!sfallWriteInt32LE(stream, scriptsGetUniqueObjectIdCounter())) {
         debugPrint("LOADSAVE (SFALL): ** Error saving next object id **\n");
         return false;
     }
@@ -195,13 +223,12 @@ bool sfallLoadGameData(File* stream)
         return false;
     }
 
-    int32_t nextObjectId;
-    if (fileReadInt32(stream, &nextObjectId) == -1) {
-        scriptsRestoreUniqueObjectIdCounter(OBJECT_ID_UNIQUE_START);
+    // The object ID reservation was already restored before map scripts ran.
+    int32_t ignoredCounter;
+    if (!sfallReadInt32LE(stream, &ignoredCounter)) {
         return true; // old save, stop gracefully
     }
 
-    scriptsRestoreUniqueObjectIdCounter(nextObjectId);
     // Older saves can end before addedYears or the perk collections.
     if (fileTell(stream) == fileGetSize(stream)) {
         return true;
