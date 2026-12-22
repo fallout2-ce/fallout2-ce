@@ -104,7 +104,7 @@ int knockoutEventProcess(Object* obj, void* data);
 int knockoutClear(Object* obj, void* data);
 int critterSetWhoHitMe(Object* critter, Object* hitMe);
 bool critterCanDudeRest();
-int critterGetMovementPointCostAdjustedForCrippledLegs(Object* critter, int distance);
+int critterGetMovementPointCostAdjustedForCrippledLegs(Object* critter, int distance, int destination = -1);
 bool critterIsEncumbered(Object* critter);
 bool critterIsFleeing(Object* critter);
 bool critterFlagCheck(const ProtoId& protoId, CritterFlags flag);

@@ -689,16 +689,17 @@ the UI preview diverge from the AP actually spent.
 Critter arg0 - The critter doing the moving
 int     arg1 - The number of hexes being moved
 int     arg2 - The original AP cost
+int     arg3 - The proposed destination tile (only when pricing a melee approach step)
 
 int     ret0 - The new AP cost
 */
-int scriptHooks_MoveCost(Object* critter, int distance, int actionPoints)
+int scriptHooks_MoveCost(Object* critter, int distance, int actionPoints, int destination)
 {
     if (scriptHooks[HOOK_MOVECOST].empty()) {
         return actionPoints;
     }
 
-    ScriptHookCall hook(HOOK_MOVECOST, 1, { critter, distance, actionPoints });
+    ScriptHookCall hook(HOOK_MOVECOST, 1, destination == -1 ? std::initializer_list<ProgramValue> { critter, distance, actionPoints } : std::initializer_list<ProgramValue> { critter, distance, actionPoints, destination });
     hook.call();
 
     if (hook.numReturnValues() <= 0) {

@@ -1447,7 +1447,7 @@ bool critterCanDudeRest()
 }
 
 // 0x42E62C critter_compute_ap_from_distance
-int critterGetMovementPointCostAdjustedForCrippledLegs(Object* critter, int distance)
+int critterGetMovementPointCostAdjustedForCrippledLegs(Object* critter, int distance, int destination)
 {
     if (ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
         return 0;
@@ -1463,7 +1463,7 @@ int critterGetMovementPointCostAdjustedForCrippledLegs(Object* critter, int dist
         actionPoints = distance;
     }
 
-    return scriptHooks_MoveCost(critter, distance, actionPoints);
+    return scriptHooks_MoveCost(critter, distance, actionPoints, destination);
 }
 
 // 0x42E66C critterIsOverloaded

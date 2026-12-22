@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <algorithm>
+
 #include "actions.h"
 #include "animation.h"
 #include "animation_defs.h"
@@ -139,7 +141,7 @@ static char* hitLocationGetName(Object* critter, HitLocation hitLocation);
 static void _draw_loc_off(int a1, int a2);
 static void _draw_loc_on_(int a1, int a2);
 static void _draw_loc_(int eventCode, Color color);
-static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation, HitMode hitMode);
+static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation, HitMode hitMode, int attackerTile);
 
 static void criticalsInit();
 static void criticalsReset();
@@ -5758,7 +5760,7 @@ static void _draw_loc_(int eventCode, Color color)
 }
 
 // 0x426218
-static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation, HitMode hitMode)
+static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation, HitMode hitMode, int attackerTile)
 {
     *hitLocation = HIT_LOCATION_TORSO;
 
@@ -5853,14 +5855,14 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
         int probability;
         int btn;
 
-        probability = _determine_to_hit(gDude, critter, _hit_loc_left[index], hitMode);
+        probability = _determine_to_hit_from_tile(gDude, attackerTile, critter, _hit_loc_left[index], hitMode);
         _print_tohit(windowBuffer + CALLED_SHOT_WINDOW_WIDTH * (_call_ty[index] - 86) + 33, CALLED_SHOT_WINDOW_WIDTH, probability);
 
         btn = buttonCreate(gCalledShotWindow, 33, _call_ty[index] - 90, 128, 20, index, index, -1, index, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
         buttonSetMouseCallbacks(btn, _draw_loc_on_, _draw_loc_off, nullptr, nullptr);
         _draw_loc_(index, COLOR_GREEN);
 
-        probability = _determine_to_hit(gDude, critter, _hit_loc_right[index], hitMode);
+        probability = _determine_to_hit_from_tile(gDude, attackerTile, critter, _hit_loc_right[index], hitMode);
         _print_tohit(windowBuffer + CALLED_SHOT_WINDOW_WIDTH * (_call_ty[index] - 86) + 453, CALLED_SHOT_WINDOW_WIDTH, probability);
 
         btn = buttonCreate(gCalledShotWindow, 341, _call_ty[index] - 90, 128, 20, index + 4, index + 4, -1, index + 4, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
@@ -5973,32 +5975,130 @@ CombatBadShot _combat_check_bad_shot(Object* attacker, Object* defender, HitMode
     return COMBAT_BAD_SHOT_OK;
 }
 
-// 0x426744
-bool _combat_to_hit(Object* target, int* accuracy)
+bool MeleeApproach::isAffordable() const
 {
+    return tile != -1 && movementAp <= gDude->data.critter.combat.ap - attackAp;
+}
+
+static int combatMeleeApproachMovementAp(const unsigned char* rotations, int distance)
+{
+    long long cost = 0;
+    int tile = gDude->tile;
+    for (int index = 0; index < distance; index++) {
+        tile = tileGetTileInDirection(tile, static_cast<Rotation>(rotations[index]), 1);
+        cost += std::max(0, critterGetMovementPointCostAdjustedForCrippledLegs(gDude, 1, tile));
+    }
+    return std::clamp(cost - _combat_free_move, 0LL, static_cast<long long>(INT_MAX));
+}
+
+static bool combatIsMeleeApproachTarget(Object* target)
+{
+    return target != nullptr
+        && FrmId(target).objectType() == OBJ_TYPE_CRITTER
+        && target->data.critter.combat.team != gDude->data.critter.combat.team
+        && target->elevation == gDude->elevation
+        && (target->flags & OBJECT_HIDDEN) == 0;
+}
+
+static MeleeApproach combatGetMeleeApproach(Object* target, HitMode hitMode, bool aiming, CombatBadShot shot)
+{
+    if (!settings.qol.melee_move_and_attack
+        || !isInCombat()
+        || (gCombatState & COMBAT_STATE_PLAYER_TURN) == 0
+        || (shot != COMBAT_BAD_SHOT_OUT_OF_RANGE && shot != COMBAT_BAD_SHOT_NOT_ENOUGH_AP)
+        || !combatIsMeleeApproachTarget(target)
+        || !tileIsValid(target->tile)
+        || !tileIsValid(gDude->tile)) {
+        return {};
+    }
+
+    Object* weapon = critterGetWeaponForHitMode(gDude, hitMode);
+    AttackType attackType = weaponGetAttackTypeForHitMode(weapon, hitMode);
+    if ((attackType != ATTACK_TYPE_MELEE && attackType != ATTACK_TYPE_UNARMED)
+        || (ammoGetCapacity(weapon) > 0 && !weaponHasAmmoForAttack(weapon, hitMode))) {
+        return {};
+    }
+
+    int range = weaponGetRange(gDude, hitMode);
+    if (range <= 0 || objectGetDistanceBetween(gDude, target) <= range) {
+        return {};
+    }
+
+    int targetRow = target->tile / HEX_GRID_WIDTH;
+    int targetColumn = target->tile % HEX_GRID_WIDTH;
+    int radius = std::min(range, std::max(HEX_GRID_WIDTH, HEX_GRID_HEIGHT))
+        + ((target->flags & OBJECT_MULTIHEX) != 0)
+        + ((gDude->flags & OBJECT_MULTIHEX) != 0);
+    MeleeApproach best;
+    int bestDistance = kPathfinderMaxPathLength + 1;
+
+    // Check the tiles in weapon range, including extra reach from multihex critters.
+    for (int row = std::max(0, targetRow - radius); row <= std::min(HEX_GRID_HEIGHT - 1, targetRow + radius); row++) {
+        for (int column = std::max(0, targetColumn - radius); column <= std::min(HEX_GRID_WIDTH - 1, targetColumn + radius); column++) {
+            int tile = row * HEX_GRID_WIDTH + column;
+            if (tile == target->tile
+                || objectGetDistanceBetweenTiles(gDude, tile, target, target->tile) > range
+                || (best.tile != -1 && best.movementAp == 0 && tileDistanceBetween(gDude->tile, tile) >= bestDistance)
+                || (range > 1 && _combat_is_shot_blocked(gDude, tile, target->tile, target, nullptr))) {
+                continue;
+            }
+
+            unsigned char rotations[kPathfinderMaxPathLength];
+            int distance = animationFindExactPathAvoidingExitGrids(gDude, tile, rotations);
+            if (distance == 0) {
+                continue;
+            }
+
+            int movementAp = combatMeleeApproachMovementAp(rotations, distance);
+            if (best.tile == -1 || movementAp < best.movementAp || (movementAp == best.movementAp && distance < bestDistance)) {
+                best.tile = tile;
+                best.movementAp = movementAp;
+                bestDistance = distance;
+            }
+        }
+    }
+
+    if (best.tile != -1) {
+        best.attackAp = std::max(0, weaponGetActionPointCost(gDude, hitMode, aiming));
+    }
+    return best;
+}
+
+// 0x426744
+bool _combat_to_hit(Object* target, int* accuracy, MeleeApproach* approach)
+{
+    if (approach != nullptr) {
+        *approach = {};
+    }
+
     HitMode hitMode;
     bool aiming;
     if (interfaceGetCurrentHitMode(&hitMode, &aiming) == -1) {
         return false;
     }
 
-    if (_combat_check_bad_shot(gDude, target, hitMode, aiming) != COMBAT_BAD_SHOT_OK) {
-        return false;
+    int attackerTile = gDude->tile;
+    CombatBadShot shot = _combat_check_bad_shot(gDude, target, hitMode, aiming);
+    if (shot != COMBAT_BAD_SHOT_OK) {
+        if (approach == nullptr) {
+            return false;
+        }
+        *approach = combatGetMeleeApproach(target, hitMode, aiming, shot);
+        if (!approach->isAffordable()) {
+            return false;
+        }
+        attackerTile = approach->tile;
     }
 
-    *accuracy = attackDetermineToHit(gDude, gDude->tile, target, HIT_LOCATION_UNCALLED, hitMode, true);
+    *accuracy = attackDetermineToHit(gDude, attackerTile, target, HIT_LOCATION_UNCALLED, hitMode, true);
 
     return true;
 }
 
 // 0x4267CC
-void _combat_attack_this(Object* target)
+void _combat_attack_this(Object* target, bool allowMeleeApproach)
 {
-    if (target == nullptr) {
-        return;
-    }
-
-    if ((gCombatState & COMBAT_STATE_PLAYER_TURN) == 0) {
+    if (target == nullptr || (gCombatState & COMBAT_STATE_PLAYER_TURN) == 0) {
         return;
     }
 
@@ -6008,23 +6108,28 @@ void _combat_attack_this(Object* target)
         return;
     }
 
-    MessageListItem messageListItem;
-    Object* item;
-    char formattedText[80];
-    const char* sfx;
+    Object* selectedWeapon = critterGetWeaponForHitMode(gDude, hitMode);
+    int weaponId = selectedWeapon != nullptr ? selectedWeapon->id : -1;
+    CombatBadShot shot = _combat_check_bad_shot(gDude, target, hitMode, aiming);
+    const MeleeApproach approach = allowMeleeApproach ? combatGetMeleeApproach(target, hitMode, aiming, shot) : MeleeApproach {};
+    const bool hasApproach = approach.tile != -1;
+    if (hasApproach) {
+        shot = approach.isAffordable() ? COMBAT_BAD_SHOT_OK : COMBAT_BAD_SHOT_NOT_ENOUGH_AP;
+    }
 
-    CombatBadShot rc = _combat_check_bad_shot(gDude, target, hitMode, aiming);
-    switch (rc) {
-    case COMBAT_BAD_SHOT_NO_AMMO:
-        item = critterGetWeaponForHitMode(gDude, hitMode);
+    MessageListItem messageListItem;
+    switch (shot) {
+    case COMBAT_BAD_SHOT_NO_AMMO: {
+        Object* item = critterGetWeaponForHitMode(gDude, hitMode);
         messageListItem.num = 101; // Out of ammo.
         if (messageListGetItem(&gCombatMessageList, &messageListItem)) {
             displayMonitorAddMessage(messageListItem.text);
         }
 
-        sfx = sfxBuildWeaponName(WeaponSoundEffect::OutOfAmmo, item, hitMode, nullptr);
+        const char* sfx = sfxBuildWeaponName(WeaponSoundEffect::OutOfAmmo, item, hitMode, nullptr);
         soundPlayFile(sfx);
         return;
+    }
     case COMBAT_BAD_SHOT_OUT_OF_RANGE:
         messageListItem.num = 102; // Target out of range.
         if (messageListGetItem(&gCombatMessageList, &messageListItem)) {
@@ -6032,10 +6137,12 @@ void _combat_attack_this(Object* target)
         }
         return;
     case COMBAT_BAD_SHOT_NOT_ENOUGH_AP:
-        item = critterGetWeaponForHitMode(gDude, hitMode);
         messageListItem.num = 100; // You need %d action points.
         if (messageListGetItem(&gCombatMessageList, &messageListItem)) {
-            int actionPointsRequired = weaponGetActionPointCost(gDude, hitMode, aiming);
+            int actionPointsRequired = hasApproach
+                ? std::min(static_cast<long long>(approach.movementAp) + approach.attackAp, static_cast<long long>(INT_MAX))
+                : weaponGetActionPointCost(gDude, hitMode, aiming);
+            char formattedText[80];
             snprintf(formattedText, sizeof(formattedText), messageListItem.text, actionPointsRequired);
             displayMonitorAddMessage(formattedText);
         }
@@ -6078,19 +6185,66 @@ void _combat_attack_this(Object* target)
         return;
     }
 
-    if (!aiming) {
-        _combat_attack(gDude, target, hitMode, HIT_LOCATION_UNCALLED);
+    int targetId = target->id;
+    int attackTile = hasApproach ? approach.tile : gDude->tile;
+    HitLocation hitLocation = HIT_LOCATION_UNCALLED;
+    if (aiming && calledShotSelectHitLocation(target, &hitLocation, hitMode, attackTile) == -1) {
         return;
     }
 
-    if (aiming != 1) {
-        debugPrint("Bad called shot value %d\n", aiming);
+    if (hasApproach) {
+        auto attackStillSelected = [&]() {
+            HitMode currentHitMode;
+            bool currentlyAiming;
+            Object* currentWeapon = critterGetWeaponForHitMode(gDude, hitMode);
+            return currentWeapon == selectedWeapon
+                && (currentWeapon == nullptr || currentWeapon->id == weaponId)
+                && interfaceGetCurrentHitMode(&currentHitMode, &currentlyAiming) == 0
+                && currentHitMode == hitMode
+                && currentlyAiming == aiming;
+        };
+        auto targetStillValid = [&]() {
+            return objectTypedFindById(targetId, OBJ_TYPE_CRITTER) == target
+                && combatIsMeleeApproachTarget(target);
+        };
+
+        if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE
+            || !attackStillSelected()
+            || !targetStillValid()
+            || !approach.isAffordable()) {
+            return;
+        }
+
+        const AnimationMoveOptions moveOptions { AnimationMovePath::ExactAvoidingExitGrids, approach.attackAp };
+        if (reg_anim_begin(ANIMATION_REQUEST_RESERVED) == -1
+            || animationRegisterMoveToTile(gDude, approach.tile, gDude->elevation, -1, 0, moveOptions) == -1
+            || reg_anim_end() == -1) {
+            return;
+        }
+        _combat_turn_run();
+
+        if (!isInCombat()
+            || (gCombatState & (COMBAT_STATE_PLAYER_TURN | COMBAT_STATE_EXIT_REQUESTED)) != COMBAT_STATE_PLAYER_TURN
+            || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE
+            || _combat_end_due_to_load != 0) {
+            return;
+        }
+
+        if (gDude->tile != approach.tile
+            || critterIsProne(gDude)
+            || (gDude->data.critter.combat.results & (DAM_DEAD | DAM_LOSE_TURN)) != DAM_NONE) {
+            return;
+        }
+
+        // Scripts can change the target or the selected attack during the walk.
+        if (!targetStillValid()
+            || _combat_check_bad_shot(gDude, target, hitMode, aiming) != COMBAT_BAD_SHOT_OK
+            || !attackStillSelected()) {
+            return;
+        }
     }
 
-    HitLocation hitLocation;
-    if (calledShotSelectHitLocation(target, &hitLocation, hitMode) != -1) {
-        _combat_attack(gDude, target, hitMode, hitLocation);
-    }
+    _combat_attack(gDude, target, hitMode, hitLocation);
 }
 
 // Highlights critters.

@@ -26,6 +26,17 @@ typedef struct StraightPathNode {
 
 typedef Object* PathBuilderCallback(Object* object, int tile, MapElevation elevation);
 
+enum class AnimationMovePath {
+    Normal,
+    ExactAvoidingExitGrids,
+};
+
+struct AnimationMoveOptions {
+    AnimationMovePath path = AnimationMovePath::Normal;
+    // -1 disables the per-step AP floor.
+    int minimumRemainingAp = -1;
+};
+
 void animationInit();
 void animationReset();
 void animationExit();
@@ -39,7 +50,7 @@ int reg_anim_end();
 int animationIsBusy(Object* a1);
 int animationRegisterMoveToObject(Object* owner, Object* destination, int actionPoints, int delay);
 int animationRegisterRunToObject(Object* owner, Object* destination, int actionPoints, int delay);
-int animationRegisterMoveToTile(Object* owner, int tile, MapElevation elevation, int actionPoints, int delay);
+int animationRegisterMoveToTile(Object* owner, int tile, MapElevation elevation, int actionPoints, int delay, AnimationMoveOptions options = {});
 int animationRegisterRunToTile(Object* owner, int tile, MapElevation elevation, int actionPoints, int delay);
 int animationRegisterMoveToTileStraight(Object* object, int tile, MapElevation elevation, AnimationType anim, int delay);
 int animationRegisterMoveToTileStraightAndWaitForComplete(Object* owner, int tile, MapElevation elev, AnimationType anim, int delay);
@@ -64,7 +75,8 @@ int animationRegisterPlaySoundEffect(Object* owner, const char* soundEffectName,
 int animationRegisterAnimateForever(Object* owner, AnimationType anim, int delay);
 int animationRegisterPing(AnimationRequestOptions requestOptions, int delay);
 int _make_path(Object* object, int from, int to, unsigned char* rotations, int requireEmptyDest);
-int pathfinderFindPath(Object* object, int from, int to, unsigned char* rotations, int requireEmptyDest, PathBuilderCallback* callback);
+int pathfinderFindPath(Object* object, int from, int to, unsigned char* rotations, int requireEmptyDest, PathBuilderCallback* callback, bool avoidExitGrids = false);
+int animationFindExactPathAvoidingExitGrids(Object* object, int tile, unsigned char* rotations);
 int _make_straight_path(Object* object, int from, int to, StraightPathNode* straightPathNodeList, Object** obstaclePtr, int a6);
 int _make_straight_path_func(Object* object, int from, int to, StraightPathNode* straightPathNodeList, Object** obstaclePtr, int a6, PathBuilderCallback* callback);
 void _object_animate();
