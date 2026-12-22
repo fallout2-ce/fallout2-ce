@@ -36,6 +36,8 @@ procedure start begin
     variable npc;
     variable companion;
     variable companion_hp;
+    variable companion_agility;
+    variable companion_drug_agility;
     variable armor;
     variable drug;
     variable counter_item;
@@ -68,7 +70,19 @@ procedure start begin
             set_critter_base_stat(companion, STAT_max_hp, companion_hp + 1);
             call assertEquals("unique unrecruited companion gets the requested HP", get_critter_base_stat(companion, STAT_max_hp), companion_hp + 1);
             call assertEquals("unique unrecruited companion keeps a private max HP", get_proto_data(MARCUS_PID, PROTO_CR_BASE_STATS + 4 * STAT_max_hp), companion_hp);
-            destroy_object(companion);
+            companion_agility := get_critter_extra_stat(companion, STAT_ag);
+            drug := create_object_sid(PSYCHO_PID, tile_num(dude_obj), elevation(dude_obj), -1);
+            add_obj_to_inven(companion, drug);
+            set_self(companion);
+            use_obj_on_obj(drug, companion);
+            set_self(dude_obj);
+            companion_drug_agility := get_critter_extra_stat(companion, STAT_ag);
+            call assertTrue("Psycho raises the unrecruited companion's agility", companion_drug_agility > companion_agility);
+            set_critter_extra_stat(companion, STAT_ag, companion_drug_agility + 1);
+            party_add(companion);
+            call assertEquals("recruitment keeps Psycho and clears temporary agility", get_critter_extra_stat(companion, STAT_ag), companion_drug_agility);
+            // Leave the dismissed critter in the map while its drug events are queued.
+            party_remove(companion);
         end
 
         npc := create_object_sid(TEST_PID, tile_num(dude_obj), elevation(dude_obj), -1);
@@ -81,8 +95,9 @@ procedure start begin
         set_sfall_global("StatBase", get_critter_base_stat(npc, STAT_unused));
         set_sfall_global("StatMaxH", get_critter_base_stat(npc, STAT_max_hp));
         set_sfall_global("StatTest", set_unique_id(npc));
+        set_critter_base_stat(npc, STAT_unused, get_sfall_global_int("StatBase") + 3);
         set_critter_stat(npc, STAT_unused, 7);
-        call assertEquals("legacy NPC opcode applies a delta", get_critter_base_stat(npc, STAT_unused), get_sfall_global_int("StatBase") + 7);
+        call assertEquals("legacy NPC opcode adjusts the live override", get_critter_base_stat(npc, STAT_unused), get_sfall_global_int("StatBase") + 10);
         call assertEquals("legacy NPC opcode still rejects general SPECIAL changes", set_critter_stat(npc, STAT_st, 1), -1);
         player_dt := get_pc_base_stat(STAT_dmg_thresh);
         player_dr := get_pc_base_stat(STAT_dmg_resist_explosion);
@@ -93,13 +108,13 @@ procedure start begin
         set_pc_base_stat(STAT_dmg_thresh, player_dt);
         set_pc_base_stat(STAT_dmg_resist_explosion, player_dr);
         old_ac := get_critter_extra_stat(npc, STAT_ac);
+        set_critter_extra_stat(npc, STAT_ac, old_ac + 5);
         armor := create_object_sid(1, tile_num(dude_obj), elevation(dude_obj), -1);
         add_obj_to_inven(npc, armor);
         wield_obj_critter(npc, armor);
-        set_sfall_global("StatArmr", get_critter_extra_stat(npc, STAT_ac));
+        set_sfall_global("StatArmr", get_critter_extra_stat(npc, STAT_ac) - 5);
         call assertTrue("equipping armor writes an engine bonus", get_sfall_global_int("StatArmr") > old_ac);
         set_critter_base_stat(npc, STAT_max_hp, get_sfall_global_int("StatMaxH") + 1);
-        set_critter_extra_stat(npc, STAT_ac, get_sfall_global_int("StatArmr") + 5);
         start_map := cur_map_index;
         set_global_script_type(3);
         set_global_script_repeat(1);

@@ -580,9 +580,8 @@ void radiationProcess(Object* obj, RadiationLevel radiationLevel, bool isHealing
     }
 
     for (int effect = 0; effect < RADIATION_EFFECT_COUNT; effect++) {
-        int value = critterGetBonusStat(obj, gRadiationEffectStats[effect]);
-        value += modifier * gRadiationEffectPenalties[radiationLevelIndex][effect];
-        critterSetBonusStat(obj, gRadiationEffectStats[effect], value);
+        critterAdjustBonusStat(obj, gRadiationEffectStats[effect],
+            std::int64_t { modifier } * gRadiationEffectPenalties[radiationLevelIndex][effect]);
     }
 
     // SFALL: Prevent death when removing radiation effects.

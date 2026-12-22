@@ -16,12 +16,14 @@
 #include "display_monitor.h"
 #include "game.h"
 #include "game_dialog.h"
+#include "inventory.h"
 #include "item.h"
 #include "loadsave.h"
 #include "map.h"
 #include "memory.h"
 #include "message.h"
 #include "object.h"
+#include "perk.h"
 #include "platform_compat.h"
 #include "proto.h"
 #include "proto_instance.h"
@@ -377,10 +379,13 @@ int partyMemberAdd(Object* object)
     partyMember->vars = nullptr;
 
     int partyMemberId = partyMemberObjectId(ProtoId(object));
-    skillsUpdateCritterId(object->id, partyMemberId);
+    const int previousId = object->id;
+    const bool usedSharedStats = partyMemberUsesSharedStats(object);
+    skillsUpdateCritterId(previousId, partyMemberId);
     object->id = partyMemberId;
-    if (partyMemberUsesSharedStats(object)) {
-        critterRemoveStatOverride(object);
+    const bool useSharedStats = !usedSharedStats && partyMemberUsesSharedStats(object);
+    if (useSharedStats) {
+        critterTransferStatsToPartyPrototype(object, previousId);
     }
     object->flags |= (OBJECT_NO_REMOVE | OBJECT_NO_SAVE);
 
@@ -393,6 +398,13 @@ int partyMemberAdd(Object* object)
 
         object->sid = partyMemberId | (object->sid & 0xFF000000);
         script->sid = object->sid;
+    }
+
+    if (useSharedStats) {
+        // Armor perks take effect once the companion is in the party.
+        if (Object* armor = critterGetArmor(object)) {
+            perkAddEffect(object, armorGetPerk(armor));
+        }
     }
 
     critterSetTeam(object, 0);

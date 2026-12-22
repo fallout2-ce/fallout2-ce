@@ -29,6 +29,9 @@ procedure test_stats begin
     variable companion;
     variable companion_proto;
     variable companion_max_hp;
+    variable companion_armor;
+    variable companion_unarmored_ac;
+    variable companion_armored_ac;
     variable other_agility;
     variable other_ap;
     variable original_bonus_agility;
@@ -145,10 +148,21 @@ procedure test_stats begin
     if (companion != 0) then begin
         companion_proto := obj_pid(companion);
         companion_max_hp := get_critter_base_stat(companion, STAT_max_hp);
+        companion_unarmored_ac := get_critter_extra_stat(companion, STAT_ac);
+        companion_armor := create_object_sid(1, 0, 0, -1);
+        add_obj_to_inven(companion, companion_armor);
+        wield_obj_critter(companion, companion_armor);
+        companion_armored_ac := get_critter_extra_stat(companion, STAT_ac);
+        call assertTrue("unrecruited companion gains armor AC", companion_armored_ac > companion_unarmored_ac);
+        set_critter_extra_stat(companion, STAT_ac, companion_armored_ac + 5);
         set_critter_base_stat(companion, STAT_max_hp, companion_max_hp + 1);
         call assertEquals("unrecruited companion has an individual override", get_critter_base_stat(companion, STAT_max_hp), companion_max_hp + 1);
         party_add(companion);
         call assertEquals("recruitment restores the party prototype", get_critter_base_stat(companion, STAT_max_hp), companion_max_hp);
+        call assertEquals("recruitment keeps armor AC and clears the temporary override", get_critter_extra_stat(companion, STAT_ac), companion_armored_ac);
+        rm_obj_from_inven(companion, companion_armor);
+        call assertEquals("removing armor after recruitment restores unarmored AC", get_critter_extra_stat(companion, STAT_ac), companion_unarmored_ac);
+        destroy_object(companion_armor);
         set_critter_base_stat(companion, STAT_max_hp, companion_max_hp + 2);
         call assertEquals("recruited companion writes the party prototype", get_proto_data(companion_proto, PROTO_CR_BASE_STATS + 4 * STAT_max_hp), companion_max_hp + 2);
         set_proto_data(companion_proto, PROTO_CR_BASE_STATS + 4 * STAT_max_hp, companion_max_hp);

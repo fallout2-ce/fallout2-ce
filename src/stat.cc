@@ -707,6 +707,37 @@ static CritterProtoData* critterFindSharedStats(Object* critter)
     return &proto->critter.data;
 }
 
+static void critterApplyPersistentStats(Object* critter, CritterProtoData& data, const PersistentCritterStats& saved)
+{
+    for (const auto& [stat, field] : saved.bonus) {
+        data.bonusStats[stat] = field.value;
+    }
+    const auto firstNonSpecial = saved.base.upper_bound(STAT_LUCK);
+    for (auto field = saved.base.begin(); field != firstNonSpecial; ++field) {
+        data.baseStats[field->first] = field->second.value;
+    }
+    if (saved.base.begin() != firstNonSpecial || (!saved.bonus.empty() && saved.bonus.begin()->first <= STAT_LUCK)) {
+        critterUpdateDerivedStats(critter);
+    }
+    // Explicit saved base fields take precedence over the derived defaults.
+    for (auto field = firstNonSpecial; field != saved.base.end(); ++field) {
+        data.baseStats[field->first] = field->second.value;
+    }
+}
+
+void critterTransferStatsToPartyPrototype(Object* critter, int previousId)
+{
+    critterRemoveStatOverride(critter);
+    auto saved = persistentCritterStats.find(previousId);
+    if (saved == persistentCritterStats.end() || saved->second.protoId != ProtoId(critter)) {
+        return;
+    }
+    if (CritterProtoData* data = critterFindSharedStats(critter)) {
+        critterApplyPersistentStats(critter, *data, saved->second);
+        persistentCritterStats.erase(saved);
+    }
+}
+
 static CritterProtoData* critterFindStats(Object* critter)
 {
     auto it = critterStatOverrides.find(critter);
@@ -719,28 +750,19 @@ static CritterProtoData* critterFindStats(Object* critter)
         auto saved = persistentCritterStats.find(critter->id);
         if (saved != persistentCritterStats.end() && saved->second.protoId == ProtoId(critter)) {
             data = &critterStatOverrides.try_emplace(critter, *data).first->second;
-            const auto& [protoId, base, bonus] = saved->second;
-            for (const auto& [stat, field] : bonus) {
-                data->bonusStats[stat] = field.value;
-            }
-            // Recalculate after restoring SPECIAL. Explicit saved base fields
-            // take precedence over the derived defaults.
-            const auto firstNonSpecial = base.upper_bound(STAT_LUCK);
-            for (auto field = base.begin(); field != firstNonSpecial; ++field) {
-                data->baseStats[field->first] = field->second.value;
-            }
-            if (base.begin() != firstNonSpecial || (!bonus.empty() && bonus.begin()->first <= STAT_LUCK)) {
-                critterUpdateDerivedStats(critter);
-            }
-            for (auto field = firstNonSpecial; field != base.end(); ++field) {
-                data->baseStats[field->first] = field->second.value;
-            }
+            critterApplyPersistentStats(critter, *data, saved->second);
         }
     }
     return data;
 }
 
-static int critterWriteStat(Object* critter, Stat stat, int value, bool bonus, bool persistent)
+enum class StatWrite {
+    Temporary,
+    Set,
+    Adjust,
+};
+
+static int critterWriteStat(Object* critter, Stat stat, std::int64_t value, bool bonus, StatWrite write)
 {
     if (stat < STAT_FIRST || stat >= SAVEABLE_STAT_COUNT) {
         return STAT_ERR_INVALID_STAT;
@@ -751,38 +773,68 @@ static int critterWriteStat(Object* critter, Stat stat, int value, bool bonus, b
         return -1;
     }
 
-    if (!partyMemberUsesSharedStats(critter)) {
-        if (persistent) {
-            const CritterProtoData* shared = critterFindSharedStats(critter);
-            if (shared == nullptr) {
-                return -1;
+    const auto adjustedValue = [&](int current) {
+        return write == StatWrite::Adjust ? current + value : value;
+    };
+    const auto statField = [&](auto& stats) -> auto& {
+        return (bonus ? stats.bonusStats : stats.baseStats)[stat];
+    };
+    const std::int64_t effectiveValue = adjustedValue(statField(*data));
+    const bool sharedStats = partyMemberUsesSharedStats(critter);
+
+    if (write != StatWrite::Temporary) {
+        const auto* shared = sharedStats ? data : critterFindSharedStats(critter);
+        if (shared == nullptr) {
+            return -1;
+        }
+        const int defaultValue = statField(*shared);
+        const ProtoId protoId(critter);
+        int baseline = defaultValue;
+        const auto existing = persistentCritterStats.find(critter->id);
+        if (!sharedStats && existing != persistentCritterStats.end() && existing->second.protoId == protoId) {
+            const auto& fields = bonus ? existing->second.bonus : existing->second.base;
+            const auto it = fields.find(stat);
+            if (it != fields.end()) {
+                baseline = it->second.value;
             }
-            const int defaultValue = (bonus ? shared->bonusStats : shared->baseStats)[stat];
+        }
+
+        // Apply the delta to the saved baseline independently of the live value.
+        const std::int64_t savedValue = adjustedValue(baseline);
+        if (write == StatWrite::Adjust && !bonus) {
+            if (savedValue < statGetMinimum(critter, stat)) {
+                return -2;
+            }
+            if (savedValue > statGetMaximum(critter, stat)) {
+                return -3;
+            }
+        }
+        if (!sharedStats && saturateStatValue(savedValue) != baseline) {
             const int oldId = critter->id;
             const int objectId = scriptsSetUniqueObjectId(critter);
             if (objectId != oldId) {
                 skillsUpdateCritterId(oldId, objectId);
             }
             auto& saved = persistentCritterStats[objectId];
-            const ProtoId protoId(critter);
             if (saved.protoId != protoId) {
                 saved = { protoId, {}, {} };
             }
             auto& fields = bonus ? saved.bonus : saved.base;
-            auto it = fields.find(stat);
-            if (it != fields.end() && value == it->second.defaultValue) {
-                fields.erase(it);
+            if (saturateStatValue(savedValue) == defaultValue) {
+                fields.erase(stat);
             } else {
-                fields.insert_or_assign(stat, PersistentStat { value, defaultValue });
+                fields.insert_or_assign(stat, PersistentStat { saturateStatValue(savedValue), defaultValue });
             }
             if (saved.base.empty() && saved.bonus.empty()) {
                 persistentCritterStats.erase(objectId);
             }
         }
+    }
+    if (!sharedStats) {
         data = &critterStatOverrides.try_emplace(critter, *data).first->second;
     }
 
-    (bonus ? data->bonusStats : data->baseStats)[stat] = value;
+    statField(*data) = saturateStatValue(effectiveValue);
     if (stat <= STAT_LUCK) {
         critterUpdateDerivedStats(critter);
     }
@@ -792,7 +844,7 @@ static int critterWriteStat(Object* critter, Stat stat, int value, bool bonus, b
 
 int critterSetRawStat(Object* critter, Stat stat, int value, bool bonus)
 {
-    return critterWriteStat(critter, stat, value, bonus, false);
+    return critterWriteStat(critter, stat, value, bonus, StatWrite::Temporary);
 }
 
 // 0x4AF408
@@ -827,7 +879,7 @@ int critterGetBonusStat(Object* critter, Stat stat)
 }
 
 // 0x4AF4BC
-int critterSetBaseStat(Object* critter, Stat stat, int value)
+static int critterWriteBaseStat(Object* critter, Stat stat, int value, StatWrite write)
 {
     if (!statIsValid(stat)) {
         return -5;
@@ -841,6 +893,10 @@ int critterSetBaseStat(Object* critter, Stat stat, int value)
             return -1;
         }
 
+        if (write == StatWrite::Adjust) {
+            return critterWriteStat(critter, stat, value, false, write);
+        }
+
         const std::int64_t baseValue = critter == gDude ? value - traitGetStatModifier(stat) : value;
 
         if (baseValue < statGetMinimum(critter, stat)) {
@@ -851,7 +907,7 @@ int critterSetBaseStat(Object* critter, Stat stat, int value)
             return -3;
         }
 
-        return critterWriteStat(critter, stat, static_cast<int>(baseValue), false, true);
+        return critterWriteStat(critter, stat, baseValue, false, write);
     }
 
     switch (stat) {
@@ -865,6 +921,19 @@ int critterSetBaseStat(Object* critter, Stat stat, int value)
         // Should be unreachable
         return 0;
     }
+}
+
+int critterSetBaseStat(Object* critter, Stat stat, int value)
+{
+    return critterWriteBaseStat(critter, stat, value, StatWrite::Set);
+}
+
+int critterAdjustBaseStat(Object* critter, Stat stat, int delta)
+{
+    if (critter == gDude || stat >= SAVEABLE_STAT_COUNT) {
+        return critterSetBaseStat(critter, stat, saturateStatValue(critterGetAdjustedBaseStat(critter, stat) + delta));
+    }
+    return critterWriteBaseStat(critter, stat, delta, StatWrite::Adjust);
 }
 
 // 0x4AF5D4
@@ -890,27 +959,37 @@ int critterDecBaseStat(Object* critter, Stat stat)
 }
 
 // 0x4AF63C
-int critterSetBonusStat(Object* critter, Stat stat, int value)
+static int critterWriteBonusStat(Object* critter, Stat stat, std::int64_t value, StatWrite write)
 {
     if (!statIsValid(stat)) {
         return -5;
     }
 
     if (stat >= STAT_FIRST && stat < SAVEABLE_STAT_COUNT) {
-        return critterWriteStat(critter, stat, value, true, true);
+        return critterWriteStat(critter, stat, value, true, write);
     }
 
     switch (stat) {
     case STAT_CURRENT_HIT_POINTS:
         return critterAdjustHitPoints(critter, value);
     case STAT_CURRENT_POISON_LEVEL:
-        return critterAdjustPoison(critter, value);
+        return critterAdjustPoison(critter, saturateStatValue(value));
     case STAT_CURRENT_RADIATION_LEVEL:
-        return critterAdjustRadiation(critter, value);
+        return critterAdjustRadiation(critter, saturateStatValue(value));
     default:
         // Should be unreachable
         return -1;
     }
+}
+
+int critterSetBonusStat(Object* critter, Stat stat, int value)
+{
+    return critterWriteBonusStat(critter, stat, value, StatWrite::Set);
+}
+
+int critterAdjustBonusStat(Object* critter, Stat stat, std::int64_t delta)
+{
+    return critterWriteBonusStat(critter, stat, delta, StatWrite::Adjust);
 }
 
 // 0x4AF6CC

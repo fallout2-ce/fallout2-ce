@@ -2662,11 +2662,11 @@ static int _PrepLoad(File* stream)
     // they see the saved overrides and their changes are not overwritten.
     char path[COMPAT_MAX_PATH];
     snprintf(path, sizeof(path), "%s\\SAVEGAME\\SLOT%.2d\\ce.sav", _patches, _slot_cursor + 1);
-    const bool legacyCeCounter = ceSaveHasLegacyObjectIdCounter(path);
+    const auto counterFormat = ceSaveObjectIdCounterFormat(path);
     snprintf(path, sizeof(path), "SAVEGAME\\SLOT%.2d\\sfallgv.sav", _slot_cursor + 1);
     File* globalsStream = fileOpen(path, "rb");
     if (globalsStream != nullptr) {
-        sfallReserveSavedObjectIds(globalsStream, legacyCeCounter);
+        sfallReserveSavedObjectIds(globalsStream, counterFormat);
         fileClose(globalsStream);
     }
 

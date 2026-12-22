@@ -141,7 +141,7 @@ bool sfallReadInt32LE(File* stream, int32_t* valuePtr)
     return true;
 }
 
-void sfallReserveSavedObjectIds(File* stream, bool legacyCeCounter)
+void sfallReserveSavedObjectIds(File* stream, SfallObjectIdCounterFormat format)
 {
     // The global-variable collection is a count followed by 16-byte records.
     int32_t count;
@@ -151,21 +151,18 @@ void sfallReserveSavedObjectIds(File* stream, bool legacyCeCounter)
         return;
     }
 
-    int32_t readCounter;
-    const auto read = [&]() {
-        return legacyCeCounter ? fileReadInt32(stream, &readCounter) == 0 : sfallReadInt32LE(stream, &readCounter);
-    };
-    if (!read()) {
-        return;
+    const auto counterOffset = fileTell(stream);
+    int32_t counter = OBJECT_ID_UNIQUE_START;
+    int32_t savedCounter;
+    if (format != SfallObjectIdCounterFormat::BigEndian && sfallReadInt32LE(stream, &savedCounter)) {
+        counter = std::max(counter, savedCounter);
     }
-    int32_t counter = readCounter;
-    if (counter < OBJECT_ID_UNIQUE_START && fileSeek(stream, -4, SEEK_CUR) == 0) {
-        // Older CE saves may predate ce.sav. The unused initial ID also
-        // commonly identifies which byte order was used.
-        legacyCeCounter = !legacyCeCounter;
-        if (read()) {
-            counter = readCounter;
-        }
+    // Unmarked saves can come from either engine. Reserve through both
+    // interpretations so the allocator cannot reuse an ID from either format.
+    if (format != SfallObjectIdCounterFormat::LittleEndian
+        && fileSeek(stream, counterOffset, SEEK_SET) == 0
+        && fileReadInt32(stream, &savedCounter) == 0) {
+        counter = std::max(counter, savedCounter);
     }
     if (counter > scriptsGetUniqueObjectIdCounter()) {
         scriptsRestoreUniqueObjectIdCounter(counter);

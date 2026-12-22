@@ -78,14 +78,20 @@ bool ceSaveGameData(const char* path)
     return configWrite(config.get(), path, false);
 }
 
-bool ceSaveHasLegacyObjectIdCounter(const char* path)
+SfallObjectIdCounterFormat ceSaveObjectIdCounterFormat(const char* path)
 {
     if (compat_access(path, 0) != 0) {
-        return false;
+        return SfallObjectIdCounterFormat::Unknown;
     }
     ScopedConfig config { path, false };
+    if (!config) {
+        return SfallObjectIdCounterFormat::Unknown;
+    }
+
     int littleEndian = 0;
-    return config && (!configGetInt(config.get(), kSfallGlobalsSection, kLittleEndianCounterKey, &littleEndian) || littleEndian != 1);
+    return configGetInt(config.get(), kSfallGlobalsSection, kLittleEndianCounterKey, &littleEndian) && littleEndian == 1
+        ? SfallObjectIdCounterFormat::LittleEndian
+        : SfallObjectIdCounterFormat::BigEndian;
 }
 
 void ceLoadGameData(const char* path)
