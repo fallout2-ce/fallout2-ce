@@ -74,7 +74,7 @@ int queueAddEvent(int delay, Object* owner, void* data, EventType eventType);
 int queueRemoveEvents(Object* owner);
 int queueRemoveEventsByType(Object* owner, EventType eventType);
 bool queueHasEvent(Object* owner, EventType eventType);
-int queueProcessEvents();
+int queueProcessEvents(EventType* interruption = nullptr);
 void queueClear();
 void queueClearByEventType(EventType eventType, QueueEventHandler* fn);
 unsigned int queueGetNextEventTime();

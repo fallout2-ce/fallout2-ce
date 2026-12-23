@@ -4878,8 +4878,9 @@ static bool wmGameTimeIncrement(int ticksToAdd)
 
         wmInterfaceRefreshDate(true);
 
-        queueProcessEvents();
-        if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+        EventType interruption;
+        queueProcessEvents(&interruption);
+        if (interruption == EVENT_TYPE_POISON || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
             break;
         }
     }

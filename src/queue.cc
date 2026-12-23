@@ -363,8 +363,12 @@ bool queueHasEvent(Object* owner, EventType eventType)
 }
 
 // 0x4A26D0 queue_process
-int queueProcessEvents()
+int queueProcessEvents(EventType* interruption)
 {
+    if (interruption != nullptr) {
+        *interruption = EVENT_TYPE_COUNT;
+    }
+
     unsigned int time = gameTimeGetTime();
     sfall_gl_scr_execute_due_timers(time);
     // TODO: this is 0 or 1, but in some cases -1. Probably needs to be bool.
@@ -380,6 +384,9 @@ int queueProcessEvents()
 
         EventTypeDescription* eventTypeDescription = &(gEventTypeDescriptions[queueListNode->type]);
         stopProcess = eventTypeDescription->handlerProc(queueListNode->owner, queueListNode->data);
+        if (stopProcess != 0 && interruption != nullptr) {
+            *interruption = queueListNode->type;
+        }
 
         if (eventTypeDescription->freeProc != nullptr) {
             eventTypeDescription->freeProc(queueListNode->data);
