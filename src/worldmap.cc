@@ -4864,7 +4864,11 @@ static bool wmGameTimeIncrement(int ticksToAdd)
     while (ticksToAdd != 0) {
         unsigned int gameTime = gameTimeGetTime();
         unsigned int nextEventTime = queueGetNextEventTime();
-        int ticksToNextEvent = nextEventTime >= gameTime ? ticksToAdd : nextEventTime - gameTime;
+        int ticksToNextEvent = ticksToAdd;
+        if (ticksToAdd > 0 && nextEventTime != 0) {
+            const unsigned int ticksUntilEvent = nextEventTime > gameTime ? nextEventTime - gameTime : 0;
+            ticksToNextEvent = static_cast<int>(std::min(ticksUntilEvent, static_cast<unsigned int>(ticksToAdd)));
+        }
         ticksToAdd -= ticksToNextEvent;
 
         gameTimeAddTicks(ticksToNextEvent);
@@ -4874,7 +4878,9 @@ static bool wmGameTimeIncrement(int ticksToAdd)
 
         wmInterfaceRefreshDate(true);
 
-        if (queueProcessEvents()) {
+        EventType interruption;
+        queueProcessEvents(&interruption);
+        if (interruption == EVENT_TYPE_POISON || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
             break;
         }
     }
