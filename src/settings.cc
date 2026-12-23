@@ -299,7 +299,7 @@ void initSettingsRegistry(bool isMapper)
     SETTING(numbers_in_dialogue);
     SETTING(party_member_extra_info);
     SETTING(dialog_border);
-    SETTING(dialog_screen_background);
+    SETTING_P(dialog_background_fade, clamp(0, 100));
     SETTING_P(auto_quick_save, clamp(0, 10));
     SETTING(enable_high_resolution_stencil);
     SETTING(extend_ap_bar);

@@ -29,7 +29,7 @@ namespace fallout {
 #define GAME_CONFIG_IFACE_BAR_WIDTH_KEY "iface_bar_width"
 #define GAME_CONFIG_IFACE_BAR_SIDE_ART_KEY "iface_bar_side_art"
 #define GAME_CONFIG_IFACE_BAR_SIDES_ORI_KEY "iface_bar_sides_ori"
-#define GAME_CONFIG_DIALOG_SCREEN_BACKGROUND_KEY "dialog_screen_background"
+#define GAME_CONFIG_DIALOG_BACKGROUND_FADE_KEY "dialog_background_fade"
 #define GAME_CONFIG_IGNORE_SCROLL_LIMIT_KEY "ignore_scroll_limit"
 #define GAME_CONFIG_ALTERNATE_AMMO_METER_KEY "alternate_ammo_meter"
 #define GAME_CONFIG_IGNORE_MAP_EDGES_KEY "ignore_map_edges"

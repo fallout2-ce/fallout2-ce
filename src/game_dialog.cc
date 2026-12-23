@@ -6,6 +6,7 @@
 #include <string.h>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "actions.h"
 #include "animation.h"
@@ -330,7 +331,7 @@ static int gameDialogBarterModifier = 0;
 // 0x518740 dialogueBackWindow
 static int gameDialogBackgroundWindow = -1;
 
-// Hides the map and the interface bar around the dialog screen.
+// A darkened copy of the map and the interface bar, behind the dialog screen.
 static int gameDialogBackdropWindow = -1;
 
 // Dialog sub-window: barter, party control, customization
@@ -4786,6 +4787,35 @@ static const char* expandedBarterFrmName()
 // NOTE: Inlined.
 //
 // 0x44AAD8
+static void gameDialogFadeBackground()
+{
+    constexpr int kSteps = 8;
+    constexpr int kFullIntensity = 128;
+    const int delayMs = std::max(static_cast<int>(33.0 / settings.ui.anim_speed), 1);
+
+    int width = screenGetWidth();
+    int height = screenGetHeight();
+    std::vector<unsigned char> scene(static_cast<size_t>(width) * height);
+    windowCopyScreen(scene.data());
+
+    gameDialogBackdropWindow = windowCreate(0, 0, width, height, COLOR_BLACK | DRAW_TEXT_FLAG_NONE, WINDOW_DONT_MOVE_TOP);
+    if (gameDialogBackdropWindow == -1) {
+        return;
+    }
+
+    unsigned char* buffer = windowGetBuffer(gameDialogBackdropWindow);
+    for (int step = 1; step <= kSteps; step++) {
+        int intensity = kFullIntensity - kFullIntensity * settings.ui.dialog_background_fade * step / (100 * kSteps);
+        for (size_t index = 0; index < scene.size(); index++) {
+            buffer[index] = intensityColorTable[scene[index]][intensity];
+        }
+        windowRefresh(gameDialogBackdropWindow);
+        soundContinueAll();
+        delay_ms(delayMs);
+        scheduler.finishUpdate();
+    }
+}
+
 static int talk_to_create_background_window()
 {
     gameDialogUseHrArt = false;
@@ -4797,10 +4827,9 @@ static int talk_to_create_background_window()
     int backgroundWindowX = (screenGetWidth() - GAME_DIALOG_WINDOW_WIDTH) / 2;
     int backgroundWindowY = gameDialogGetBackgroundWindowY();
 
-    if (settings.ui.dialog_screen_background
+    if (settings.ui.dialog_background_fade > 0
         && (screenGetWidth() > GAME_DIALOG_WINDOW_WIDTH || screenGetHeight() > GAME_DIALOG_WINDOW_HEIGHT)) {
-        gameDialogBackdropWindow = windowCreate(0, 0, screenGetWidth(), screenGetHeight(), COLOR_BLACK | DRAW_TEXT_FLAG_NONE, WINDOW_DONT_MOVE_TOP);
-        windowRefresh(gameDialogBackdropWindow);
+        gameDialogFadeBackground();
     }
 
     gameDialogBackgroundWindow = windowCreate(backgroundWindowX,
