@@ -1,4 +1,8 @@
 #include "options.h"
+#ifdef FALLOUT_VALIDATE_SAVES
+#include "save_validator.h"
+#include <cmath>
+#endif
 
 #include <algorithm>
 
@@ -944,6 +948,21 @@ int preferencesLoad(File* stream)
     if (fileReadInt32(stream, &gPreferencesSpeechVolume1) == -1) goto err;
     if (fileReadFloat(stream, &brightness) == -1) goto err;
     if (fileReadFloat(stream, &mouseSensitivity) == -1) goto err;
+
+#ifdef FALLOUT_VALIDATE_SAVES
+    if (!std::isfinite(brightness)) {
+        saveValidatorWarn("prefs", "non-finite brightness -> default");
+        brightness = gPreferencesBrightness1;
+    }
+    if (!std::isfinite(mouseSensitivity)) {
+        saveValidatorWarn("prefs", "non-finite mouseSensitivity -> default");
+        mouseSensitivity = gPreferencesMouseSensitivity1;
+    }
+    if (!std::isfinite(textBaseDelay)) {
+        saveValidatorWarn("prefs", "non-finite textBaseDelay -> default");
+        textBaseDelay = gPreferencesTextBaseDelay1;
+    }
+#endif
 
     gPreferencesBrightness1 = brightness;
     gPreferencesMouseSensitivity1 = mouseSensitivity;

@@ -1,4 +1,8 @@
 #include "party_member.h"
+#ifdef FALLOUT_VALIDATE_SAVES
+#include "save_validator.h"
+#include <algorithm>
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -690,6 +694,14 @@ int partyMembersLoad(File* stream)
 
     if (fileReadInt32(stream, &gPartyMembersLength) == -1) return -1;
     if (fileReadInt32(stream, &_partyMemberItemCount) == -1) return -1;
+#ifdef FALLOUT_VALIDATE_SAVES
+    const int maxPartyMembers = static_cast<int>(std::min(partyMemberObjectIds.size(), gPartyMembers.size()));
+    if (gPartyMembersLength < 0 || gPartyMembersLength > maxPartyMembers) {
+        saveValidatorError("party", "invalid party size %d (max %d)", gPartyMembersLength, maxPartyMembers);
+        gPartyMembersLength = 0;
+        return -1;
+    }
+#endif
 
     gPartyMembers.front().object = gDude;
 

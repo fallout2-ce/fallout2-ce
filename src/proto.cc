@@ -1,4 +1,8 @@
 #include "proto.h"
+#ifdef FALLOUT_VALIDATE_SAVES
+#include "combat_ai.h"
+#include "save_validator.h"
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -576,6 +580,13 @@ static int objectCritterCombatDataRead(CritterCombatData* data, File* stream)
     if (fileReadInt32(stream, &(data->aiPacket)) == -1) return -1;
     if (fileReadInt32(stream, &(data->team)) == -1) return -1;
     if (fileReadInt32(stream, &(data->whoHitMeCid)) == -1) return -1;
+
+#ifdef FALLOUT_VALIDATE_SAVES
+    if (!aiPacketExists(data->aiPacket)) {
+        saveValidatorWarn("proto", "invalid aiPacket %d -> 0", data->aiPacket);
+        data->aiPacket = 0;
+    }
+#endif
 
     return 0;
 }

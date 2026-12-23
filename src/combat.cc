@@ -1,4 +1,7 @@
 #include "combat.h"
+#ifdef FALLOUT_VALIDATE_SAVES
+#include "save_validator.h"
+#endif
 
 #include <limits.h>
 #include <stdio.h>
@@ -2157,6 +2160,13 @@ int combatLoad(File* stream)
     if (fileReadInt32(stream, &_list_com) == -1) return -1;
     if (fileReadInt32(stream, &_list_noncom) == -1) return -1;
     if (fileReadInt32(stream, &_list_total) == -1) return -1;
+
+#ifdef FALLOUT_VALIDATE_SAVES
+    if (_list_com < 0 || _list_noncom < 0 || _list_total < 0 || _list_com + _list_noncom != _list_total) {
+        saveValidatorError("combat", "inconsistent lists com=%d noncom=%d total=%d", _list_com, _list_noncom, _list_total);
+        return -1;
+    }
+#endif
 
     if (objectListCreate(-1, gElevation, OBJ_TYPE_CRITTER, &_combat_list) != _list_total) {
         objectListFree(_combat_list);

@@ -1,4 +1,7 @@
 #include "scripts.h"
+#ifdef FALLOUT_VALIDATE_SAVES
+#include "save_validator.h"
+#endif
 
 #include <assert.h>
 #include <stdio.h>
@@ -1218,6 +1221,16 @@ int scriptEventRead(File* stream, void** dataPtr)
     if (fileReadInt32(stream, &(scriptEvent->sid)) == -1) goto err;
     if (fileReadInt32(stream, &(scriptEvent->fixedParam)) == -1) goto err;
 
+#ifdef FALLOUT_VALIDATE_SAVES
+    if (scriptEvent->sid != -1) {
+        ScriptType scriptType = scriptTypeFromSid(scriptEvent->sid);
+        if (scriptType < SCRIPT_TYPE_FIRST || scriptType >= SCRIPT_TYPE_COUNT) {
+            saveValidatorWarn("scripts", "invalid event sid 0x%x -> -1", scriptEvent->sid);
+            scriptEvent->sid = -1;
+        }
+    }
+#endif
+
     *dataPtr = scriptEvent;
 
     return 0;
@@ -2349,6 +2362,28 @@ static int scriptRead(Script* scr, File* stream)
         scr->localVarsCount = 0;
     }
 
+#ifdef FALLOUT_VALIDATE_SAVES
+    if (scr->sid != -1) {
+        ScriptType scriptType = scriptTypeFromSid(scr->sid);
+        if (scriptType < SCRIPT_TYPE_FIRST || scriptType >= SCRIPT_TYPE_COUNT) {
+            saveValidatorWarn("scripts", "invalid script sid 0x%x -> -1", scr->sid);
+            scr->sid = -1;
+        }
+    }
+
+    if (scr->localVarsCount != 0) {
+        if (scr->localVarsCount < 0
+            || scr->localVarsOffset < 0
+            || scr->localVarsOffset > gMapLocalVarsLength
+            || scr->localVarsCount > gMapLocalVarsLength - scr->localVarsOffset) {
+            saveValidatorWarn("scripts", "invalid localVars off=%d cnt=%d (max %d) -> 0",
+                scr->localVarsOffset, scr->localVarsCount, gMapLocalVarsLength);
+            scr->localVarsOffset = 0;
+            scr->localVarsCount = 0;
+        }
+    }
+#endif
+
     scr->overriddenSelf = nullptr;
 
     return 0;
@@ -2450,6 +2485,14 @@ int scriptLoadAll(File* stream)
         if (fileReadInt32(stream, &scriptsCount) == -1) {
             goto cleanup;
         }
+
+#ifdef FALLOUT_VALIDATE_SAVES
+        constexpr int kMaxScriptsPerType = 100000;
+        if (scriptsCount < 0 || scriptsCount > kMaxScriptsPerType) {
+            saveValidatorError("scripts", "invalid script count %d", scriptsCount);
+            goto cleanup;
+        }
+#endif
 
         if (scriptsCount < 0) {
             debugPrint("\nError loading scripts: invalid script count %d.\n", scriptsCount);

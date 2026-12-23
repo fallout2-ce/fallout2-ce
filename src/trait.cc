@@ -1,4 +1,7 @@
 #include "trait.h"
+#ifdef FALLOUT_VALIDATE_SAVES
+#include "save_validator.h"
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -155,7 +158,20 @@ void traitsExit()
 // 0x4B3B08 trait_load
 int traitsLoad(File* stream)
 {
-    return fileReadInt32EnumList<Trait>(stream, gSelectedTraits, TRAITS_MAX_SELECTED_COUNT);
+    if (fileReadInt32EnumList<Trait>(stream, gSelectedTraits, TRAITS_MAX_SELECTED_COUNT) == -1) {
+        return -1;
+    }
+
+#ifdef FALLOUT_VALIDATE_SAVES
+    for (int index = 0; index < TRAITS_MAX_SELECTED_COUNT; index++) {
+        if (gSelectedTraits[index] != TRAIT_INVALID && !traitIsValid(gSelectedTraits[index])) {
+            saveValidatorWarn("traits", "invalid trait[%d]=%d -> -1", index, static_cast<int>(gSelectedTraits[index]));
+            gSelectedTraits[index] = TRAIT_INVALID;
+        }
+    }
+#endif
+
+    return 0;
 }
 
 // Saves trait system state to save game.

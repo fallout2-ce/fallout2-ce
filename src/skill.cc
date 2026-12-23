@@ -1,4 +1,7 @@
 #include "skill.h"
+#ifdef FALLOUT_VALIDATE_SAVES
+#include "save_validator.h"
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -455,7 +458,20 @@ void skillsExit()
 // 0x4AA488
 int skillsLoad(File* stream)
 {
-    return fileReadInt32EnumList<Skill>(stream, gTaggedSkills, NUM_TAGGED_SKILLS);
+    if (fileReadInt32EnumList<Skill>(stream, gTaggedSkills, NUM_TAGGED_SKILLS) == -1) {
+        return -1;
+    }
+
+#ifdef FALLOUT_VALIDATE_SAVES
+    for (int index = 0; index < NUM_TAGGED_SKILLS; index++) {
+        if (gTaggedSkills[index] != SKILL_INVALID && !skillIsValid(gTaggedSkills[index])) {
+            saveValidatorWarn("skills", "invalid tagged skill[%d]=%d -> -1", index, static_cast<int>(gTaggedSkills[index]));
+            gTaggedSkills[index] = SKILL_INVALID;
+        }
+    }
+#endif
+
+    return 0;
 }
 
 // 0x4AA4A8

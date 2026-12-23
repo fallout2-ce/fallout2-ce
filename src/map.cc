@@ -1,4 +1,7 @@
 #include "map.h"
+#ifdef FALLOUT_VALIDATE_SAVES
+#include "save_validator.h"
+#endif
 
 #include <assert.h>
 #include <stdio.h>
@@ -976,6 +979,22 @@ static int mapLoad(File* stream)
     }
 
     _obj_remove_all();
+
+#ifdef FALLOUT_VALIDATE_SAVES
+    {
+        constexpr int kMaxMapVars = 100000;
+        if (gMapHeader.globalVariablesCount > kMaxMapVars) {
+            saveValidatorError("map", "invalid global vars count %d", gMapHeader.globalVariablesCount);
+            error = "Invalid global vars count";
+            goto err;
+        }
+        if (gMapHeader.localVariablesCount > kMaxMapVars) {
+            saveValidatorError("map", "invalid local vars count %d", gMapHeader.localVariablesCount);
+            error = "Invalid local vars count";
+            goto err;
+        }
+    }
+#endif
 
     if (gMapHeader.globalVariablesCount < 0) {
         gMapHeader.globalVariablesCount = 0;

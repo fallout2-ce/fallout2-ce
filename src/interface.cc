@@ -1,4 +1,7 @@
 #include "interface.h"
+#ifdef FALLOUT_VALIDATE_SAVES
+#include "save_validator.h"
+#endif
 
 #include "platform/ios/quick_toolbar.h"
 
@@ -774,6 +777,12 @@ int interfaceLoad(File* stream)
 
     Hand interfaceCurrentHand;
     if (fileReadInt32Enum<Hand>(stream, &interfaceCurrentHand) == -1) return -1;
+#ifdef FALLOUT_VALIDATE_SAVES
+    if (interfaceCurrentHand < HAND_LEFT || interfaceCurrentHand >= HAND_COUNT) {
+        saveValidatorWarn("interface", "invalid hand %d -> left", static_cast<int>(interfaceCurrentHand));
+        interfaceCurrentHand = HAND_LEFT;
+    }
+#endif
 
     bool interfaceBarEndButtonsIsVisible;
     if (fileReadBool(stream, &interfaceBarEndButtonsIsVisible) == -1) return -1;

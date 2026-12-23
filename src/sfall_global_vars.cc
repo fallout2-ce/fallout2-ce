@@ -1,4 +1,7 @@
 #include "sfall_global_vars.h"
+#ifdef FALLOUT_VALIDATE_SAVES
+#include "save_validator.h"
+#endif
 
 #include <cstdint>
 #include <cstring>
@@ -76,6 +79,13 @@ bool sfall_gl_vars_load(File* stream)
     if (fileRead(&count, sizeof(count), 1, stream) != 1) {
         return false;
     }
+#ifdef FALLOUT_VALIDATE_SAVES
+    constexpr int kMaxSfallGlobalVars = 1000000;
+    if (count < 0 || count > kMaxSfallGlobalVars) {
+        saveValidatorError("sfall", "invalid global var count %d", count);
+        return false;
+    }
+#endif
 
     sfall_gl_vars_state->vars.reserve(count);
 
