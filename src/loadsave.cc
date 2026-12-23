@@ -1139,11 +1139,6 @@ int lsgLoadGame(LoadSaveMode mode)
 
         if (lsgLoadGameInSlot(_slot_cursor) != -1) {
             gameMouseSetCursor(MOUSE_CURSOR_ARROW);
-#ifdef FALLOUT_VALIDATE_SAVES
-            if (gSaveValidator.hasWarnings()) {
-                gSaveValidator.showReport();
-            }
-#endif
             return 1;
         }
 
@@ -1599,12 +1594,6 @@ int lsgLoadGame(LoadSaveMode mode)
                     _game_user_wants_to_quit = GAME_QUIT_REQUEST_MAIN_MENU;
                     rc = -1;
                 }
-#ifdef FALLOUT_VALIDATE_SAVES
-                else if (gSaveValidator.hasWarnings()) {
-                    gameMouseSetCursor(MOUSE_CURSOR_ARROW);
-                    gSaveValidator.showReport();
-                }
-#endif
                 break;
             }
         }
@@ -2188,6 +2177,14 @@ static int lsgLoadGameInSlot(int slot)
     snprintf(_str, sizeof(_str), "%s\\", "MAPS");
     MapDirErase(_str, "BAK");
     _proto_dude_update_gender();
+
+#ifdef FALLOUT_VALIDATE_SAVES
+    // Repaired warnings go to the display monitor right before "Game loaded.";
+    // only fatal errors use the dialog box (load failure path).
+    if (!gSaveValidator.hasErrors()) {
+        gSaveValidator.printWarningsToMonitor();
+    }
+#endif
 
     // Game Loaded.
     if (!_quick_done) {

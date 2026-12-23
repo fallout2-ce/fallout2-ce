@@ -11,6 +11,7 @@
 #include "color.h"
 #include "dbox.h"
 #include "debug.h"
+#include "display_monitor.h"
 
 namespace fallout {
 
@@ -194,6 +195,34 @@ void SaveValidator::showReport() const
         nullptr,
         COLOR_AMBER,
         DialogBoxOptions::Large | DialogBoxOptions::NoHorizontalCentering | DialogBoxOptions::NoVerticalCentering);
+}
+
+void SaveValidator::printWarningsToMonitor() const
+{
+    if (_warningCount == 0) {
+        return;
+    }
+
+    char line[512];
+    snprintf(line, sizeof(line), "Save validator: %zu warning%s repaired:", _warningCount, _warningCount == 1 ? "" : "s");
+    displayMonitorAddMessage(line);
+
+    size_t printed = 0;
+    for (const SaveValidationIssue& issue : _issues) {
+        if (issue.severity != SaveValidationSeverity::Warning) {
+            continue;
+        }
+
+        // The monitor word-wraps long lines itself, so print the full text.
+        snprintf(line, sizeof(line), "[%s] %s", issue.section.c_str(), issue.message.c_str());
+        displayMonitorAddMessage(line);
+        printed++;
+    }
+
+    if (_warningCount > printed) {
+        snprintf(line, sizeof(line), "... and %zu more (see debug.log)", _warningCount - printed);
+        displayMonitorAddMessage(line);
+    }
 }
 
 } // namespace fallout

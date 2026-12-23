@@ -51,6 +51,10 @@ public:
     // repaired warnings (if any).
     void showReport() const;
 
+    // Prints repaired warnings into the bottom-left display monitor (one line
+    // per warning). Used after a successful load, before "Game loaded.".
+    void printWarningsToMonitor() const;
+
 private:
     void recordIssue(SaveValidationSeverity severity, const char* section, const char* fmt, va_list args);
 

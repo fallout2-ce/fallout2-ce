@@ -24,7 +24,13 @@ namespace fallout {
 
 // The maximum number of lines display monitor can hold. Once this value
 // is reached earlier messages are thrown away.
+#ifdef FALLOUT_VALIDATE_SAVES
+// Larger scrollback so save validator warnings printed on load can be scrolled
+// back to (500 * 80 bytes = ~40 KB; all indexing is modulo the capacity).
+#define DISPLAY_MONITOR_LINES_CAPACITY (500)
+#else
 #define DISPLAY_MONITOR_LINES_CAPACITY (100)
+#endif
 
 // The maximum length of a string in display monitor (in characters).
 #define DISPLAY_MONITOR_LINE_LENGTH (80)

@@ -1887,8 +1887,8 @@ int wmWorldMap_load(File* stream)
         gSaveValidator.warn("worldmap", "invalid encounterTableId %d -> -1", wmGenData.encounterTableId);
         wmGenData.encounterTableId = -1;
         wmGenData.encounterEntryId = -1;
-    } else if (wmGenData.encounterEntryId != -1) {
-        if (wmGenData.encounterTableId < 0 || wmGenData.encounterEntryId < 0 || wmGenData.encounterEntryId >= wmEncounterTableList[wmGenData.encounterTableId].entriesLength) {
+    } else if (wmGenData.encounterTableId != -1 && wmGenData.encounterEntryId != -1) {
+        if (wmGenData.encounterEntryId < 0 || wmGenData.encounterEntryId >= wmEncounterTableList[wmGenData.encounterTableId].entriesLength) {
             gSaveValidator.warn("worldmap", "invalid encounterEntryId %d -> -1", wmGenData.encounterEntryId);
             wmGenData.encounterEntryId = -1;
         }

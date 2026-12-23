@@ -644,29 +644,30 @@ static int aiPacketRead(File* stream, AiPacket* ai)
     }
 
 #ifdef FALLOUT_VALIDATE_SAVES
-    if (!areaAttackModeIsValid(ai->area_attack_mode)) {
-        gSaveValidator.warn("ai", "invalid area_attack_mode %d -> default", static_cast<int>(ai->area_attack_mode));
-        ai->area_attack_mode = AREA_ATTACK_MODE_ALWAYS;
+    // -1 (*_INVALID) is the normal value for keys omitted from ai.txt.
+    if (ai->area_attack_mode != AREA_ATTACK_MODE_INVALID && !areaAttackModeIsValid(ai->area_attack_mode)) {
+        gSaveValidator.warn("ai", "invalid area_attack_mode %d -> -1", static_cast<int>(ai->area_attack_mode));
+        ai->area_attack_mode = AREA_ATTACK_MODE_INVALID;
     }
-    if (!bestWeaponIsValid(ai->best_weapon)) {
-        gSaveValidator.warn("ai", "invalid best_weapon %d -> default", static_cast<int>(ai->best_weapon));
-        ai->best_weapon = BEST_WEAPON_NO_PREF;
+    if (ai->best_weapon != BEST_WEAPON_INVALID && !bestWeaponIsValid(ai->best_weapon)) {
+        gSaveValidator.warn("ai", "invalid best_weapon %d -> -1", static_cast<int>(ai->best_weapon));
+        ai->best_weapon = BEST_WEAPON_INVALID;
     }
-    if (!distanceModeIsValid(ai->distance)) {
-        gSaveValidator.warn("ai", "invalid distance %d -> default", static_cast<int>(ai->distance));
-        ai->distance = DISTANCE_STAY_CLOSE;
+    if (ai->distance != DISTANCE_INVALID && !distanceModeIsValid(ai->distance)) {
+        gSaveValidator.warn("ai", "invalid distance %d -> -1", static_cast<int>(ai->distance));
+        ai->distance = DISTANCE_INVALID;
     }
-    if (!attackWhoIsValid(ai->attack_who)) {
-        gSaveValidator.warn("ai", "invalid attack_who %d -> default", static_cast<int>(ai->attack_who));
-        ai->attack_who = ATTACK_WHO_WHOMEVER_ATTACKING_ME;
+    if (ai->attack_who != ATTACK_WHO_INVALID && !attackWhoIsValid(ai->attack_who)) {
+        gSaveValidator.warn("ai", "invalid attack_who %d -> -1", static_cast<int>(ai->attack_who));
+        ai->attack_who = ATTACK_WHO_INVALID;
     }
-    if (!chemUseIsValid(ai->chem_use)) {
-        gSaveValidator.warn("ai", "invalid chem_use %d -> default", static_cast<int>(ai->chem_use));
-        ai->chem_use = CHEM_USE_CLEAN;
+    if (ai->chem_use != CHEM_USE_INVALID && !chemUseIsValid(ai->chem_use)) {
+        gSaveValidator.warn("ai", "invalid chem_use %d -> -1", static_cast<int>(ai->chem_use));
+        ai->chem_use = CHEM_USE_INVALID;
     }
-    if (!runAwayModeIsValid(ai->run_away_mode)) {
-        gSaveValidator.warn("ai", "invalid run_away_mode %d -> default", static_cast<int>(ai->run_away_mode));
-        ai->run_away_mode = RUN_AWAY_MODE_NONE;
+    if (ai->run_away_mode != RUN_AWAY_MODE_INVALID && !runAwayModeIsValid(ai->run_away_mode)) {
+        gSaveValidator.warn("ai", "invalid run_away_mode %d -> -1", static_cast<int>(ai->run_away_mode));
+        ai->run_away_mode = RUN_AWAY_MODE_INVALID;
     }
 #endif
 
