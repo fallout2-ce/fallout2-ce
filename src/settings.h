@@ -186,6 +186,10 @@ struct UISettings {
 
     // Whether to use high resolution art for dialog borders.
     bool dialog_border = true;
+
+    // Whether to hide the map and the interface bar around the dialog screen at resolutions above 640x480.
+    bool dialog_screen_background = false;
+
     int auto_quick_save = 0;
     bool enable_high_resolution_stencil = true;
     // Maximum number of columns in inventory and loot windows

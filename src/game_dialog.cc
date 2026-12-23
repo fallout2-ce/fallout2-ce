@@ -330,6 +330,9 @@ static int gameDialogBarterModifier = 0;
 // 0x518740 dialogueBackWindow
 static int gameDialogBackgroundWindow = -1;
 
+// Hides the map and the interface bar around the dialog screen.
+static int gameDialogBackdropWindow = -1;
+
 // Dialog sub-window: barter, party control, customization
 // 0x518744 dialogueWindow
 static int gameDialogWindow = -1;
@@ -2660,6 +2663,11 @@ void _gdDestroyHeadWindow()
         gameDialogBackgroundWindow = -1;
     }
 
+    if (gameDialogBackdropWindow != -1) {
+        windowDestroy(gameDialogBackdropWindow);
+        gameDialogBackdropWindow = -1;
+    }
+
     gameDialogUseHrArt = false;
     expandedBarterEnabled = false;
 
@@ -4788,6 +4796,12 @@ static int talk_to_create_background_window()
 
     int backgroundWindowX = (screenGetWidth() - GAME_DIALOG_WINDOW_WIDTH) / 2;
     int backgroundWindowY = gameDialogGetBackgroundWindowY();
+
+    if (settings.ui.dialog_screen_background
+        && (screenGetWidth() > GAME_DIALOG_WINDOW_WIDTH || screenGetHeight() > GAME_DIALOG_WINDOW_HEIGHT)) {
+        gameDialogBackdropWindow = windowCreate(0, 0, screenGetWidth(), screenGetHeight(), COLOR_BLACK | DRAW_TEXT_FLAG_NONE, WINDOW_DONT_MOVE_TOP);
+        windowRefresh(gameDialogBackdropWindow);
+    }
 
     gameDialogBackgroundWindow = windowCreate(backgroundWindowX,
         backgroundWindowY,
