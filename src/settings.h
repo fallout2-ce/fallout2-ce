@@ -186,6 +186,9 @@ struct UISettings {
 
     // Whether to use high resolution art for dialog borders.
     bool dialog_border = true;
+
+    // Larger text in conversations, over people's heads, in the message box and on item counts.
+    bool larger_fonts = false;
     int auto_quick_save = 0;
     bool enable_high_resolution_stencil = true;
     // Maximum number of columns in inventory and loot windows
