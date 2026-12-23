@@ -1,0 +1,24 @@
+#include "define_lite.h"
+#include "sfall.h"
+
+procedure start begin
+    if (game_loaded) then begin
+        add_global_timer_event(100, 1);
+        add_global_timer_event(get_sfall_global_int("TmOrdDue") - game_time, 4);
+        set_global_script_repeat(1);
+    end else if (get_sfall_global_int("TmOrdRun")) then begin
+        set_global_script_repeat(0);
+        variable order := get_sfall_global_int("TmOrdSeq");
+        if (order == 1245) then begin
+            debug_msg("PASS: global timer order, tie, scheduling, cancellation, and repeat timing");
+        end else begin
+            debug_msg("FAIL: global timer order before repeat was " + order + ", expected 1245");
+        end
+        signal_close_game;
+    end
+end
+
+procedure timed_event_p_proc begin
+    set_sfall_global("TmOrdSeq", get_sfall_global_int("TmOrdSeq") * 10 + fixed_param);
+    if (fixed_param == 1) then add_global_timer_event(0, 5);
+end

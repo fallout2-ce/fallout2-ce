@@ -15,6 +15,7 @@
 #include "proto.h"
 #include "proto_instance.h"
 #include "scripts.h"
+#include "sfall_global_scripts.h"
 
 namespace fallout {
 
@@ -365,6 +366,7 @@ bool queueHasEvent(Object* owner, EventType eventType)
 int queueProcessEvents()
 {
     unsigned int time = gameTimeGetTime();
+    sfall_gl_scr_execute_due_timers(time);
     // TODO: this is 0 or 1, but in some cases -1. Probably needs to be bool.
     int stopProcess = 0;
 
@@ -448,6 +450,11 @@ void queueClearByEventType(EventType eventType, QueueEventHandler* fn)
 // 0x4A2808 queue_next_time
 unsigned int queueGetNextEventTime()
 {
+    const auto scriptTimerTime = sfall_gl_scr_next_timer_time();
+    if (scriptTimerTime && (gQueueListHead == nullptr || *scriptTimerTime < gQueueListHead->time)) {
+        return *scriptTimerTime;
+    }
+
     if (gQueueListHead == nullptr) {
         return 0;
     }
@@ -558,7 +565,7 @@ void _queue_leaving_map()
 // 0x4A294C queue_is_empty
 bool queueIsEmpty()
 {
-    return gQueueListHead == nullptr;
+    return gQueueListHead == nullptr && !sfall_gl_scr_next_timer_time().has_value();
 }
 
 // 0x4A295C queue_find_first

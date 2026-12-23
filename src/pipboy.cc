@@ -2535,7 +2535,8 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
         }
     }
 
-    if (gameTimeGetTime() > queueGetNextEventTime()) {
+    const unsigned int nextEventTime = queueGetNextEventTime();
+    if (nextEventTime != 0 && gameTimeGetTime() >= nextEventTime) {
         if (queueProcessEvents()) {
             debugPrint("PIPBOY: Returning from Queue trigger...\n");
             _proc_bail_flag = 1;
