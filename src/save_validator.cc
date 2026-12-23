@@ -61,7 +61,8 @@ void SaveValidator::recordIssue(SaveValidationSeverity severity, const char* sec
         _warningCount++;
     }
 
-    if (_issues.size() < kMaxStoredIssues) {
+    // Errors get their own budget so a fatal error after many warnings is still reported.
+    if (_issues.size() < kMaxStoredIssues || (severity == SaveValidationSeverity::Error && _errorCount <= kMaxStoredIssues)) {
         _issues.push_back(SaveValidationIssue { severity, safeSection, buffer });
     }
 }
