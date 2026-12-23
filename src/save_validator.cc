@@ -17,8 +17,15 @@ namespace fallout {
 namespace {
 
     // LargeDialog fits 6 lines total (1 title + up to 5 body lines).
+    // Issues kept in memory for the report. Totals are still counted beyond
+    // this and everything is logged via debugPrint; 256 bounds memory use if
+    // a badly corrupted save produces thousands of warnings.
     constexpr size_t kMaxStoredIssues = 256;
+    // LargeDialog shows 6 text lines: 1 title + 5 body. We use 4 body lines so
+    // long lines that word-wrap still fit; the last slot becomes "... and N more".
     constexpr size_t kMaxDialogBodyLines = 4;
+    // Longer lines are truncated with "..." so each item fits roughly one or
+    // two lines of the dialog font instead of wrapping off the box.
     constexpr size_t kMaxDialogLineChars = 48;
 
     bool gValidatorActive = false;

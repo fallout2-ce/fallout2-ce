@@ -982,6 +982,9 @@ static int mapLoad(File* stream)
 
 #ifdef FALLOUT_VALIDATE_SAVES
     {
+        // Map global/local var counts come from the map header and drive allocations.
+        // Real maps use at most a few hundred vars; 100000 (~400 KB) is a generous
+        // cap that rejects corrupted headers before a huge allocation.
         constexpr int kMaxMapVars = 100000;
         if (gMapHeader.globalVariablesCount > kMaxMapVars) {
             saveValidatorError("map", "invalid global vars count %d", gMapHeader.globalVariablesCount);

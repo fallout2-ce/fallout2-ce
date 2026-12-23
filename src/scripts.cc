@@ -2487,6 +2487,8 @@ int scriptLoadAll(File* stream)
         }
 
 #ifdef FALLOUT_VALIDATE_SAVES
+        // Scripts per type on a map. Real maps have up to a few hundred; 100000
+        // rejects corrupted counts before allocating thousands of extents.
         constexpr int kMaxScriptsPerType = 100000;
         if (scriptsCount < 0 || scriptsCount > kMaxScriptsPerType) {
             saveValidatorError("scripts", "invalid script count %d", scriptsCount);

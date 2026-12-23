@@ -1898,6 +1898,8 @@ int wmWorldMap_load(File* stream)
     int numCities;
     if (fileReadInt32(stream, &numCities) == -1) return -1;
 #ifdef FALLOUT_VALIDATE_SAVES
+    // City count in the save. worldmap.txt defines ~50 areas (mods ~100-200);
+    // 10000 only rejects clearly corrupted values before the read loop.
     constexpr int kMaxWorldmapCities = 10000;
     if (numCities < 0 || numCities > kMaxWorldmapCities) {
         saveValidatorError("worldmap", "invalid city count %d", numCities);
@@ -1932,6 +1934,8 @@ int wmWorldMap_load(File* stream)
             return -1;
         }
 #ifdef FALLOUT_VALIDATE_SAVES
+        // Entrances per city. ENTRANCE_LIST_CAPACITY is small (tens); extra ones are
+        // read into a dummy, so 10000 only rejects clearly corrupted counts.
         constexpr int kMaxCityEntrances = 10000;
         if (entranceCount < 0 || entranceCount > kMaxCityEntrances) {
             saveValidatorError("worldmap", "invalid entrance count %d", entranceCount);
@@ -1963,6 +1967,8 @@ int wmWorldMap_load(File* stream)
     if (fileReadInt32(stream, &numHorizontalTiles) == -1) return -1;
 
 #ifdef FALLOUT_VALIDATE_SAVES
+    // Worldmap tiles. Vanilla has 20 (mods tens); extra ones are drained into a
+    // dummy, so 10000 only rejects clearly corrupted counts.
     constexpr int kMaxWorldmapTiles = 10000;
     if (numTiles < 0 || numTiles > kMaxWorldmapTiles) {
         saveValidatorError("worldmap", "invalid tile count %d", numTiles);
@@ -1993,6 +1999,8 @@ int wmWorldMap_load(File* stream)
     int numCounters;
     if (fileReadInt32(stream, &numCounters) == -1) return -1;
 #ifdef FALLOUT_VALIDATE_SAVES
+    // Encounter counters = tables x entries (vanilla a few thousand at most);
+    // 100000 only rejects clearly corrupted counts.
     constexpr int kMaxEncounterCounters = 100000;
     if (numCounters < 0 || numCounters > kMaxEncounterCounters) {
         saveValidatorError("worldmap", "invalid counter count %d", numCounters);

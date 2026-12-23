@@ -543,6 +543,9 @@ static int objectLoadAllInternal(File* stream)
     }
 
 #ifdef FALLOUT_VALIDATE_SAVES
+    // Total objects stored in a map file. Real maps hold a few thousand at most;
+    // 100000 leaves huge headroom for mods while rejecting garbage counts that
+    // would trigger a giant gObjectFids allocation.
     constexpr int kMaxMapObjects = 100000;
     if (objectCount < 0 || objectCount > kMaxMapObjects) {
         saveValidatorError("object", "invalid map object count %d", objectCount);
@@ -646,6 +649,9 @@ static int objectLoadAllInternal(File* stream)
 
             Inventory* inventory = &(objectListNode->obj->data.inventory);
 #ifdef FALLOUT_VALIDATE_SAVES
+            // Inventory capacity is used directly as an allocation size. Real
+            // inventories hold tens to hundreds of stacks; 100000 rejects corrupted
+            // values before a huge malloc or out-of-bounds item reads.
             constexpr int kMaxInventoryCapacity = 100000;
             if (inventory->length < 0 || inventory->capacity < inventory->length || inventory->capacity > kMaxInventoryCapacity) {
                 saveValidatorError("object", "invalid inventory len=%d cap=%d", inventory->length, inventory->capacity);
@@ -3714,6 +3720,9 @@ static int _obj_save_obj(File* stream, Object* object)
 static int _obj_load_obj(File* stream, Object** objectPtr, MapElevation elevation, Object* owner)
 {
 #ifdef FALLOUT_VALIDATE_SAVES
+    // _obj_load_obj recurses into containers (bag in a locker in a critter).
+    // Real nesting is 2-3 levels; 64 stops corrupted/cyclic data from
+    // overflowing the (small, Asyncify) stack while staying far above real use.
     constexpr int kMaxContainerDepth = 64;
     static int sObjLoadDepth = 0;
     struct DepthGuard {
@@ -3779,6 +3788,9 @@ static int _obj_load_obj(File* stream, Object** objectPtr, MapElevation elevatio
 
     Inventory* inventory = &(obj->data.inventory);
 #ifdef FALLOUT_VALIDATE_SAVES
+    // Inventory capacity is used directly as an allocation size. Real
+    // inventories hold tens to hundreds of stacks; 100000 rejects corrupted
+    // values before a huge malloc or out-of-bounds item reads.
     constexpr int kMaxInventoryCapacity = 100000;
     if (inventory->length < 0 || (inventory->length > 0 && (inventory->capacity < inventory->length || inventory->capacity > kMaxInventoryCapacity))) {
         saveValidatorError("object", "invalid container len=%d cap=%d", inventory->length, inventory->capacity);

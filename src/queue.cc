@@ -106,6 +106,8 @@ int queueLoad(File* stream)
         return -1;
     }
 #ifdef FALLOUT_VALIDATE_SAVES
+    // Timed events (drugs, scripts, radiation...). A real save has tens to a few
+    // hundred; 100000 rejects garbage counts before allocating nodes in a loop.
     constexpr int kMaxQueueEvents = 100000;
     if (count < 0 || count > kMaxQueueEvents) {
         saveValidatorError("queue", "invalid event count %d", count);

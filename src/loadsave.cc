@@ -2906,6 +2906,9 @@ static int _SlotMap2Game(File* stream)
     }
 
 #ifdef FALLOUT_VALIDATE_SAVES
+    // One entry per visited map (*.SAV). Vanilla has ~160 maps and big mods a few
+    // hundred, so 4096 is far above any real save but catches garbage/negative
+    // counts before we loop decompressing thousands of bogus files.
     constexpr int kMaxSavedMapFiles = 4096;
     if (fileNameListLength < 0 || fileNameListLength > kMaxSavedMapFiles) {
         saveValidatorError("maps", "invalid map file count %d", fileNameListLength);
