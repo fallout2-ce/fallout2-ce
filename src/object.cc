@@ -624,6 +624,9 @@ static int objectLoadAllInternal(File* stream)
                     InventoryItem* inventoryItem = &(inventory->items[inventoryItemIndex]);
                     if (fileReadInt32(stream, &(inventoryItem->quantity)) != 0) {
                         debugPrint("Error loading inventory\n");
+                        // Keep only the slots that were fully loaded so later
+                        // cleanup never touches an uninitialized item pointer.
+                        inventory->length = inventoryItemIndex;
                         return -1;
                     }
 
@@ -639,7 +642,11 @@ static int objectLoadAllInternal(File* stream)
                             return -1;
                         }
                     } else {
-                        if (_obj_load_obj(stream, &(inventoryItem->item), elevation, objectListNode->obj) == -1) {
+                        // _obj_load_obj returns -2 (not -1) for an invalid art fid
+                        // and leaves inventoryItem->item unset, so treat any
+                        // non-zero result as failure.
+                        if (_obj_load_obj(stream, &(inventoryItem->item), elevation, objectListNode->obj) != 0) {
+                            inventory->length = inventoryItemIndex;
                             return -1;
                         }
                     }
@@ -3690,6 +3697,7 @@ static int _obj_load_obj(File* stream, Object** objectPtr, MapElevation elevatio
         debugPrint("\nError: invalid object art fid: %u\n", obj->fid);
         // NOTE: Uninline.
         objectDeallocate(&obj);
+        *objectPtr = nullptr;
         return -2;
     }
 
@@ -3717,10 +3725,14 @@ static int _obj_load_obj(File* stream, Object** objectPtr, MapElevation elevatio
     for (int inventoryItemIndex = 0; inventoryItemIndex < inventory->length; inventoryItemIndex++) {
         InventoryItem* inventoryItem = &(inventoryItems[inventoryItemIndex]);
         if (fileReadInt32(stream, &(inventoryItem->quantity)) != 0) {
+            inventory->length = inventoryItemIndex;
+            *objectPtr = nullptr;
             return -1;
         }
 
         if (_obj_load_obj(stream, &(inventoryItem->item), elevation, obj) != 0) {
+            inventory->length = inventoryItemIndex;
+            *objectPtr = nullptr;
             return -1;
         }
     }
