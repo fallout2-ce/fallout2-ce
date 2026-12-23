@@ -110,7 +110,7 @@ int queueLoad(File* stream)
     // hundred; 100000 rejects garbage counts before allocating nodes in a loop.
     constexpr int kMaxQueueEvents = 100000;
     if (count < 0 || count > kMaxQueueEvents) {
-        saveValidatorError("queue", "invalid event count %d", count);
+        gSaveValidator.error("queue", "invalid event count %d", count);
         return -1;
     }
 #endif
@@ -142,7 +142,7 @@ int queueLoad(File* stream)
 
         if (queueListNode->type < EVENT_TYPE_FIRST || queueListNode->type >= EVENT_TYPE_COUNT) {
 #ifdef FALLOUT_VALIDATE_SAVES
-            saveValidatorError("queue", "invalid event type %d", static_cast<int>(queueListNode->type));
+            gSaveValidator.error("queue", "invalid event type %d", static_cast<int>(queueListNode->type));
 #endif
             internal_free(queueListNode);
             rc = -1;
@@ -202,7 +202,7 @@ int queueLoad(File* stream)
             break;
         }
         if (ownerRequired && queueListNode->owner == nullptr) {
-            saveValidatorWarn("queue", "dropped event type %d with null owner", static_cast<int>(queueListNode->type));
+            gSaveValidator.warn("queue", "dropped event type %d with null owner", static_cast<int>(queueListNode->type));
             if (eventTypeDescription->freeProc != nullptr) {
                 eventTypeDescription->freeProc(queueListNode->data);
             }

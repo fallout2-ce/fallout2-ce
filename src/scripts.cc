@@ -1225,7 +1225,7 @@ int scriptEventRead(File* stream, void** dataPtr)
     if (scriptEvent->sid != -1) {
         ScriptType scriptType = scriptTypeFromSid(scriptEvent->sid);
         if (scriptType < SCRIPT_TYPE_FIRST || scriptType >= SCRIPT_TYPE_COUNT) {
-            saveValidatorWarn("scripts", "invalid event sid 0x%x -> -1", scriptEvent->sid);
+            gSaveValidator.warn("scripts", "invalid event sid 0x%x -> -1", scriptEvent->sid);
             scriptEvent->sid = -1;
         }
     }
@@ -2366,7 +2366,7 @@ static int scriptRead(Script* scr, File* stream)
     if (scr->sid != -1) {
         ScriptType scriptType = scriptTypeFromSid(scr->sid);
         if (scriptType < SCRIPT_TYPE_FIRST || scriptType >= SCRIPT_TYPE_COUNT) {
-            saveValidatorWarn("scripts", "invalid script sid 0x%x -> -1", scr->sid);
+            gSaveValidator.warn("scripts", "invalid script sid 0x%x -> -1", scr->sid);
             scr->sid = -1;
         }
     }
@@ -2376,7 +2376,7 @@ static int scriptRead(Script* scr, File* stream)
             || scr->localVarsOffset < 0
             || scr->localVarsOffset > gMapLocalVarsLength
             || scr->localVarsCount > gMapLocalVarsLength - scr->localVarsOffset) {
-            saveValidatorWarn("scripts", "invalid localVars off=%d cnt=%d (max %d) -> 0",
+            gSaveValidator.warn("scripts", "invalid localVars off=%d cnt=%d (max %d) -> 0",
                 scr->localVarsOffset, scr->localVarsCount, gMapLocalVarsLength);
             scr->localVarsOffset = 0;
             scr->localVarsCount = 0;
@@ -2491,7 +2491,7 @@ int scriptLoadAll(File* stream)
         // rejects corrupted counts before allocating thousands of extents.
         constexpr int kMaxScriptsPerType = 100000;
         if (scriptsCount < 0 || scriptsCount > kMaxScriptsPerType) {
-            saveValidatorError("scripts", "invalid script count %d", scriptsCount);
+            gSaveValidator.error("scripts", "invalid script count %d", scriptsCount);
             goto cleanup;
         }
 #endif

@@ -454,21 +454,21 @@ int objectRead(Object* obj, File* stream)
 
 #ifdef FALLOUT_VALIDATE_SAVES
     if (obj->tile != -1 && !hexGridTileIsValid(obj->tile)) {
-        saveValidatorWarn("object", "invalid tile %d -> -1", obj->tile);
+        gSaveValidator.warn("object", "invalid tile %d -> -1", obj->tile);
         obj->tile = -1;
     }
     if (!elevationIsValid(obj->elevation)) {
-        saveValidatorWarn("object", "invalid elevation %d -> 0", static_cast<int>(obj->elevation));
+        gSaveValidator.warn("object", "invalid elevation %d -> 0", static_cast<int>(obj->elevation));
         obj->elevation = ELEVATION_FIRST;
     }
     if (!rotationIsValid(obj->rotation)) {
-        saveValidatorWarn("object", "invalid rotation %d -> 0", static_cast<int>(obj->rotation));
+        gSaveValidator.warn("object", "invalid rotation %d -> 0", static_cast<int>(obj->rotation));
         obj->rotation = ROTATION_NE;
     }
     if (obj->sid != -1) {
         ScriptType scriptType = scriptTypeFromSid(obj->sid);
         if (scriptType < SCRIPT_TYPE_FIRST || scriptType >= SCRIPT_TYPE_COUNT) {
-            saveValidatorWarn("object", "invalid sid 0x%x -> -1", obj->sid);
+            gSaveValidator.warn("object", "invalid sid 0x%x -> -1", obj->sid);
             obj->sid = -1;
         }
     }
@@ -548,7 +548,7 @@ static int objectLoadAllInternal(File* stream)
     // would trigger a giant gObjectFids allocation.
     constexpr int kMaxMapObjects = 100000;
     if (objectCount < 0 || objectCount > kMaxMapObjects) {
-        saveValidatorError("object", "invalid map object count %d", objectCount);
+        gSaveValidator.error("object", "invalid map object count %d", objectCount);
         return -1;
     }
 #endif
@@ -654,7 +654,7 @@ static int objectLoadAllInternal(File* stream)
             // values before a huge malloc or out-of-bounds item reads.
             constexpr int kMaxInventoryCapacity = 100000;
             if (inventory->length < 0 || inventory->capacity < inventory->length || inventory->capacity > kMaxInventoryCapacity) {
-                saveValidatorError("object", "invalid inventory len=%d cap=%d", inventory->length, inventory->capacity);
+                gSaveValidator.error("object", "invalid inventory len=%d cap=%d", inventory->length, inventory->capacity);
                 inventory->length = 0;
                 inventory->capacity = 0;
                 inventory->items = nullptr;
@@ -688,8 +688,8 @@ static int objectLoadAllInternal(File* stream)
                     } else {
 #ifdef FALLOUT_VALIDATE_SAVES
                         if (_obj_load_obj(stream, &(inventoryItem->item), elevation, objectListNode->obj) != 0) {
-                            if (!saveValidatorHasErrors()) {
-                                saveValidatorError("object", "failed to load inventory item");
+                            if (!gSaveValidator.hasErrors()) {
+                                gSaveValidator.error("object", "failed to load inventory item");
                             }
                             return -1;
                         }
@@ -3739,7 +3739,7 @@ static int _obj_load_obj(File* stream, Object** objectPtr, MapElevation elevatio
     } depthGuard(sObjLoadDepth);
 
     if (sObjLoadDepth > kMaxContainerDepth) {
-        saveValidatorError("object", "container nesting exceeds %d", kMaxContainerDepth);
+        gSaveValidator.error("object", "container nesting exceeds %d", kMaxContainerDepth);
         *objectPtr = nullptr;
         return -1;
     }
@@ -3770,7 +3770,7 @@ static int _obj_load_obj(File* stream, Object** objectPtr, MapElevation elevatio
     if (!FrmId(obj).exist()) {
         debugPrint("\nError: invalid object art fid: %u\n", obj->fid);
 #ifdef FALLOUT_VALIDATE_SAVES
-        saveValidatorError("object", "invalid art fid %u", obj->fid);
+        gSaveValidator.error("object", "invalid art fid %u", obj->fid);
         *objectPtr = nullptr;
 #endif
         // NOTE: Uninline.
@@ -3793,7 +3793,7 @@ static int _obj_load_obj(File* stream, Object** objectPtr, MapElevation elevatio
     // values before a huge malloc or out-of-bounds item reads.
     constexpr int kMaxInventoryCapacity = 100000;
     if (inventory->length < 0 || (inventory->length > 0 && (inventory->capacity < inventory->length || inventory->capacity > kMaxInventoryCapacity))) {
-        saveValidatorError("object", "invalid container len=%d cap=%d", inventory->length, inventory->capacity);
+        gSaveValidator.error("object", "invalid container len=%d cap=%d", inventory->length, inventory->capacity);
         inventory->length = 0;
         inventory->capacity = 0;
         inventory->items = nullptr;

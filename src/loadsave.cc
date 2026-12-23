@@ -1140,8 +1140,8 @@ int lsgLoadGame(LoadSaveMode mode)
         if (lsgLoadGameInSlot(_slot_cursor) != -1) {
             gameMouseSetCursor(MOUSE_CURSOR_ARROW);
 #ifdef FALLOUT_VALIDATE_SAVES
-            if (saveValidatorHasWarnings()) {
-                saveValidatorShowReport();
+            if (gSaveValidator.hasWarnings()) {
+                gSaveValidator.showReport();
             }
 #endif
             return 1;
@@ -1163,8 +1163,8 @@ int lsgLoadGame(LoadSaveMode mode)
         stringCopy(_str0, getmsg(&gLoadSaveMessageList, &messageListItem, 134));
         stringCopy(_str1, getmsg(&gLoadSaveMessageList, &messageListItem, 135));
 #ifdef FALLOUT_VALIDATE_SAVES
-        if (saveValidatorHasErrors()) {
-            saveValidatorShowReport();
+        if (gSaveValidator.hasErrors()) {
+            gSaveValidator.showReport();
         } else {
             showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
         }
@@ -1587,8 +1587,8 @@ int lsgLoadGame(LoadSaveMode mode)
                     stringCopy(_str0, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 134));
                     stringCopy(_str1, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 135));
 #ifdef FALLOUT_VALIDATE_SAVES
-                    if (saveValidatorHasErrors()) {
-                        saveValidatorShowReport();
+                    if (gSaveValidator.hasErrors()) {
+                        gSaveValidator.showReport();
                     } else {
                         showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                     }
@@ -1600,9 +1600,9 @@ int lsgLoadGame(LoadSaveMode mode)
                     rc = -1;
                 }
 #ifdef FALLOUT_VALIDATE_SAVES
-                else if (saveValidatorHasWarnings()) {
+                else if (gSaveValidator.hasWarnings()) {
                     gameMouseSetCursor(MOUSE_CURSOR_ARROW);
-                    saveValidatorShowReport();
+                    gSaveValidator.showReport();
                 }
 #endif
                 break;
@@ -2070,7 +2070,7 @@ static int lsgLoadGameInSlot(int slot)
     _loadingGame = true;
 
 #ifdef FALLOUT_VALIDATE_SAVES
-    saveValidatorBegin();
+    gSaveValidator.begin();
 #endif
 
     if (isInCombat()) {
@@ -2089,8 +2089,8 @@ static int lsgLoadGameInSlot(int slot)
     if (_flptr == nullptr) {
         debugPrint("\nLOADSAVE: ** Error opening load game file for reading! **\n");
 #ifdef FALLOUT_VALIDATE_SAVES
-        saveValidatorError("loadsave", "cannot open SAVE.DAT");
-        saveValidatorEnd();
+        gSaveValidator.error("loadsave", "cannot open SAVE.DAT");
+        gSaveValidator.end();
 #endif
         _loadingGame = false;
         return -1;
@@ -2100,10 +2100,10 @@ static int lsgLoadGameInSlot(int slot)
     if (lsgLoadHeaderInSlot(slot) == -1) {
         debugPrint("\nLOADSAVE: ** Error reading save  game header! **\n");
 #ifdef FALLOUT_VALIDATE_SAVES
-        if (!saveValidatorHasErrors()) {
-            saveValidatorError("header", "failed to read save header");
+        if (!gSaveValidator.hasErrors()) {
+            gSaveValidator.error("header", "failed to read save header");
         }
-        saveValidatorEnd();
+        gSaveValidator.end();
 #endif
         fileClose(_flptr);
         gameReset();
@@ -2122,17 +2122,17 @@ static int lsgLoadGameInSlot(int slot)
         LoadGameHandler* handler = _master_load_list[index];
         if (handler(_flptr) == -1
 #ifdef FALLOUT_VALIDATE_SAVES
-            || saveValidatorHasErrors()
+            || gSaveValidator.hasErrors()
 #endif
         ) {
             debugPrint("\nLOADSAVE: ** Error reading load function #%d data! **\n", index);
             int v12 = fileTell(_flptr);
             debugPrint("LOADSAVE: Load function #%d data size read: %ld bytes.\n", index, fileTell(_flptr) - pos);
 #ifdef FALLOUT_VALIDATE_SAVES
-            if (!saveValidatorHasErrors()) {
-                saveValidatorError("loadsave", "handler #%d failed at offset %ld", index, pos);
+            if (!gSaveValidator.hasErrors()) {
+                gSaveValidator.error("loadsave", "handler #%d failed at offset %ld", index, pos);
             }
-            saveValidatorEnd();
+            gSaveValidator.end();
 #endif
             fileClose(_flptr);
             gameReset();
@@ -2150,7 +2150,7 @@ static int lsgLoadGameInSlot(int slot)
     long endPos = fileTell(_flptr);
     long fileSize = fileGetSize(_flptr);
     if (endPos >= 0 && fileSize >= 0 && endPos < fileSize) {
-        saveValidatorWarn("loadsave", "%ld trailing unread bytes in SAVE.DAT", fileSize - endPos);
+        gSaveValidator.warn("loadsave", "%ld trailing unread bytes in SAVE.DAT", fileSize - endPos);
     }
 #endif
     debugPrint("LOADSAVE: Total load data read: %ld bytes.\n", fileTell(_flptr));
@@ -2166,10 +2166,10 @@ static int lsgLoadGameInSlot(int slot)
         fileClose(_flptr);
         if (!loaded) {
 #ifdef FALLOUT_VALIDATE_SAVES
-            if (!saveValidatorHasErrors()) {
-                saveValidatorError("sfall", "failed to load sfallgv.sav");
+            if (!gSaveValidator.hasErrors()) {
+                gSaveValidator.error("sfall", "failed to load sfallgv.sav");
             }
-            saveValidatorEnd();
+            gSaveValidator.end();
             gameReset();
             _loadingGame = false;
 #endif
@@ -2208,7 +2208,7 @@ static int lsgLoadGameInSlot(int slot)
     gGameLoaded = true;
 
 #ifdef FALLOUT_VALIDATE_SAVES
-    saveValidatorEnd();
+    gSaveValidator.end();
 #endif
 
     return 0;
@@ -2410,12 +2410,12 @@ static int lsgLoadHeaderInSlot(int slot)
     ptr->fileName[sizeof(ptr->fileName) - 1] = '\0';
 
     if (!elevationIsValid(ptr->elevation)) {
-        saveValidatorWarn("header", "invalid elevation %d -> 0", static_cast<int>(ptr->elevation));
+        gSaveValidator.warn("header", "invalid elevation %d -> 0", static_cast<int>(ptr->elevation));
         ptr->elevation = ELEVATION_FIRST;
     }
 
     if (ptr->map < MAP_FIRST) {
-        saveValidatorWarn("header", "invalid map %d -> 0", static_cast<int>(ptr->map));
+        gSaveValidator.warn("header", "invalid map %d -> 0", static_cast<int>(ptr->map));
         ptr->map = MAP_FIRST;
     }
 #endif
@@ -2911,7 +2911,7 @@ static int _SlotMap2Game(File* stream)
     // counts before we loop decompressing thousands of bogus files.
     constexpr int kMaxSavedMapFiles = 4096;
     if (fileNameListLength < 0 || fileNameListLength > kMaxSavedMapFiles) {
-        saveValidatorError("maps", "invalid map file count %d", fileNameListLength);
+        gSaveValidator.error("maps", "invalid map file count %d", fileNameListLength);
         return -1;
     }
 #endif

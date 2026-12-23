@@ -697,7 +697,7 @@ int partyMembersLoad(File* stream)
 #ifdef FALLOUT_VALIDATE_SAVES
     const int maxPartyMembers = static_cast<int>(std::min(partyMemberObjectIds.size(), gPartyMembers.size()));
     if (gPartyMembersLength < 0 || gPartyMembersLength > maxPartyMembers) {
-        saveValidatorError("party", "invalid party size %d (max %d)", gPartyMembersLength, maxPartyMembers);
+        gSaveValidator.error("party", "invalid party size %d (max %d)", gPartyMembersLength, maxPartyMembers);
         gPartyMembersLength = 0;
         return -1;
     }

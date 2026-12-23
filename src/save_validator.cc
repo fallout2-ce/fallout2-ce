@@ -16,7 +16,6 @@ namespace fallout {
 
 namespace {
 
-    // LargeDialog fits 6 lines total (1 title + up to 5 body lines).
     // Issues kept in memory for the report. Totals are still counted beyond
     // this and everything is logged via debugPrint; 256 bounds memory use if
     // a badly corrupted save produces thousands of warnings.
@@ -27,35 +26,6 @@ namespace {
     // Longer lines are truncated with "..." so each item fits roughly one or
     // two lines of the dialog font instead of wrapping off the box.
     constexpr size_t kMaxDialogLineChars = 48;
-
-    bool gValidatorActive = false;
-    size_t gWarningCount = 0;
-    size_t gErrorCount = 0;
-    std::vector<SaveValidationIssue> gIssues;
-
-    void recordIssue(SaveValidationSeverity severity, const char* section, const char* fmt, va_list args)
-    {
-        char buffer[512];
-        vsnprintf(buffer, sizeof(buffer), fmt, args);
-
-        const char* safeSection = (section != nullptr && section[0] != '\0') ? section : "save";
-        const char* severityLabel = (severity == SaveValidationSeverity::Error) ? "ERROR" : "WARN";
-        debugPrint("\nSAVE_VALIDATOR [%s] %s: %s\n", severityLabel, safeSection, buffer);
-
-        if (!gValidatorActive) {
-            return;
-        }
-
-        if (severity == SaveValidationSeverity::Error) {
-            gErrorCount++;
-        } else {
-            gWarningCount++;
-        }
-
-        if (gIssues.size() < kMaxStoredIssues) {
-            gIssues.push_back(SaveValidationIssue { severity, safeSection, buffer });
-        }
-    }
 
     std::string formatIssueLine(const SaveValidationIssue& issue)
     {
@@ -69,25 +39,51 @@ namespace {
 
 } // namespace
 
-void saveValidatorBegin()
+SaveValidator gSaveValidator;
+
+void SaveValidator::recordIssue(SaveValidationSeverity severity, const char* section, const char* fmt, va_list args)
 {
-    gIssues.clear();
-    gWarningCount = 0;
-    gErrorCount = 0;
-    gValidatorActive = true;
+    char buffer[512];
+    vsnprintf(buffer, sizeof(buffer), fmt, args);
+
+    const char* safeSection = (section != nullptr && section[0] != '\0') ? section : "save";
+    const char* severityLabel = (severity == SaveValidationSeverity::Error) ? "ERROR" : "WARN";
+    debugPrint("\nSAVE_VALIDATOR [%s] %s: %s\n", severityLabel, safeSection, buffer);
+
+    if (!_active) {
+        return;
+    }
+
+    if (severity == SaveValidationSeverity::Error) {
+        _errorCount++;
+    } else {
+        _warningCount++;
+    }
+
+    if (_issues.size() < kMaxStoredIssues) {
+        _issues.push_back(SaveValidationIssue { severity, safeSection, buffer });
+    }
 }
 
-void saveValidatorEnd()
+void SaveValidator::begin()
 {
-    gValidatorActive = false;
+    _issues.clear();
+    _warningCount = 0;
+    _errorCount = 0;
+    _active = true;
 }
 
-bool saveValidatorIsActive()
+void SaveValidator::end()
 {
-    return gValidatorActive;
+    _active = false;
 }
 
-void saveValidatorWarn(const char* section, const char* fmt, ...)
+bool SaveValidator::isActive() const
+{
+    return _active;
+}
+
+void SaveValidator::warn(const char* section, const char* fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
@@ -95,7 +91,7 @@ void saveValidatorWarn(const char* section, const char* fmt, ...)
     va_end(args);
 }
 
-void saveValidatorError(const char* section, const char* fmt, ...)
+void SaveValidator::error(const char* section, const char* fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
@@ -103,58 +99,58 @@ void saveValidatorError(const char* section, const char* fmt, ...)
     va_end(args);
 }
 
-bool saveValidatorHasWarnings()
+bool SaveValidator::hasWarnings() const
 {
-    return gWarningCount > 0;
+    return _warningCount > 0;
 }
 
-bool saveValidatorHasErrors()
+bool SaveValidator::hasErrors() const
 {
-    return gErrorCount > 0;
+    return _errorCount > 0;
 }
 
-size_t saveValidatorWarningCount()
+size_t SaveValidator::warningCount() const
 {
-    return gWarningCount;
+    return _warningCount;
 }
 
-size_t saveValidatorErrorCount()
+size_t SaveValidator::errorCount() const
 {
-    return gErrorCount;
+    return _errorCount;
 }
 
-const std::vector<SaveValidationIssue>& saveValidatorGetIssues()
+const std::vector<SaveValidationIssue>& SaveValidator::issues() const
 {
-    return gIssues;
+    return _issues;
 }
 
-SaveValidationReport saveValidatorBuildReport()
+SaveValidationReport SaveValidator::buildReport() const
 {
     SaveValidationReport report;
 
-    const bool hasErrors = (gErrorCount > 0);
-    const size_t totalCount = gErrorCount + gWarningCount;
+    const bool hasErrors = (_errorCount > 0);
+    const size_t totalCount = _errorCount + _warningCount;
     if (totalCount == 0) {
         return report;
     }
 
     char titleBuf[128];
     if (hasErrors) {
-        snprintf(titleBuf, sizeof(titleBuf), "Save error (%zu) - load aborted", gErrorCount);
+        snprintf(titleBuf, sizeof(titleBuf), "Save error (%zu) - load aborted", _errorCount);
     } else {
-        snprintf(titleBuf, sizeof(titleBuf), "Save repaired (%zu warning%s)", gWarningCount, gWarningCount == 1 ? "" : "s");
+        snprintf(titleBuf, sizeof(titleBuf), "Save repaired (%zu warning%s)", _warningCount, _warningCount == 1 ? "" : "s");
     }
     report.title = titleBuf;
 
     // Collect issues prioritizing fatal errors when load was aborted.
     std::vector<const SaveValidationIssue*> ordered;
-    ordered.reserve(gIssues.size());
-    for (const SaveValidationIssue& issue : gIssues) {
+    ordered.reserve(_issues.size());
+    for (const SaveValidationIssue& issue : _issues) {
         if (hasErrors && issue.severity == SaveValidationSeverity::Error) {
             ordered.push_back(&issue);
         }
     }
-    for (const SaveValidationIssue& issue : gIssues) {
+    for (const SaveValidationIssue& issue : _issues) {
         if (!hasErrors || issue.severity == SaveValidationSeverity::Warning) {
             ordered.push_back(&issue);
         }
@@ -175,9 +171,9 @@ SaveValidationReport saveValidatorBuildReport()
     return report;
 }
 
-void saveValidatorShowReport()
+void SaveValidator::showReport() const
 {
-    SaveValidationReport report = saveValidatorBuildReport();
+    SaveValidationReport report = buildReport();
     if (report.title.empty()) {
         return;
     }

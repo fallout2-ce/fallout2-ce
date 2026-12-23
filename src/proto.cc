@@ -583,7 +583,7 @@ static int objectCritterCombatDataRead(CritterCombatData* data, File* stream)
 
 #ifdef FALLOUT_VALIDATE_SAVES
     if (!aiPacketExists(data->aiPacket)) {
-        saveValidatorWarn("proto", "invalid aiPacket %d -> 0", data->aiPacket);
+        gSaveValidator.warn("proto", "invalid aiPacket %d -> 0", data->aiPacket);
         data->aiPacket = 0;
     }
 #endif

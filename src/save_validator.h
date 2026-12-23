@@ -3,6 +3,7 @@
 
 #ifdef FALLOUT_VALIDATE_SAVES
 
+#include <cstdarg>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -25,25 +26,41 @@ struct SaveValidationReport {
     std::vector<std::string> lines;
 };
 
-void saveValidatorBegin();
-void saveValidatorEnd();
-bool saveValidatorIsActive();
+// Collects problems found while loading a save game. Repairable problems are
+// warnings (the value is fixed and loading continues), unrepairable ones are
+// errors (loading is aborted). A session spans one lsgLoadGameInSlot call.
+class SaveValidator {
+public:
+    void begin();
+    void end();
+    bool isActive() const;
 
-void saveValidatorWarn(const char* section, const char* fmt, ...);
-void saveValidatorError(const char* section, const char* fmt, ...);
+    void warn(const char* section, const char* fmt, ...);
+    void error(const char* section, const char* fmt, ...);
 
-bool saveValidatorHasWarnings();
-bool saveValidatorHasErrors();
-size_t saveValidatorWarningCount();
-size_t saveValidatorErrorCount();
-const std::vector<SaveValidationIssue>& saveValidatorGetIssues();
+    bool hasWarnings() const;
+    bool hasErrors() const;
+    size_t warningCount() const;
+    size_t errorCount() const;
+    const std::vector<SaveValidationIssue>& issues() const;
 
-// Formats a concise summary suitable for the in-game Large dialog box.
-SaveValidationReport saveValidatorBuildReport();
+    // Formats a concise summary suitable for the in-game Large dialog box.
+    SaveValidationReport buildReport() const;
 
-// Displays an in-game dialog box summarizing fatal errors (if any) or
-// repaired warnings (if any).
-void saveValidatorShowReport();
+    // Displays an in-game dialog box summarizing fatal errors (if any) or
+    // repaired warnings (if any).
+    void showReport() const;
+
+private:
+    void recordIssue(SaveValidationSeverity severity, const char* section, const char* fmt, va_list args);
+
+    bool _active = false;
+    size_t _warningCount = 0;
+    size_t _errorCount = 0;
+    std::vector<SaveValidationIssue> _issues;
+};
+
+extern SaveValidator gSaveValidator;
 
 } // namespace fallout
 

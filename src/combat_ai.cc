@@ -645,27 +645,27 @@ static int aiPacketRead(File* stream, AiPacket* ai)
 
 #ifdef FALLOUT_VALIDATE_SAVES
     if (!areaAttackModeIsValid(ai->area_attack_mode)) {
-        saveValidatorWarn("ai", "invalid area_attack_mode %d -> default", static_cast<int>(ai->area_attack_mode));
+        gSaveValidator.warn("ai", "invalid area_attack_mode %d -> default", static_cast<int>(ai->area_attack_mode));
         ai->area_attack_mode = AREA_ATTACK_MODE_ALWAYS;
     }
     if (!bestWeaponIsValid(ai->best_weapon)) {
-        saveValidatorWarn("ai", "invalid best_weapon %d -> default", static_cast<int>(ai->best_weapon));
+        gSaveValidator.warn("ai", "invalid best_weapon %d -> default", static_cast<int>(ai->best_weapon));
         ai->best_weapon = BEST_WEAPON_NO_PREF;
     }
     if (!distanceModeIsValid(ai->distance)) {
-        saveValidatorWarn("ai", "invalid distance %d -> default", static_cast<int>(ai->distance));
+        gSaveValidator.warn("ai", "invalid distance %d -> default", static_cast<int>(ai->distance));
         ai->distance = DISTANCE_STAY_CLOSE;
     }
     if (!attackWhoIsValid(ai->attack_who)) {
-        saveValidatorWarn("ai", "invalid attack_who %d -> default", static_cast<int>(ai->attack_who));
+        gSaveValidator.warn("ai", "invalid attack_who %d -> default", static_cast<int>(ai->attack_who));
         ai->attack_who = ATTACK_WHO_WHOMEVER_ATTACKING_ME;
     }
     if (!chemUseIsValid(ai->chem_use)) {
-        saveValidatorWarn("ai", "invalid chem_use %d -> default", static_cast<int>(ai->chem_use));
+        gSaveValidator.warn("ai", "invalid chem_use %d -> default", static_cast<int>(ai->chem_use));
         ai->chem_use = CHEM_USE_CLEAN;
     }
     if (!runAwayModeIsValid(ai->run_away_mode)) {
-        saveValidatorWarn("ai", "invalid run_away_mode %d -> default", static_cast<int>(ai->run_away_mode));
+        gSaveValidator.warn("ai", "invalid run_away_mode %d -> default", static_cast<int>(ai->run_away_mode));
         ai->run_away_mode = RUN_AWAY_MODE_NONE;
     }
 #endif

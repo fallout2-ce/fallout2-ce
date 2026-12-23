@@ -3124,7 +3124,7 @@ int drugEffectEventRead(File* stream, void** dataPtr)
 #ifdef FALLOUT_VALIDATE_SAVES
     for (int index = 0; index < 3; index++) {
         if (drugEffectEvent->stats[index] != STAT_INVALID && !statIsValid(drugEffectEvent->stats[index])) {
-            saveValidatorWarn("queue", "invalid drug stat[%d]=%d -> -1", index, static_cast<int>(drugEffectEvent->stats[index]));
+            gSaveValidator.warn("queue", "invalid drug stat[%d]=%d -> -1", index, static_cast<int>(drugEffectEvent->stats[index]));
             drugEffectEvent->stats[index] = STAT_INVALID;
             drugEffectEvent->modifiers[index] = 0;
         }
@@ -3361,7 +3361,7 @@ int withdrawalEventRead(File* stream, void** dataPtr)
 
 #ifdef FALLOUT_VALIDATE_SAVES
     if (withdrawalEvent->perk != PERK_INVALID && !perkIsValid(withdrawalEvent->perk)) {
-        saveValidatorWarn("queue", "invalid withdrawal perk %d -> -1", static_cast<int>(withdrawalEvent->perk));
+        gSaveValidator.warn("queue", "invalid withdrawal perk %d -> -1", static_cast<int>(withdrawalEvent->perk));
         withdrawalEvent->perk = PERK_INVALID;
     }
 #endif

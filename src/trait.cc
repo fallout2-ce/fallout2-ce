@@ -165,7 +165,7 @@ int traitsLoad(File* stream)
 #ifdef FALLOUT_VALIDATE_SAVES
     for (int index = 0; index < TRAITS_MAX_SELECTED_COUNT; index++) {
         if (gSelectedTraits[index] != TRAIT_INVALID && !traitIsValid(gSelectedTraits[index])) {
-            saveValidatorWarn("traits", "invalid trait[%d]=%d -> -1", index, static_cast<int>(gSelectedTraits[index]));
+            gSaveValidator.warn("traits", "invalid trait[%d]=%d -> -1", index, static_cast<int>(gSelectedTraits[index]));
             gSelectedTraits[index] = TRAIT_INVALID;
         }
     }

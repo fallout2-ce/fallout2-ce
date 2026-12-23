@@ -987,12 +987,12 @@ static int mapLoad(File* stream)
         // cap that rejects corrupted headers before a huge allocation.
         constexpr int kMaxMapVars = 100000;
         if (gMapHeader.globalVariablesCount > kMaxMapVars) {
-            saveValidatorError("map", "invalid global vars count %d", gMapHeader.globalVariablesCount);
+            gSaveValidator.error("map", "invalid global vars count %d", gMapHeader.globalVariablesCount);
             error = "Invalid global vars count";
             goto err;
         }
         if (gMapHeader.localVariablesCount > kMaxMapVars) {
-            saveValidatorError("map", "invalid local vars count %d", gMapHeader.localVariablesCount);
+            gSaveValidator.error("map", "invalid local vars count %d", gMapHeader.localVariablesCount);
             error = "Invalid local vars count";
             goto err;
         }

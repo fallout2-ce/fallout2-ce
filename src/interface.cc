@@ -779,7 +779,7 @@ int interfaceLoad(File* stream)
     if (fileReadInt32Enum<Hand>(stream, &interfaceCurrentHand) == -1) return -1;
 #ifdef FALLOUT_VALIDATE_SAVES
     if (interfaceCurrentHand < HAND_LEFT || interfaceCurrentHand >= HAND_COUNT) {
-        saveValidatorWarn("interface", "invalid hand %d -> left", static_cast<int>(interfaceCurrentHand));
+        gSaveValidator.warn("interface", "invalid hand %d -> left", static_cast<int>(interfaceCurrentHand));
         interfaceCurrentHand = HAND_LEFT;
     }
 #endif

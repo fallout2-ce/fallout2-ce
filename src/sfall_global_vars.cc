@@ -85,7 +85,7 @@ bool sfall_gl_vars_load(File* stream)
     // ceiling that rejects negative/garbage values before a huge reservation.
     constexpr int kMaxSfallGlobalVars = 1000000;
     if (count < 0 || count > kMaxSfallGlobalVars) {
-        saveValidatorError("sfall", "invalid global var count %d", count);
+        gSaveValidator.error("sfall", "invalid global var count %d", count);
         return false;
     }
 #endif

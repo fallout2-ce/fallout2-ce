@@ -951,15 +951,15 @@ int preferencesLoad(File* stream)
 
 #ifdef FALLOUT_VALIDATE_SAVES
     if (!std::isfinite(brightness)) {
-        saveValidatorWarn("prefs", "non-finite brightness -> default");
+        gSaveValidator.warn("prefs", "non-finite brightness -> default");
         brightness = gPreferencesBrightness1;
     }
     if (!std::isfinite(mouseSensitivity)) {
-        saveValidatorWarn("prefs", "non-finite mouseSensitivity -> default");
+        gSaveValidator.warn("prefs", "non-finite mouseSensitivity -> default");
         mouseSensitivity = gPreferencesMouseSensitivity1;
     }
     if (!std::isfinite(textBaseDelay)) {
-        saveValidatorWarn("prefs", "non-finite textBaseDelay -> default");
+        gSaveValidator.warn("prefs", "non-finite textBaseDelay -> default");
         textBaseDelay = gPreferencesTextBaseDelay1;
     }
 #endif

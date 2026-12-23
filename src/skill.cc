@@ -465,7 +465,7 @@ int skillsLoad(File* stream)
 #ifdef FALLOUT_VALIDATE_SAVES
     for (int index = 0; index < NUM_TAGGED_SKILLS; index++) {
         if (gTaggedSkills[index] != SKILL_INVALID && !skillIsValid(gTaggedSkills[index])) {
-            saveValidatorWarn("skills", "invalid tagged skill[%d]=%d -> -1", index, static_cast<int>(gTaggedSkills[index]));
+            gSaveValidator.warn("skills", "invalid tagged skill[%d]=%d -> -1", index, static_cast<int>(gTaggedSkills[index]));
             gTaggedSkills[index] = SKILL_INVALID;
         }
     }

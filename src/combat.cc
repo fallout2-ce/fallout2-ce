@@ -2163,7 +2163,7 @@ int combatLoad(File* stream)
 
 #ifdef FALLOUT_VALIDATE_SAVES
     if (_list_com < 0 || _list_noncom < 0 || _list_total < 0 || _list_com + _list_noncom != _list_total) {
-        saveValidatorError("combat", "inconsistent lists com=%d noncom=%d total=%d", _list_com, _list_noncom, _list_total);
+        gSaveValidator.error("combat", "inconsistent lists com=%d noncom=%d total=%d", _list_com, _list_noncom, _list_total);
         return -1;
     }
 #endif
