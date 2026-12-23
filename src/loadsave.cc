@@ -2146,7 +2146,6 @@ static int lsgLoadGameInSlot(int slot)
 
     _loadingMapId = -1;
 
-    debugPrint("LOADSAVE: Total load data read: %ld bytes.\n", fileTell(_flptr));
 #ifdef FALLOUT_VALIDATE_SAVES
     long endPos = fileTell(_flptr);
     long fileSize = fileGetSize(_flptr);
@@ -2154,6 +2153,7 @@ static int lsgLoadGameInSlot(int slot)
         saveValidatorWarn("loadsave", "%ld trailing unread bytes in SAVE.DAT", fileSize - endPos);
     }
 #endif
+    debugPrint("LOADSAVE: Total load data read: %ld bytes.\n", fileTell(_flptr));
     fileClose(_flptr);
 
     // SFALL: Load sfallgv.sav.
