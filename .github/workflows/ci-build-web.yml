@@ -89,7 +89,7 @@ jobs:
           branch: gh-pages
           folder: fallout2-ce-ems/dist
           target-folder: .
-          clean: false
+          clean: true
           single-commit: true
 
       - name: Check that site is deployed
