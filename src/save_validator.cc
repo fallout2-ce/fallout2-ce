@@ -61,7 +61,10 @@ void SaveValidator::recordIssue(SaveValidationSeverity severity, const char* sec
         _warningCount++;
     }
 
-    // Errors get their own budget so a fatal error after many warnings is still reported.
+    // Keep up to kMaxStoredIssues entries overall, but still record fatal
+    // errors even after 256 warnings so the load-failure dialog never loses
+    // the actual error; _errorCount <= kMaxStoredIssues caps error memory too
+    // (_errorCount was already incremented above).
     if (_issues.size() < kMaxStoredIssues || (severity == SaveValidationSeverity::Error && _errorCount <= kMaxStoredIssues)) {
         _issues.push_back(SaveValidationIssue { severity, safeSection, buffer });
     }
