@@ -2371,22 +2371,19 @@ static int scriptRead(Script* scr, File* stream)
         }
     }
 
-    // localVarsOffset == -1 is the normal "not allocated yet" state: the vars
-    // are allocated in gMapLocalVars on first access (see scriptGetLocalVar).
+    // localVarsOffset == -1 means not allocated yet (allocated on first access).
     if (scr->localVarsCount < 0) {
         gSaveValidator.warn("scripts", "invalid localVars cnt=%d -> 0", scr->localVarsCount);
         scr->localVarsOffset = -1;
         scr->localVarsCount = 0;
-    } else if (scr->localVarsCount > 0
-        && (scr->localVarsOffset < -1
-            || (scr->localVarsOffset >= 0
-                && (scr->localVarsOffset > gMapLocalVarsLength
-                    || scr->localVarsCount > gMapLocalVarsLength - scr->localVarsOffset)))) {
-        // Keep the count and drop the bad offset, so the vars are freshly
-        // allocated on first access (their saved values are lost).
-        gSaveValidator.warn("scripts", "invalid localVars off=%d cnt=%d (max %d) -> unallocated",
-            scr->localVarsOffset, scr->localVarsCount, gMapLocalVarsLength);
-        scr->localVarsOffset = -1;
+    } else if (scr->localVarsCount > 0 && scr->localVarsOffset != -1) {
+        if (scr->localVarsOffset < 0
+            || scr->localVarsOffset > gMapLocalVarsLength
+            || scr->localVarsCount > gMapLocalVarsLength - scr->localVarsOffset) {
+            gSaveValidator.warn("scripts", "invalid localVars off=%d cnt=%d (max %d) -> -1",
+                scr->localVarsOffset, scr->localVarsCount, gMapLocalVarsLength);
+            scr->localVarsOffset = -1;
+        }
     }
 #endif
 
