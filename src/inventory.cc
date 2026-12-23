@@ -23,6 +23,7 @@
 #include "dialog.h"
 #include "display_monitor.h"
 #include "draw.h"
+#include "font_manager.h"
 #include "game.h"
 #include "game_dialog.h"
 #include "game_mouse.h"
@@ -2535,7 +2536,7 @@ static void _display_target_inventory(int stackOffset, int dragSlotIndex, Invent
 static void _display_inventory_info(Object* item, int quantity, unsigned char* dest, int pitch, bool isDragged)
 {
     int oldFont = fontGetCurrent();
-    fontSetCurrent(101);
+    fontSetCurrent(interfaceFontGetMedium());
 
     char formattedText[12];
 

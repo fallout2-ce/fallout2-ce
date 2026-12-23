@@ -9,6 +9,7 @@
 #include "color.h"
 #include "combat.h"
 #include "draw.h"
+#include "font_manager.h"
 #include "game_mouse.h"
 #include "game_sound.h"
 #include "geometry.h"
@@ -36,7 +37,7 @@ namespace fallout {
 
 #define DISPLAY_MONITOR_HALF_HEIGHT (DISPLAY_MONITOR_HEIGHT / 2)
 
-#define DISPLAY_MONITOR_FONT (101)
+#define DISPLAY_MONITOR_FONT (interfaceFontGetMedium())
 
 #define DISPLAY_MONITOR_BEEP_DELAY (500U)
 
