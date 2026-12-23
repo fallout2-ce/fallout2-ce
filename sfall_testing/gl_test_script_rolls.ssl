@@ -1,0 +1,38 @@
+#include "define_lite.h"
+#include "sfall.h"
+
+procedure start;
+
+procedure start begin
+    if (game_loaded) then begin
+        set_global_script_type(1);
+        set_global_script_repeat(1);
+        return;
+    end
+
+    variable roll, margin, failures := 0;
+
+    roll := roll_vs_skill(dude_obj, SKILL_FIRST_AID, 200);
+    margin := how_much(roll);
+    if (not is_success(roll) or margin < 100) then begin
+        debug_msg("FAIL: global roll_vs_skill success, roll " + roll + ", margin " + margin);
+        failures += 1;
+    end
+
+    roll := do_check(dude_obj, STAT_lu, -20);
+    margin := how_much(roll);
+    if (roll != ROLL_FAILURE or margin >= 0) then begin
+        debug_msg("FAIL: global do_check failure, roll " + roll + ", margin " + margin);
+        failures += 1;
+    end
+
+    roll := do_check(dude_obj, STAT_lu, 20);
+    margin := how_much(roll);
+    if (not is_success(roll) or margin <= 0) then begin
+        debug_msg("FAIL: global do_check success, roll " + roll + ", margin " + margin);
+        failures += 1;
+    end
+
+    if (failures == 0) then debug_msg("PASS: global script rolls and margins");
+    signal_close_game;
+end
