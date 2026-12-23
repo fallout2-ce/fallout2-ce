@@ -2110,9 +2110,10 @@ int gameDialogProcessUI()
                     dialogMode = GAME_DIALOG_MODE_TALK;
                 }
 
-                // Barter's _exit_inventory() disables touchscreen mode.
-                // Re-enable it for the dialog UI.
+                // Barter's _exit_inventory() disables touchscreen mode and clears the inventory cursor frame.
+                // Re-enable touchscreen mode and restore the dialog arrow cursor.
                 touch_set_touchscreen_mode(true);
+                gameMouseSetCursor(MOUSE_CURSOR_ARROW);
 
                 continue;
             } else if (dialogSwitchMode == GAME_DIALOG_MODE_PARTY_CONTROL_ACTIVE) {
