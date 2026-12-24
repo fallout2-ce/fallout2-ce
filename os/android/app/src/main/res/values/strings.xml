@@ -2,4 +2,6 @@
     <string name="app_name">Fallout 2</string>
     <string name="loading_dialog_title">PLEASE STAND BY</string>
     <string name="loading_dialog_message">Copying files…</string>
+    <string name="cursor_precision">Precision cursor</string>
+    <string name="cursor_normal">Normal cursor</string>
 </resources>

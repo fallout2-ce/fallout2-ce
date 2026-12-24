@@ -343,6 +343,18 @@ target_sources(${EXECUTABLE_NAME} PUBLIC
 
 target_sources(${EXECUTABLE_NAME} PUBLIC ${FALLOUT_PLATFORM_SOURCES})
 
+if(ANDROID)
+    option(FALLOUT_R1_RADIAL "Show gamepad shortcuts while holding R1" OFF)
+    if(FALLOUT_R1_RADIAL)
+        target_compile_definitions(${EXECUTABLE_NAME} PRIVATE FALLOUT_R1_RADIAL)
+    endif()
+    target_sources(${EXECUTABLE_NAME} PRIVATE
+        "src/platform/android/controller.cc"
+        "src/platform/android/controller_actions.cc"
+        "src/platform/android/controller_guide.cc"
+    )
+endif()
+
 target_include_directories(${EXECUTABLE_NAME} PUBLIC "third_party/lodepng")
 
 set(FALLOUT_HAVE_STB_VORBIS OFF)

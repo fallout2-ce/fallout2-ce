@@ -17,6 +17,10 @@
 #include "win32.h"
 #include "window_manager.h"
 
+#ifdef __ANDROID__
+#include "platform/android/controller.h"
+#endif
+
 namespace fallout {
 
 static void mousePrepareDefaultCursor();
@@ -605,6 +609,9 @@ void _mouse_info()
         y = delta.y;
     }
 
+#ifdef __ANDROID__
+    readController(x, y, buttons, mouseData.wheelY);
+#endif
     _mouse_simulate_input(x, y, buttons);
 
     // TODO: Move to `_mouse_simulate_input`.

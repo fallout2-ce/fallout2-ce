@@ -42,6 +42,10 @@
 #include "tile.h"
 #include "window_manager.h"
 
+#ifdef __ANDROID__
+#include "platform/android/controller_actions.h"
+#endif
+
 namespace fallout {
 
 enum ScrollableDirections : int {
@@ -1025,6 +1029,69 @@ bool gameMouseClickOnInterfaceBar()
     return _mouse_click_in(interfaceBarWindowRectLeft, interfaceBarWindowRect.top, interfaceBarWindowRectRight, interfaceBarWindowRect.bottom);
 }
 
+static int gameMouseChooseAction(int mouseX, int mouseY, GameMouseActionMenuItem* items, int count)
+{
+    Rect cursorRect;
+    int actionIndex;
+#ifdef __ANDROID__
+    if (controllerWheelRequested()) {
+        isoDisable();
+        actionIndex = controllerChooseAction(mouseX, mouseY, items, count, kGameMouseActionMenuItemFrmIds);
+    } else
+#endif
+    {
+        if (gameMouseRenderActionMenuItems(mouseX, mouseY, items, count, _scr_size.right - _scr_size.left + 1, _scr_size.bottom - _scr_size.top - 99) != 0
+            || gameMouse3dSetFlatFrmId(InterfaceFrameId::ActionMenu, &cursorRect) != 0
+            || _gmouse_3d_move_to(mouseX, mouseY, gElevation, &cursorRect) != 0) {
+            return -1;
+        }
+        tileWindowRefreshRect(&cursorRect, gElevation);
+        isoDisable();
+        int newMouseY = mouseY;
+        actionIndex = 0;
+        while ((mouseGetEvent() & MouseButtonEvent::LeftButtonUp) == MouseButtonEvent::None) {
+            inputGetInput();
+
+            if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+                items[actionIndex] = GAME_MOUSE_ACTION_MENU_ITEM_CANCEL;
+            }
+
+            int updatedMouseX;
+            int updatedMouseY;
+            mouseGetPosition(&updatedMouseX, &updatedMouseY);
+
+            if (abs(updatedMouseY - newMouseY) > 10) {
+                int nextActionIndex;
+                if (newMouseY >= updatedMouseY) {
+                    nextActionIndex = actionIndex - 1;
+                } else {
+                    nextActionIndex = actionIndex + 1;
+                }
+
+                if (gameMouseHighlightActionMenuItemAtIndex(nextActionIndex) == 0) {
+                    tileWindowRefreshRect(&cursorRect, gElevation);
+                    actionIndex = nextActionIndex;
+                }
+                newMouseY = updatedMouseY;
+            }
+
+            scheduler.finishUpdate();
+        }
+    }
+    isoEnable();
+
+    _gmouse_3d_hover_test = false;
+    gGameMouseLastX = mouseX;
+    gGameMouseLastY = mouseY;
+    _gmouse_3d_last_move_time = getTicks();
+    mouseDeviceSetLogicalPosition(mouseX, mouseY);
+    _mouse_set_position(mouseX, mouseY);
+    if (gameMouseUpdateHexCursorFid(&cursorRect) == 0) {
+        tileWindowRefreshRect(&cursorRect, gElevation);
+    }
+    return actionIndex;
+}
+
 // 0x44BFA8 gmouse_handle_event
 void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
 {
@@ -1283,139 +1350,90 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
                 break;
             }
 
-            if (gameMouseRenderActionMenuItems(mouseX, mouseY, actionMenuItems, actionMenuItemsCount, _scr_size.right - _scr_size.left + 1, _scr_size.bottom - _scr_size.top - 99) == 0) {
-                Rect cursorRect;
-                // NOTE: Uninline.
-                if (gameMouse3dSetFlatFrmId(InterfaceFrameId::ActionMenu, &cursorRect) == 0 && _gmouse_3d_move_to(mouseX, mouseY, gElevation, &cursorRect) == 0) {
-                    tileWindowRefreshRect(&cursorRect, gElevation);
-                    isoDisable();
+            if (actionMenuItemsCount == 0) return;
+            Rect cursorRect;
+            int actionIndex = gameMouseChooseAction(mouseX, mouseY, actionMenuItems, actionMenuItemsCount);
+            if (actionIndex < 0) return;
 
-                    int newMouseY = mouseY;
-                    int actionIndex = 0;
-                    while ((mouseGetEvent() & MouseButtonEvent::LeftButtonUp) == MouseButtonEvent::None) {
-                        inputGetInput();
-
-                        if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
-                            actionMenuItems[actionIndex] = GAME_MOUSE_ACTION_MENU_ITEM_CANCEL;
-                        }
-
-                        int updatedMouseX;
-                        int updatedMouseY;
-                        mouseGetPosition(&updatedMouseX, &updatedMouseY);
-
-                        if (abs(updatedMouseY - newMouseY) > 10) {
-                            int nextActionIndex;
-                            if (newMouseY >= updatedMouseY) {
-                                nextActionIndex = actionIndex - 1;
-                            } else {
-                                nextActionIndex = actionIndex + 1;
-                            }
-
-                            if (gameMouseHighlightActionMenuItemAtIndex(nextActionIndex) == 0) {
-                                tileWindowRefreshRect(&cursorRect, gElevation);
-                                actionIndex = nextActionIndex;
-                            }
-                            newMouseY = updatedMouseY;
-                        }
-
-                        scheduler.finishUpdate();
+            switch (actionMenuItems[actionIndex]) {
+            case GAME_MOUSE_ACTION_MENU_ITEM_INVENTORY:
+                inventoryOpenUseItemOn(targetObj);
+                break;
+            case GAME_MOUSE_ACTION_MENU_ITEM_LOOK:
+                if (objectExamine(gDude, targetObj) == -1) {
+                    objectLookAt(gDude, targetObj);
+                }
+                break;
+            case GAME_MOUSE_ACTION_MENU_ITEM_ROTATE:
+                if (objectRotateClockwise(targetObj, &cursorRect) == 0) {
+                    tileWindowRefreshRect(&cursorRect, targetObj->elevation);
+                }
+                break;
+            case GAME_MOUSE_ACTION_MENU_ITEM_TALK:
+                actionTalk(gDude, targetObj);
+                break;
+            case GAME_MOUSE_ACTION_MENU_ITEM_USE:
+                switch (FrmId(targetObj).objectType()) {
+                case OBJ_TYPE_SCENERY:
+                    _action_use_an_object(gDude, targetObj);
+                    break;
+                case OBJ_TYPE_CRITTER:
+                    if (gameMouseLongPressUsesLootActionForCritter(targetObj)) {
+                        // party member: trade via steal skill
+                        actionUseSkill(gDude, targetObj, SKILL_STEAL);
+                    } else {
+                        actionLootCritter(gDude, targetObj);
                     }
+                    break;
+                default:
+                    actionPickUp(gDude, targetObj);
+                    break;
+                }
+                break;
+            case GAME_MOUSE_ACTION_MENU_ITEM_USE_SKILL:
+                if (1) {
+                    Skill skill = SKILL_INVALID;
 
-                    isoEnable();
-
-                    _gmouse_3d_hover_test = false;
-                    gGameMouseLastX = mouseX;
-                    gGameMouseLastY = mouseY;
-                    _gmouse_3d_last_move_time = getTicks();
-
-                    mouseDeviceSetLogicalPosition(mouseX, mouseY);
-                    _mouse_set_position(mouseX, mouseY);
-
-                    if (gameMouseUpdateHexCursorFid(&cursorRect) == 0) {
-                        tileWindowRefreshRect(&cursorRect, gElevation);
-                    }
-
-                    switch (actionMenuItems[actionIndex]) {
-                    case GAME_MOUSE_ACTION_MENU_ITEM_INVENTORY:
-                        inventoryOpenUseItemOn(targetObj);
+                    SkilldexRC rc = skilldexOpen();
+                    switch (rc) {
+                    case SKILLDEX_RC_SNEAK:
+                        _action_skill_use(SKILL_SNEAK);
                         break;
-                    case GAME_MOUSE_ACTION_MENU_ITEM_LOOK:
-                        if (objectExamine(gDude, targetObj) == -1) {
-                            objectLookAt(gDude, targetObj);
-                        }
+                    case SKILLDEX_RC_LOCKPICK:
+                        skill = SKILL_LOCKPICK;
                         break;
-                    case GAME_MOUSE_ACTION_MENU_ITEM_ROTATE:
-                        if (objectRotateClockwise(targetObj, &cursorRect) == 0) {
-                            tileWindowRefreshRect(&cursorRect, targetObj->elevation);
-                        }
+                    case SKILLDEX_RC_STEAL:
+                        skill = SKILL_STEAL;
                         break;
-                    case GAME_MOUSE_ACTION_MENU_ITEM_TALK:
-                        actionTalk(gDude, targetObj);
+                    case SKILLDEX_RC_TRAPS:
+                        skill = SKILL_TRAPS;
                         break;
-                    case GAME_MOUSE_ACTION_MENU_ITEM_USE:
-                        switch (FrmId(targetObj).objectType()) {
-                        case OBJ_TYPE_SCENERY:
-                            _action_use_an_object(gDude, targetObj);
-                            break;
-                        case OBJ_TYPE_CRITTER:
-                            if (gameMouseLongPressUsesLootActionForCritter(targetObj)) {
-                                // party member: trade via steal skill
-                                actionUseSkill(gDude, targetObj, SKILL_STEAL);
-                            } else {
-                                actionLootCritter(gDude, targetObj);
-                            }
-                            break;
-                        default:
-                            actionPickUp(gDude, targetObj);
-                            break;
-                        }
+                    case SKILLDEX_RC_FIRST_AID:
+                        skill = SKILL_FIRST_AID;
                         break;
-                    case GAME_MOUSE_ACTION_MENU_ITEM_USE_SKILL:
-                        if (1) {
-                            Skill skill = SKILL_INVALID;
-
-                            SkilldexRC rc = skilldexOpen();
-                            switch (rc) {
-                            case SKILLDEX_RC_SNEAK:
-                                _action_skill_use(SKILL_SNEAK);
-                                break;
-                            case SKILLDEX_RC_LOCKPICK:
-                                skill = SKILL_LOCKPICK;
-                                break;
-                            case SKILLDEX_RC_STEAL:
-                                skill = SKILL_STEAL;
-                                break;
-                            case SKILLDEX_RC_TRAPS:
-                                skill = SKILL_TRAPS;
-                                break;
-                            case SKILLDEX_RC_FIRST_AID:
-                                skill = SKILL_FIRST_AID;
-                                break;
-                            case SKILLDEX_RC_DOCTOR:
-                                skill = SKILL_DOCTOR;
-                                break;
-                            case SKILLDEX_RC_SCIENCE:
-                                skill = SKILL_SCIENCE;
-                                break;
-                            case SKILLDEX_RC_REPAIR:
-                                skill = SKILL_REPAIR;
-                                break;
-                            default:
-                                break;
-                            }
-
-                            if (skill != SKILL_INVALID) {
-                                actionUseSkill(gDude, targetObj, skill);
-                            }
-                        }
+                    case SKILLDEX_RC_DOCTOR:
+                        skill = SKILL_DOCTOR;
                         break;
-                    case GAME_MOUSE_ACTION_MENU_ITEM_PUSH:
-                        actionPush(gDude, targetObj);
+                    case SKILLDEX_RC_SCIENCE:
+                        skill = SKILL_SCIENCE;
+                        break;
+                    case SKILLDEX_RC_REPAIR:
+                        skill = SKILL_REPAIR;
                         break;
                     default:
                         break;
                     }
+
+                    if (skill != SKILL_INVALID) {
+                        actionUseSkill(gDude, targetObj, skill);
+                    }
                 }
+                break;
+            case GAME_MOUSE_ACTION_MENU_ITEM_PUSH:
+                actionPush(gDude, targetObj);
+                break;
+            default:
+                break;
             }
         }
     }
