@@ -334,6 +334,11 @@ static int gameDialogBackgroundWindow = -1;
 // A darkened copy of the map and the interface bar, behind the dialog screen.
 static int gameDialogBackdropWindow = -1;
 
+// What the backdrop is a copy of, until it has faded.
+static std::vector<unsigned char> gameDialogBackdropScene;
+static int gameDialogBackdropStep = 0;
+static unsigned int gameDialogBackdropTimestamp = 0;
+
 // Dialog sub-window: barter, party control, customization
 // 0x518744 dialogueWindow
 static int gameDialogWindow = -1;
@@ -771,6 +776,7 @@ static int _gdialog_window_create();
 static void _gdialog_window_destroy();
 static int talk_to_create_background_window();
 static int gameDialogWindowRenderBackground();
+static void gameDialogFadeBackdrop();
 static int _talkToRefreshDialogWindowRect(Rect* rect);
 static void gameDialogRenderHighlight(unsigned char* src, int srcWidth, int srcHeight, int srcPitch, unsigned char* dest, int x, int y, int destPitch, Color* blendTable, Color* unusedGrayTable);
 static const char* expandedBarterFrmName();
@@ -2667,6 +2673,7 @@ void _gdDestroyHeadWindow()
     if (gameDialogBackdropWindow != -1) {
         windowDestroy(gameDialogBackdropWindow);
         gameDialogBackdropWindow = -1;
+        gameDialogBackdropScene.clear();
     }
 
     gameDialogUseHrArt = false;
@@ -3102,6 +3109,8 @@ void _gDialogRefreshOptionsRect(int win, Rect* drawRect)
 // 0x447A58
 void gameDialogTicker()
 {
+    gameDialogFadeBackdrop();
+
     switch (dialogSwitchMode) {
     case GAME_DIALOG_MODE_SWITCH_TO_BARTER:
         _loop_cnt = -1;
@@ -4787,32 +4796,51 @@ static const char* expandedBarterFrmName()
 // NOTE: Inlined.
 //
 // 0x44AAD8
-static void gameDialogFadeBackground()
+static void gameDialogCreateBackdrop()
 {
-    constexpr int kSteps = 8;
-    constexpr int kFullIntensity = 128;
-    const int delayMs = std::max(static_cast<int>(33.0 / settings.ui.anim_speed), 1);
-
     int width = screenGetWidth();
     int height = screenGetHeight();
-    std::vector<unsigned char> scene(static_cast<size_t>(width) * height);
-    windowCopyScreen(scene.data());
+
+    gameDialogBackdropScene.resize(static_cast<size_t>(width) * height);
+    windowCopyScreen(gameDialogBackdropScene.data());
 
     gameDialogBackdropWindow = windowCreate(0, 0, width, height, COLOR_BLACK | DRAW_TEXT_FLAG_NONE, WINDOW_DONT_MOVE_TOP);
     if (gameDialogBackdropWindow == -1) {
+        gameDialogBackdropScene.clear();
         return;
     }
 
+    memcpy(windowGetBuffer(gameDialogBackdropWindow), gameDialogBackdropScene.data(), gameDialogBackdropScene.size());
+    gameDialogBackdropStep = 0;
+}
+
+// Darkens the backdrop a little further when it's time to, while the dialog is already open.
+static void gameDialogFadeBackdrop()
+{
+    constexpr int kSteps = 8;
+    constexpr int kFullIntensity = 128;
+
+    if (gameDialogBackdropScene.empty()) {
+        return;
+    }
+
+    const unsigned int delayMs = std::max(static_cast<int>(33.0 / settings.ui.anim_speed), 1);
+    if (gameDialogBackdropStep != 0 && getTicksSince(gameDialogBackdropTimestamp) < delayMs) {
+        return;
+    }
+
+    gameDialogBackdropTimestamp = getTicks();
+    gameDialogBackdropStep++;
+
+    int intensity = kFullIntensity - kFullIntensity * settings.ui.dialog_background_fade * gameDialogBackdropStep / (100 * kSteps);
     unsigned char* buffer = windowGetBuffer(gameDialogBackdropWindow);
-    for (int step = 1; step <= kSteps; step++) {
-        int intensity = kFullIntensity - kFullIntensity * settings.ui.dialog_background_fade * step / (100 * kSteps);
-        for (size_t index = 0; index < scene.size(); index++) {
-            buffer[index] = intensityColorTable[scene[index]][intensity];
-        }
-        windowRefresh(gameDialogBackdropWindow);
-        soundContinueAll();
-        delay_ms(delayMs);
-        scheduler.finishUpdate();
+    for (size_t index = 0; index < gameDialogBackdropScene.size(); index++) {
+        buffer[index] = intensityColorTable[gameDialogBackdropScene[index]][intensity];
+    }
+    windowRefresh(gameDialogBackdropWindow);
+
+    if (gameDialogBackdropStep == kSteps) {
+        gameDialogBackdropScene.clear();
     }
 }
 
@@ -4829,7 +4857,7 @@ static int talk_to_create_background_window()
 
     if (settings.ui.dialog_background_fade > 0
         && (screenGetWidth() > GAME_DIALOG_WINDOW_WIDTH || screenGetHeight() > GAME_DIALOG_WINDOW_HEIGHT)) {
-        gameDialogFadeBackground();
+        gameDialogCreateBackdrop();
     }
 
     gameDialogBackgroundWindow = windowCreate(backgroundWindowX,
