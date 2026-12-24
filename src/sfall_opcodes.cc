@@ -1,6 +1,7 @@
 #include "sfall_opcodes.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
 #include <math.h>
 #include <string.h>
@@ -139,48 +140,71 @@ static void op_read_byte(Program* program)
     programStackPushInteger(program, value);
 }
 
-// set_pc_base_stat
+static bool validateScriptStatArguments(const char* opcode, Object* critter, const ProgramValue& stat)
+{
+    if (ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
+        programPrintError("%s: expected critter object", opcode);
+        return false;
+    }
+
+    if (!stat.isInt() || stat.asInt() < STAT_FIRST || stat.asInt() >= SAVEABLE_STAT_COUNT) {
+        programPrintError("%s: expected stat number from %d to %d", opcode, STAT_FIRST, SAVEABLE_STAT_COUNT - 1);
+        return false;
+    }
+
+    return true;
+}
+
+static void setScriptStat(Program* program, const char* opcode, bool pc, bool bonus)
+{
+    const ProgramValue value = programStackPopValue(program);
+    const ProgramValue statArg = programStackPopValue(program);
+    Object* critter = pc ? gDude : programStackPopValue(program).asObject();
+    if (!validateScriptStatArguments(opcode, critter, statArg)) {
+        return;
+    }
+    if (!value.isInt()) {
+        programPrintError("%s: expected integer stat value", opcode);
+        return;
+    }
+
+    Stat stat = static_cast<Stat>(statArg.asInt());
+    int result = critterSetRawStat(critter, stat, value.asInt(), bonus);
+    if (result != 0) {
+        programPrintError("%s: could not set stat %d", opcode, stat);
+    }
+}
+
+static void getScriptStat(Program* program, const char* opcode, bool pc, bool bonus)
+{
+    const ProgramValue statArg = programStackPopValue(program);
+    Object* critter = pc ? gDude : programStackPopValue(program).asObject();
+    int value = 0;
+    if (validateScriptStatArguments(opcode, critter, statArg)) {
+        Stat stat = static_cast<Stat>(statArg.asInt());
+        value = bonus ? critterGetBonusStat(critter, stat) : critterGetBaseStat(critter, stat);
+    }
+    programStackPushInteger(program, value);
+}
+
 static void op_set_pc_base_stat(Program* program)
 {
-    // CE: Implementation is different. Sfall changes value directly on the
-    // dude's proto, without calling |critterSetBaseStat|. This function has
-    // important call to update derived stats, which is not present in Sfall.
-    int value = programStackPopInteger(program);
-    Stat stat = programStackPopEnum<Stat>(program);
-    critterSetBaseStat(gDude, stat, value);
+    setScriptStat(program, "set_pc_base_stat", true, false);
 }
 
 static void op_set_critter_base_stat(Program* program)
 {
-    // CE: Implementation is different. Sfall changes value directly on the
-    // dude's proto, without calling |critterSetBaseStat|. This function has
-    // important call to update derived stats, which is not present in Sfall.
-    int value = programStackPopInteger(program);
-    Stat stat = programStackPopEnum<Stat>(program);
-    Object* obj = static_cast<Object*>(programStackPopPointer(program));
-    critterSetBaseStat(obj, stat, value);
+    setScriptStat(program, "set_critter_base_stat", false, false);
 }
 
-// set_pc_extra_stat
 static void op_set_pc_bonus_stat(Program* program)
 {
-    // CE: Implementation is different. Sfall changes value directly on the
-    // dude's proto, without calling |critterSetBonusStat|. This function has
-    // important call to update derived stats, which is not present in Sfall.
-    int value = programStackPopInteger(program);
-    Stat stat = programStackPopEnum<Stat>(program);
-    critterSetBonusStat(gDude, stat, value);
+    setScriptStat(program, "set_pc_extra_stat", true, true);
 }
 
 static void op_set_critter_extra_stat(Program* program)
 {
-    // CE: Implementation is different. Sfall changes value directly on the
-    // dude's proto, without calling |critterSetBonusStat|. This function has
-    // important call to update derived stats, which is not present in Sfall.
-    int value = programStackPopInteger(program);
-    Stat stat = programStackPopEnum<Stat>(program);
-    Object* obj = static_cast<Object*>(programStackPopPointer(program));
-    critterSetBonusStat(obj, stat, value);
+    setScriptStat(program, "set_critter_extra_stat", false, true);
 }
 
 static void op_set_skill_max(Program* program)
@@ -276,40 +300,24 @@ static void op_set_npc_stat_min(Program* program)
     statSetNpcMinimum(stat, minimum);
 }
 
-// get_pc_base_stat
 static void op_get_pc_base_stat(Program* program)
 {
-    // CE: Implementation is different. Sfall obtains value directly from
-    // dude's proto. This can have unforeseen consequences when dealing with
-    // current stats.
-    Stat stat = programStackPopEnum<Stat>(program);
-    programStackPushInteger(program, critterGetBaseStat(gDude, stat));
+    getScriptStat(program, "get_pc_base_stat", true, false);
 }
 
 static void op_get_critter_base_stat(Program* program)
 {
-    // CE: Implementation is different. Sfall obtains value directly from
-    // dude's proto. This can have unforeseen consequences when dealing with
-    // current stats.
-    Stat stat = programStackPopEnum<Stat>(program);
-    Object* obj = static_cast<Object*>(programStackPopPointer(program));
-    programStackPushInteger(program, critterGetBaseStat(obj, stat));
+    getScriptStat(program, "get_critter_base_stat", false, false);
 }
 
-// get_pc_extra_stat
 static void op_get_pc_bonus_stat(Program* program)
 {
-    Stat stat = programStackPopEnum<Stat>(program);
-    int value = critterGetBonusStat(gDude, stat);
-    programStackPushInteger(program, value);
+    getScriptStat(program, "get_pc_extra_stat", true, true);
 }
 
 static void op_get_critter_extra_stat(Program* program)
 {
-    Stat stat = programStackPopEnum<Stat>(program);
-    Object* obj = static_cast<Object*>(programStackPopPointer(program));
-    int value = critterGetBonusStat(obj, stat);
-    programStackPushInteger(program, value);
+    getScriptStat(program, "get_critter_extra_stat", false, true);
 }
 
 // tap_key
@@ -1114,6 +1122,15 @@ static void op_set_proto_data(Program* program)
     }
 
     *reinterpret_cast<int*>(reinterpret_cast<unsigned char*>(proto) + offset) = value;
+
+    constexpr size_t baseStatsOffset = offsetof(CritterProto, data) + offsetof(CritterProtoData, baseStats);
+    constexpr size_t bonusStatsOffset = offsetof(CritterProto, data) + offsetof(CritterProtoData, bonusStats);
+    if (protoId.objectType() == OBJ_TYPE_CRITTER && offset >= baseStatsOffset
+        && offset < bonusStatsOffset + sizeof(CritterProtoData::bonusStats)) {
+        bool bonus = offset >= bonusStatsOffset;
+        Stat stat = static_cast<Stat>((offset - (bonus ? bonusStatsOffset : baseStatsOffset)) / sizeof(int));
+        critterUpdateInheritedStat(protoId, stat, value, bonus);
+    }
 }
 
 // set_self

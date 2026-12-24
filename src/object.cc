@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <limits>
 #include <vector>
 
@@ -31,6 +32,7 @@
 #include "proto_instance.h"
 #include "scripts.h"
 #include "settings.h"
+#include "stat.h"
 #include "svga.h"
 #include "text_object.h"
 #include "tile.h"
@@ -671,6 +673,9 @@ static int objectLoadAllInternal(File* stream)
                     InventoryItem* inventoryItem = &(inventory->items[inventoryItemIndex]);
                     if (fileReadInt32(stream, &(inventoryItem->quantity)) != 0) {
                         debugPrint("Error loading inventory\n");
+                        // Keep only the slots that were fully loaded so later
+                        // cleanup never touches an uninitialized item pointer.
+                        inventory->length = inventoryItemIndex;
                         return -1;
                     }
 
@@ -686,18 +691,18 @@ static int objectLoadAllInternal(File* stream)
                             return -1;
                         }
                     } else {
-#ifdef FALLOUT_VALIDATE_SAVES
+                        // _obj_load_obj returns -2 (not -1) for an invalid art fid,
+                        // so treat any non-zero result as failure.
                         if (_obj_load_obj(stream, &(inventoryItem->item), elevation, objectListNode->obj) != 0) {
+                            // Cleanup must only visit fully loaded items.
+                            inventory->length = inventoryItemIndex;
+#ifdef FALLOUT_VALIDATE_SAVES
                             if (!gSaveValidator.hasErrors()) {
                                 gSaveValidator.error("object", "failed to load inventory item");
                             }
-                            return -1;
-                        }
-#else
-                        if (_obj_load_obj(stream, &(inventoryItem->item), elevation, objectListNode->obj) == -1) {
-                            return -1;
-                        }
 #endif
+                            return -1;
+                        }
                     }
                 }
             } else {
@@ -3771,10 +3776,10 @@ static int _obj_load_obj(File* stream, Object** objectPtr, MapElevation elevatio
         debugPrint("\nError: invalid object art fid: %u\n", obj->fid);
 #ifdef FALLOUT_VALIDATE_SAVES
         gSaveValidator.error("object", "invalid art fid %u", obj->fid);
-        *objectPtr = nullptr;
 #endif
         // NOTE: Uninline.
         objectDeallocate(&obj);
+        *objectPtr = nullptr;
         return -2;
     }
 
@@ -3817,10 +3822,14 @@ static int _obj_load_obj(File* stream, Object** objectPtr, MapElevation elevatio
     for (int inventoryItemIndex = 0; inventoryItemIndex < inventory->length; inventoryItemIndex++) {
         InventoryItem* inventoryItem = &(inventoryItems[inventoryItemIndex]);
         if (fileReadInt32(stream, &(inventoryItem->quantity)) != 0) {
+            inventory->length = inventoryItemIndex;
+            *objectPtr = nullptr;
             return -1;
         }
 
         if (_obj_load_obj(stream, &(inventoryItem->item), elevation, obj) != 0) {
+            inventory->length = inventoryItemIndex;
+            *objectPtr = nullptr;
             return -1;
         }
     }
@@ -3974,6 +3983,7 @@ static void objectDeallocate(Object** objectPtr)
     }
 
     _gmouse_remove_item_outline(*objectPtr);
+    critterRemoveStatOverride(*objectPtr);
 
     internal_free(*objectPtr);
 
@@ -4073,40 +4083,48 @@ static void _obj_insert(ObjectListNode* objectListNode)
         return;
     }
 
-    if (objectListNode->obj->tile == -1) {
+    const Object* inserted = objectListNode->obj;
+    if (inserted->tile == -1) {
         objectListNodePtr = &gObjectListHead;
     } else {
-        Art* art = nullptr;
-        CacheEntry* cacheHandle = nullptr;
+        const Art* insertedArt = nullptr;
+        CacheEntry* insertedArtHandle = nullptr;
 
-        objectListNodePtr = &(gObjectListHeadByTile[objectListNode->obj->tile]);
+        objectListNodePtr = &(gObjectListHeadByTile[inserted->tile]);
 
         while (*objectListNodePtr != nullptr) {
-            Object* obj = (*objectListNodePtr)->obj;
-            if (obj->elevation > objectListNode->obj->elevation) {
+            const Object* existing = (*objectListNodePtr)->obj;
+            if (existing->elevation > inserted->elevation) {
                 break;
             }
 
-            if (obj->elevation == objectListNode->obj->elevation) {
-                if ((obj->flags & OBJECT_FLAT) == OBJECT_NONE && (objectListNode->obj->flags & OBJECT_FLAT) != OBJECT_NONE) {
+            if (existing->elevation == inserted->elevation) {
+                const bool existingFlat = (existing->flags & OBJECT_FLAT) != OBJECT_NONE;
+                const bool insertedFlat = (inserted->flags & OBJECT_FLAT) != OBJECT_NONE;
+                if (!existingFlat && insertedFlat) {
                     break;
                 }
 
-                if ((obj->flags & OBJECT_FLAT) == (objectListNode->obj->flags & OBJECT_FLAT)) {
-                    bool v11 = false;
-                    CacheEntry* a2;
-                    Art* v12 = artLock(FrmId(obj), &a2);
-                    if (v12 != nullptr) {
-
-                        if (art == nullptr) {
-                            art = artLock(FrmId(objectListNode->obj), &cacheHandle);
+                if (existingFlat == insertedFlat && rotationIsValid(existing->rotation) && rotationIsValid(inserted->rotation)) {
+                    CacheEntry* existingArtHandle;
+                    const Art* existingArt = artLock(FrmId(existing->fid), &existingArtHandle);
+                    if (existingArt != nullptr) {
+                        if (insertedArt == nullptr) {
+                            insertedArt = artLock(FrmId(inserted->fid), &insertedArtHandle);
                         }
 
-                        // TODO: Incomplete.
+                        bool insertBefore = false;
+                        if (insertedArt != nullptr) {
+                            // Same-hex objects draw in ascending order of their offset sprite anchors.
+                            const std::int64_t insertedY = static_cast<std::int64_t>(inserted->y) + insertedArt->yOffsets[inserted->rotation];
+                            const std::int64_t existingY = static_cast<std::int64_t>(existing->y) + existingArt->yOffsets[existing->rotation];
+                            const std::int64_t insertedX = static_cast<std::int64_t>(inserted->x) + insertedArt->xOffsets[inserted->rotation];
+                            const std::int64_t existingX = static_cast<std::int64_t>(existing->x) + existingArt->xOffsets[existing->rotation];
+                            insertBefore = insertedY < existingY || (insertedY == existingY && insertedX < existingX);
+                        }
 
-                        artUnlock(a2);
-
-                        if (v11) {
+                        artUnlock(existingArtHandle);
+                        if (insertBefore) {
                             break;
                         }
                     }
@@ -4116,8 +4134,8 @@ static void _obj_insert(ObjectListNode* objectListNode)
             objectListNodePtr = &((*objectListNodePtr)->next);
         }
 
-        if (art != nullptr) {
-            artUnlock(cacheHandle);
+        if (insertedArt != nullptr) {
+            artUnlock(insertedArtHandle);
         }
     }
 

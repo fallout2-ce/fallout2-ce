@@ -1,6 +1,8 @@
 #ifndef STAT_H
 #define STAT_H
 
+#include <cstdint>
+
 #include "art.h"
 #include "db.h"
 #include "enums.h"
@@ -29,13 +31,23 @@ void statSetPcMinimum(Stat stat, int minimum);
 void statSetNpcMaximum(Stat stat, int maximum);
 void statSetNpcMinimum(Stat stat, int minimum);
 int critterGetStat(Object* critter, Stat stat);
+std::int64_t critterGetAdjustedBaseStat(Object* critter, Stat stat);
 int critterGetBaseStatWithTraitModifier(Object* critter, Stat stat);
 int critterGetBaseStat(Object* critter, Stat stat);
+int critterSetRawStat(Object* critter, Stat stat, int value, bool bonus);
+void critterClearStatOverrides();
+void critterRemoveStatOverride(Object* critter);
+void critterTransferStatsToPartyPrototype(Object* critter, int previousId);
+void critterUpdateInheritedStat(const ProtoId& protoId, Stat stat, int value, bool bonus);
+bool critterSavePersistentStats(File* stream);
+bool critterLoadPersistentStats(File* stream);
 int critterGetBonusStat(Object* critter, Stat stat);
 int critterSetBaseStat(Object* critter, Stat stat, int value);
+int critterAdjustBaseStat(Object* critter, Stat stat, int delta);
 int critterIncBaseStat(Object* critter, Stat stat);
 int critterDecBaseStat(Object* critter, Stat stat);
 int critterSetBonusStat(Object* critter, Stat stat, int value);
+int critterAdjustBonusStat(Object* critter, Stat stat, std::int64_t delta);
 void protoCritterDataResetStats(CritterProtoData* data);
 void critterUpdateDerivedStats(Object* critter);
 char* statGetName(Stat stat);

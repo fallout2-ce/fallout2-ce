@@ -592,6 +592,16 @@ static void opUsingSkill(Program* program)
     programStackPushInteger(program, result);
 }
 
+static int* scriptRollMargin(Program* program)
+{
+    ScriptContextRef context;
+    if (!scriptContextResolve(program, &context)) {
+        return nullptr;
+    }
+
+    return context.script != nullptr ? &context.script->howMuch : &context.detached->howMuch;
+}
+
 // roll_vs_skill
 // 0x4546E8 op_roll_vs_skill
 static void opRollVsSkill(Program* program)
@@ -603,11 +613,8 @@ static void opRollVsSkill(Program* program)
     Roll roll = Roll::CriticalFailure;
     if (object != nullptr) {
         if (ProtoId(object).objectType() == OBJ_TYPE_CRITTER) {
-            int sid = scriptGetSid(program);
-
-            Script* script;
-            if (scriptGetScript(sid, &script) != -1) {
-                roll = skillRoll(object, skill, modifier, &(script->howMuch));
+            if (int* howMuch = scriptRollMargin(program)) {
+                roll = skillRoll(object, skill, modifier, howMuch);
             }
         }
     } else {
@@ -641,10 +648,7 @@ static void opDoCheck(Program* program)
 
     Roll roll = Roll::CriticalFailure;
     if (object != nullptr) {
-        int sid = scriptGetSid(program);
-
-        Script* script;
-        if (scriptGetScript(sid, &script) != -1) {
+        if (int* howMuch = scriptRollMargin(program)) {
             switch (stat) {
             case STAT_STRENGTH:
             case STAT_PERCEPTION:
@@ -653,7 +657,7 @@ static void opDoCheck(Program* program)
             case STAT_INTELLIGENCE:
             case STAT_AGILITY:
             case STAT_LUCK:
-                roll = statRoll(object, stat, mod, &(script->howMuch));
+                roll = statRoll(object, stat, mod, howMuch);
                 break;
             default:
                 scriptError("\nScript Error: %s: op_do_check: Stat out of range", program->name);
@@ -719,11 +723,8 @@ static void opHowMuch(Program* program)
 
     int result = 0;
 
-    int sid = scriptGetSid(program);
-
-    Script* script;
-    if (scriptGetScript(sid, &script) != -1) {
-        result = script->howMuch;
+    if (int* howMuch = scriptRollMargin(program)) {
+        result = *howMuch;
     } else {
         scriptPredefinedError(program, "how_much", SCRIPT_ERROR_CANT_MATCH_PROGRAM_TO_SID);
     }
@@ -1319,9 +1320,8 @@ static void opSetCritterStat(Program* program)
 
     int result = 0;
     if (object != nullptr) {
-        if (object == gDude) {
-            int currentValue = critterGetBaseStatWithTraitModifier(object, stat);
-            critterSetBaseStat(object, stat, currentValue + value);
+        if (object == gDude || (stat == STAT_UNARMED_DAMAGE && ProtoId(object).objectType() == OBJ_TYPE_CRITTER)) {
+            critterAdjustBaseStat(object, stat, value);
         } else {
             scriptPredefinedError(program, "set_critter_stat", SCRIPT_ERROR_FOLLOWS);
             debugPrint(" Can't modify anyone except obj_dude!");

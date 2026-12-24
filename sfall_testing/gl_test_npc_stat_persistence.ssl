@@ -1,0 +1,180 @@
+#include "sfall.h"
+#include "define_extra.h"
+#include "dik.h"
+#include "test_utils.h"
+
+// Run on a disposable copy of a save. The test saves back to the selected slot,
+// exits, and checks the persisted NPC stats the next time that slot is loaded.
+#define TEST_PID 0x01000001
+#define MARCUS_PID 0x010000A1
+#define PSYCHO_PID 110
+#define OPTIONS_MODE 0x8
+#define SAVE_MODE 0x10
+
+variable stage := 0;
+variable start_map := 0;
+variable next_action := 0;
+variable attempts := 0;
+
+procedure find_test_npc begin
+    variable npc;
+    foreach npc in list_as_array(LIST_CRITTERS) begin
+        if (obj_pid(npc) == TEST_PID and get_object_data(npc, OBJ_DATA_ID) == get_sfall_global_int("StatTest")) then return npc;
+    end
+    return 0;
+end
+
+procedure check_stats(variable npc) begin
+    call assertTrue("NPC found by saved object ID and PID", npc != 0);
+    if (npc == 0) then return;
+    call assertEquals("engine-written NPC stat restored", get_critter_base_stat(npc, STAT_unused), get_sfall_global_int("StatBase") + 7);
+    call assertEquals("worn armor bonus restored", get_critter_extra_stat(npc, STAT_ac), get_sfall_global_int("StatArmr"));
+    call assertEquals("temporary script max HP cleared", get_critter_base_stat(npc, STAT_max_hp), get_sfall_global_int("StatMaxH"));
+end
+
+procedure start begin
+    variable npc;
+    variable companion;
+    variable companion_hp;
+    variable companion_agility;
+    variable companion_drug_agility;
+    variable armor;
+    variable drug;
+    variable counter_item;
+    variable old_ac;
+    variable old_agility;
+    variable player_dt;
+    variable player_dr;
+    if (stage == 0) then begin
+        if (not game_loaded) then return;
+        if (get_sfall_global_int("StatTest") != 0) then begin
+            npc := find_test_npc;
+            call check_stats(npc);
+            if (npc != 0) then begin
+                call assertEquals("drug agility bonus restored", get_critter_stat(npc, STAT_ag), get_sfall_global_int("StatDgAg"));
+                call assertEquals("base AP rebuilt from restored agility", get_critter_base_stat(npc, STAT_max_move_points), get_sfall_global_int("StatDgAP"));
+                call assertEquals("base AC rebuilt from restored agility", get_critter_base_stat(npc, STAT_ac), get_sfall_global_int("StatDgAC"));
+            end
+            counter_item := create_object_sid(1, tile_num(dude_obj), elevation(dude_obj), -1);
+            call assertTrue("new ID advances past IDs without saved stats", set_unique_id(counter_item) > get_sfall_global_int("StatUID0"));
+            call report_test_results("NPC stat reload");
+            signal_close_game;
+            return;
+        end
+
+        companion := create_object_sid(MARCUS_PID, tile_num(dude_obj), elevation(dude_obj), -1);
+        call assertTrue("unrecruited companion created", companion != 0);
+        if (companion != 0) then begin
+            companion_hp := get_critter_base_stat(companion, STAT_max_hp);
+            set_unique_id(companion);
+            set_critter_base_stat(companion, STAT_max_hp, companion_hp + 1);
+            call assertEquals("unique unrecruited companion gets the requested HP", get_critter_base_stat(companion, STAT_max_hp), companion_hp + 1);
+            call assertEquals("unique unrecruited companion keeps a private max HP", get_proto_data(MARCUS_PID, PROTO_CR_BASE_STATS + 4 * STAT_max_hp), companion_hp);
+            companion_agility := get_critter_extra_stat(companion, STAT_ag);
+            drug := create_object_sid(PSYCHO_PID, tile_num(dude_obj), elevation(dude_obj), -1);
+            add_obj_to_inven(companion, drug);
+            set_self(companion);
+            use_obj_on_obj(drug, companion);
+            set_self(dude_obj);
+            companion_drug_agility := get_critter_extra_stat(companion, STAT_ag);
+            call assertTrue("Psycho raises the unrecruited companion's agility", companion_drug_agility > companion_agility);
+            set_critter_extra_stat(companion, STAT_ag, companion_drug_agility + 1);
+            party_add(companion);
+            call assertEquals("recruitment keeps Psycho and clears temporary agility", get_critter_extra_stat(companion, STAT_ag), companion_drug_agility);
+            // Leave the dismissed critter in the map while its drug events are queued.
+            party_remove(companion);
+        end
+
+        npc := create_object_sid(TEST_PID, tile_num(dude_obj), elevation(dude_obj), -1);
+        call assertTrue("test NPC created", npc != 0);
+        if (npc == 0) then begin
+            call report_test_results("NPC stat persistence");
+            signal_close_game;
+            return;
+        end
+        set_sfall_global("StatBase", get_critter_base_stat(npc, STAT_unused));
+        set_sfall_global("StatMaxH", get_critter_base_stat(npc, STAT_max_hp));
+        set_sfall_global("StatTest", set_unique_id(npc));
+        set_critter_base_stat(npc, STAT_unused, get_sfall_global_int("StatBase") + 3);
+        set_critter_stat(npc, STAT_unused, 7);
+        call assertEquals("legacy NPC opcode adjusts the live override", get_critter_base_stat(npc, STAT_unused), get_sfall_global_int("StatBase") + 10);
+        call assertEquals("legacy NPC opcode still rejects general SPECIAL changes", set_critter_stat(npc, STAT_st, 1), -1);
+        player_dt := get_pc_base_stat(STAT_dmg_thresh);
+        player_dr := get_pc_base_stat(STAT_dmg_resist_explosion);
+        set_critter_stat(dude_obj, STAT_dmg_thresh, 1);
+        set_critter_stat(dude_obj, STAT_dmg_resist_explosion, 1);
+        call assertEquals("legacy player opcode adjusts base DT", get_pc_base_stat(STAT_dmg_thresh), player_dt + 1);
+        call assertEquals("legacy player opcode adjusts base DR", get_pc_base_stat(STAT_dmg_resist_explosion), player_dr + 1);
+        set_pc_base_stat(STAT_dmg_thresh, player_dt);
+        set_pc_base_stat(STAT_dmg_resist_explosion, player_dr);
+        old_ac := get_critter_extra_stat(npc, STAT_ac);
+        set_critter_extra_stat(npc, STAT_ac, old_ac + 5);
+        armor := create_object_sid(1, tile_num(dude_obj), elevation(dude_obj), -1);
+        add_obj_to_inven(npc, armor);
+        wield_obj_critter(npc, armor);
+        set_sfall_global("StatArmr", get_critter_extra_stat(npc, STAT_ac) - 5);
+        call assertTrue("equipping armor writes an engine bonus", get_sfall_global_int("StatArmr") > old_ac);
+        set_critter_base_stat(npc, STAT_max_hp, get_sfall_global_int("StatMaxH") + 1);
+        start_map := cur_map_index;
+        set_global_script_type(3);
+        set_global_script_repeat(1);
+        stage := 1;
+        next_action := get_uptime + 1500;
+        return;
+    end
+    if (get_uptime < next_action) then return;
+    next_action := get_uptime + 1000;
+
+    if (stage == 1) then begin
+        load_map(9, 0);
+    end else if (stage == 2) then begin
+        call assertTrue("left the original map", cur_map_index != start_map);
+        load_map(start_map, 0);
+    end else if (stage == 3) then begin
+        npc := find_test_npc;
+        call check_stats(npc);
+        if (npc != 0) then begin
+            old_agility := get_critter_stat(npc, STAT_ag);
+            drug := create_object_sid(PSYCHO_PID, tile_num(dude_obj), elevation(dude_obj), -1);
+            add_obj_to_inven(npc, drug);
+            set_self(npc);
+            use_obj_on_obj(drug, npc);
+            set_sfall_global("StatDgAg", get_critter_stat(npc, STAT_ag));
+            set_sfall_global("StatDgAP", get_critter_base_stat(npc, STAT_max_move_points));
+            set_sfall_global("StatDgAC", get_critter_base_stat(npc, STAT_ac));
+            set_sfall_global("StatMaxH", get_critter_base_stat(npc, STAT_max_hp));
+            call assertTrue("using Psycho changes NPC agility", get_sfall_global_int("StatDgAg") > old_agility);
+            set_critter_base_stat(npc, STAT_max_hp, get_sfall_global_int("StatMaxH") + 1);
+            set_critter_extra_stat(npc, STAT_ac, get_sfall_global_int("StatArmr") + 5);
+        end
+        counter_item := create_object_sid(1, tile_num(dude_obj), elevation(dude_obj), -1);
+        set_sfall_global("StatUID0", set_unique_id(counter_item));
+        game_ui_disable;
+        game_ui_enable;
+        tap_key(DIK_O);
+        set_global_script_type(1);
+    end else if (stage == 4) then begin
+        if (not (get_game_mode bwand SAVE_MODE) and attempts < 12) then begin
+            attempts += 1;
+            if (get_game_mode bwand OPTIONS_MODE) then begin
+                tap_key(DIK_S);
+            end else begin
+                game_ui_disable;
+                game_ui_enable;
+                tap_key(DIK_O);
+            end
+            return;
+        end
+    end else if (stage == 5) then begin
+        call assertTrue("save dialog opened", get_game_mode bwand SAVE_MODE);
+        if (get_game_mode bwand SAVE_MODE) then tap_key(DIK_RETURN);
+    end else if (stage < 9) then begin
+        // Confirm the selected slot and accept the save description.
+        if (get_game_mode bwand SAVE_MODE) then tap_key(DIK_RETURN);
+    end else begin
+        call assertTrue("save dialog closed", not (get_game_mode bwand SAVE_MODE));
+        call report_test_results("NPC stat persistence");
+        signal_close_game;
+    end
+    stage += 1;
+end

@@ -287,6 +287,7 @@ void initSettingsRegistry(bool isMapper)
     SETTING_P(death_screen_size, clamp(0, 1));
     SETTING_P(end_slide_size, clamp(0, 1));
     SETTING(movie_aspect_fit);
+    SETTING(movie_filter);
     SETTING(edg_support);
     SETTING(ignore_scroll_limit);
     SETTING(ignore_map_edges);
@@ -403,6 +404,7 @@ void initSettingsRegistry(bool isMapper)
     SETTING(party_loot_and_barter);
     SETTING(fast_ammo_load);
     SETTING(move_landing_marker);
+    SETTING(melee_move_and_attack);
 #undef SECT
 
     if (isMapper) {

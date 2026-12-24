@@ -607,6 +607,9 @@ namespace {
             return false;
         case ObjectDataField::Pid:
             if (!intDataValue(data, intValue)) return false;
+            if (object->pid != intValue) {
+                critterRemoveStatOverride(object);
+            }
             object->pid = intValue;
             return true;
         case ObjectDataField::Cid:

@@ -3,6 +3,8 @@
 
 #include <stddef.h>
 
+#include <string>
+
 #include "enums.h"
 
 namespace fallout {
@@ -62,6 +64,7 @@ typedef struct MessageListItem {
 typedef struct MessageList {
     int entries_num;
     MessageListItem* entries;
+    std::string sourcePath {};
 } MessageList;
 
 int badwordsInit();

@@ -13,6 +13,14 @@ extern CombatState gCombatState;
 
 extern int _combat_free_move;
 
+struct MeleeApproach {
+    int tile = -1;
+    int movementAp = 0;
+    int attackAp = 0;
+
+    bool isAffordable() const;
+};
+
 int combatInit();
 void combatReset();
 void combatExit();
@@ -47,8 +55,8 @@ void _combat_display(Attack* attack);
 void _combat_anim_begin();
 void _combat_anim_finished();
 CombatBadShot _combat_check_bad_shot(Object* attacker, Object* defender, HitMode hitMode, bool aiming);
-bool _combat_to_hit(Object* target, int* accuracy);
-void _combat_attack_this(Object* target);
+bool _combat_to_hit(Object* target, int* accuracy, MeleeApproach* approach = nullptr);
+void _combat_attack_this(Object* target, bool allowMeleeApproach = false);
 void _combat_outline_on();
 void _combat_outline_off();
 void _combat_highlight_change();

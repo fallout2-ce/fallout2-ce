@@ -1167,8 +1167,32 @@ void beginTextInput()
     SDL_StartTextInput();
 }
 
+// Also tells SDL where the text is, so on-screen keyboards and input methods don't cover it.
+void beginTextInput(int win, int x, int y, int width, int height)
+{
+    // SDL wants window coordinates, and can't convert to them before 2.0.18.
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+    Rect rect;
+    if (windowGetRect(win, &rect) == 0) {
+        int left = rect.left + x;
+        int top = rect.top + y;
+        int right = left + width;
+        int bottom = top + height;
+        SDL_RenderLogicalToWindow(gSdlRenderer, left, top, &left, &top);
+        SDL_RenderLogicalToWindow(gSdlRenderer, right, bottom, &right, &bottom);
+        SDL_Rect textRect = { left, top, right - left, bottom - top };
+        SDL_SetTextInputRect(&textRect);
+    }
+#endif
+    beginTextInput();
+}
+
 void endTextInput()
 {
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+    SDL_Rect none = { 0, 0, 0, 0 };
+    SDL_SetTextInputRect(&none);
+#endif
     SDL_StopTextInput();
 }
 

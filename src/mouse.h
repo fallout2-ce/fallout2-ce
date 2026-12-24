@@ -73,6 +73,7 @@ bool _mouse_click_in(int left, int top, int right, int bottom);
 void mouseGetPosition(int* out_x, int* out_y);
 void _mouse_set_position(int x, int y);
 MouseButtonEvent mouseGetEvent();
+void mouseCancelLeftClick();
 bool cursorIsHidden();
 void _mouse_get_raw_state(int* out_x, int* out_y, MouseButtonEvent* out_buttons);
 void mouseSetSensitivity(double value);
