@@ -459,7 +459,7 @@ int runTextInput(int win, std::string& text, int maxLength, int x, int y,
     redrawText();
     scheduler.presentNow();
 
-    beginTextInput();
+    beginTextInput(win, x, y, std::max(lastDrawnWidth, 100), lineHeight);
 
     int keyPressCount = 0;
     int rc = 1;

@@ -1,0 +1,23 @@
+#include "define_lite.h"
+#include "sfall.h"
+
+// Install both gl_test_timer_order scripts and load a game.
+procedure start begin
+    if (game_loaded) then begin
+        set_sfall_global("TmOrdSeq", 0);
+        set_sfall_global("TmOrdRun", 0);
+        set_sfall_global("TmOrdDue", game_time + 200);
+        add_global_timer_event(200, 2);
+        add_global_timer_event(250, 4);
+        set_global_script_repeat(1);
+    end else begin
+        set_global_script_repeat(0);
+        game_time_advance(400);
+        set_sfall_global("TmOrdRun", 1);
+    end
+end
+
+procedure timed_event_p_proc begin
+    set_sfall_global("TmOrdSeq", get_sfall_global_int("TmOrdSeq") * 10 + fixed_param);
+    if (fixed_param == 2) then remove_timer_event(4);
+end
