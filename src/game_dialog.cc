@@ -2110,10 +2110,9 @@ int gameDialogProcessUI()
                     dialogMode = GAME_DIALOG_MODE_TALK;
                 }
 
-                // Barter's _exit_inventory() disables touchscreen mode and clears the inventory cursor frame.
-                // Re-enable touchscreen mode and restore the dialog arrow cursor.
+                // Barter's _exit_inventory() disables touchscreen mode.
+                // Re-enable it for the dialog UI.
                 touch_set_touchscreen_mode(true);
-                gameMouseSetCursor(MOUSE_CURSOR_ARROW);
 
                 continue;
             } else if (dialogSwitchMode == GAME_DIALOG_MODE_PARTY_CONTROL_ACTIVE) {
@@ -3104,14 +3103,18 @@ void gameDialogTicker()
         _gdialog_window_destroy();
         gameDialogCreateBarterWindow();
         break;
-    case GAME_DIALOG_MODE_TALK:
+    case GAME_DIALOG_MODE_TALK: {
         _loop_cnt = -1;
         dialogSwitchMode = GAME_DIALOG_MODE_NONE;
         gameDialogDestroyBarterWindow();
-        _gdialog_window_create();
+        int winCreated = _gdialog_window_create();
 
         // NOTE: Uninline.
         gdUnhide();
+
+        if (winCreated != -1 && gameMouseGetCursor() == MOUSE_CURSOR_NONE) {
+            gameMouseSetCursor(MOUSE_CURSOR_ARROW);
+        }
 
         if (_gd_optionsWin != -1) {
             // SFALL: Fix for the player's money not being displayed in the
@@ -3135,6 +3138,7 @@ void gameDialogTicker()
         }
 
         break;
+    }
     case GAME_DIALOG_MODE_SWITCH_TO_PARTY_CONTROL:
         _loop_cnt = -1;
         dialogSwitchMode = GAME_DIALOG_MODE_PARTY_CONTROL_ACTIVE;
