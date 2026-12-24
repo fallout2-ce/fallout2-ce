@@ -157,13 +157,17 @@ $ sudo pkg install sdl2
 
 - Alternatively you can use Fallout 2 from Macplay/The Omni Group as a base - you need to extract game assets from the original bundle. Mount CD/DMG, right click `Fallout 2` -> `Show Package Contents`, navigate to `Contents/Resources`. Copy `GameData` folder somewhere, for example `/Applications/Fallout2`.
 
-- Or if you're a Terminal user and have Homebrew installed you can extract the needed files from the GoG installer.  **Note**: You must use "Offline backup game installer", not the main game installer.
+- If you own Fallout 2 on GOG, download the Windows **Offline backup game installer**. If the download includes `.bin` files, keep them in the same folder as the installer `.exe`. Then use either of these options:
 
-```console
-$ brew install innoextract
-$ innoextract ~/Downloads/setup_fallout_2_1.02_gog_v1_\(77792\).exe -d fallout2
-$ mv fallout2 /Applications/Fallout2
-```
+  - **Extractor (no Homebrew required).** Open the installer `.exe` in [Mac Source Ports’ Extractor](https://www.macsourceports.com/utility/extractor/) and extract the game files to a folder such as `/Applications/Fallout2`.
+
+  - **Homebrew.** In Terminal, run the following commands. Replace the example installer filename with the one you downloaded.
+
+    ```console
+    $ brew install innoextract
+    $ innoextract ~/Downloads/setup_fallout_2_1.02_gog_v1_\(77792\).exe -d fallout2
+    $ mv fallout2 /Applications/Fallout2
+    ```
 
 - [Download](https://github.com/fallout2-ce/fallout2-ce/releases) and copy `Fallout II Community Edition.app` to this folder.
 
