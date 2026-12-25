@@ -2256,16 +2256,6 @@ static void _exit_inventory(bool shouldEnableIso)
     inventoryLootFrmImage.unlock();
     partySlotFrmImage.unlock();
 
-    if (shouldEnableIso) {
-        _gmouse_enable();
-
-        if (GameMode::isInGameMode(GameMode::kDialog)) {
-            _gmouse_disable_scrolling();
-        }
-    } else {
-        gameMouseSetCursor(MOUSE_CURSOR_NONE);
-    }
-
     touch_set_touchscreen_mode(false);
     touch_set_pan_mode(false);
 
