@@ -2247,8 +2247,6 @@ static void _exit_inventory(bool shouldEnableIso)
         _inventoryFrmImages[index].unlock();
     }
 
-    bool scrollingWasEnabled = gmouse_scrolling_is_enabled();
-
     if (shouldEnableIso) {
         isoEnable();
     }
@@ -2260,12 +2258,12 @@ static void _exit_inventory(bool shouldEnableIso)
 
     if (shouldEnableIso) {
         _gmouse_enable();
+
+        if (GameMode::isInGameMode(GameMode::kDialog)) {
+            _gmouse_disable_scrolling();
+        }
     } else {
         gameMouseSetCursor(MOUSE_CURSOR_NONE);
-    }
-
-    if (!scrollingWasEnabled) {
-        _gmouse_disable_scrolling();
     }
 
     touch_set_touchscreen_mode(false);

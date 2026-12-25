@@ -3103,18 +3103,14 @@ void gameDialogTicker()
         _gdialog_window_destroy();
         gameDialogCreateBarterWindow();
         break;
-    case GAME_DIALOG_MODE_TALK: {
+    case GAME_DIALOG_MODE_TALK:
         _loop_cnt = -1;
         dialogSwitchMode = GAME_DIALOG_MODE_NONE;
         gameDialogDestroyBarterWindow();
-        int winCreated = _gdialog_window_create();
+        _gdialog_window_create();
 
         // NOTE: Uninline.
         gdUnhide();
-
-        if (winCreated != -1 && gameMouseGetCursor() == MOUSE_CURSOR_NONE) {
-            gameMouseSetCursor(MOUSE_CURSOR_ARROW);
-        }
 
         if (_gd_optionsWin != -1) {
             // SFALL: Fix for the player's money not being displayed in the
@@ -3138,7 +3134,6 @@ void gameDialogTicker()
         }
 
         break;
-    }
     case GAME_DIALOG_MODE_SWITCH_TO_PARTY_CONTROL:
         _loop_cnt = -1;
         dialogSwitchMode = GAME_DIALOG_MODE_PARTY_CONTROL_ACTIVE;
@@ -4724,6 +4719,8 @@ int _gdialog_window_create()
         _dialogue_just_started = 0;
     }
     _gdialog_scroll_subwin(win, true, backgroundFrmData, windowBuf.data, nullptr, _dialogue_subwin_len, instantScroll);
+
+    gameMouseSetCursor(MOUSE_CURSOR_ARROW);
 
     // BARTER/TRADE
     int barterBtn = createDialogRedButton(win, 593, 41, gameDialogBarterButtonUpMouseUp);
