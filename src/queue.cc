@@ -1,4 +1,7 @@
 #include "queue.h"
+#ifdef FALLOUT_VALIDATE_SAVES
+#include "save_validator.h"
+#endif
 
 #include "actions.h"
 #include "critter.h"
@@ -103,6 +106,15 @@ int queueLoad(File* stream)
     if (fileReadInt32(stream, &count) == -1) {
         return -1;
     }
+#ifdef FALLOUT_VALIDATE_SAVES
+    // Timed events (drugs, scripts, radiation...). A real save has tens to a few
+    // hundred; 100000 rejects garbage counts before allocating nodes in a loop.
+    constexpr int kMaxQueueEvents = 100000;
+    if (count < 0 || count > kMaxQueueEvents) {
+        gSaveValidator.error("queue", "invalid event count %d", count);
+        return -1;
+    }
+#endif
 
     QueueListNode* oldListHead = gQueueListHead;
     gQueueListHead = nullptr;
@@ -130,6 +142,9 @@ int queueLoad(File* stream)
         }
 
         if (queueListNode->type < EVENT_TYPE_FIRST || queueListNode->type >= EVENT_TYPE_COUNT) {
+#ifdef FALLOUT_VALIDATE_SAVES
+            gSaveValidator.error("queue", "invalid event type %d", static_cast<int>(queueListNode->type));
+#endif
             internal_free(queueListNode);
             rc = -1;
             break;
@@ -168,6 +183,34 @@ int queueLoad(File* stream)
         } else {
             queueListNode->data = nullptr;
         }
+
+#ifdef FALLOUT_VALIDATE_SAVES
+        bool ownerRequired = false;
+        switch (queueListNode->type) {
+        case EVENT_TYPE_DRUG:
+        case EVENT_TYPE_KNOCKOUT:
+        case EVENT_TYPE_WITHDRAWAL:
+        case EVENT_TYPE_POISON:
+        case EVENT_TYPE_RADIATION:
+        case EVENT_TYPE_FLARE:
+        case EVENT_TYPE_EXPLOSION:
+        case EVENT_TYPE_ITEM_TRICKLE:
+        case EVENT_TYPE_SNEAK:
+        case EVENT_TYPE_EXPLOSION_FAILURE:
+            ownerRequired = true;
+            break;
+        default:
+            break;
+        }
+        if (ownerRequired && queueListNode->owner == nullptr) {
+            gSaveValidator.warn("queue", "dropped event type %d with null owner", static_cast<int>(queueListNode->type));
+            if (eventTypeDescription->freeProc != nullptr) {
+                eventTypeDescription->freeProc(queueListNode->data);
+            }
+            internal_free(queueListNode);
+            continue;
+        }
+#endif
 
         queueListNode->next = nullptr;
 

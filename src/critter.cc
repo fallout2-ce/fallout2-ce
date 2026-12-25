@@ -1,4 +1,7 @@
 #include "critter.h"
+#ifdef FALLOUT_VALIDATE_SAVES
+#include "save_validator.h"
+#endif
 
 #include <assert.h>
 #include <stdio.h>
@@ -643,6 +646,13 @@ int radiationEventRead(File* stream, void** dataPtr)
     if (fileReadInt32Enum<RadiationLevel>(stream, &(radiationEvent->radiationLevel)) == -1) goto err;
     if (fileReadInt32(stream, &(radiationEvent->isHealing)) == -1) goto err;
 
+#ifdef FALLOUT_VALIDATE_SAVES
+    if (radiationEvent->radiationLevel < RADIATION_LEVEL_NONE || radiationEvent->radiationLevel >= RADIATION_LEVEL_COUNT) {
+        gSaveValidator.warn("queue", "invalid radiation level %d -> 0", static_cast<int>(radiationEvent->radiationLevel));
+        radiationEvent->radiationLevel = RADIATION_LEVEL_NONE;
+    }
+#endif
+
     *dataPtr = radiationEvent;
     return 0;
 
@@ -1101,6 +1111,21 @@ int protoCritterDataRead(File* stream, CritterProtoData* critterData)
     if (fileReadInt32Enum<DamageType>(stream, &(critterData->damageType)) == -1) {
         critterData->damageType = DAMAGE_TYPE_NORMAL;
     }
+
+#ifdef FALLOUT_VALIDATE_SAVES
+    if (critterData->bodyType < BODY_TYPE_FIRST || critterData->bodyType >= BODY_TYPE_COUNT) {
+        gSaveValidator.warn("critter", "invalid bodyType %d -> biped", static_cast<int>(critterData->bodyType));
+        critterData->bodyType = BODY_TYPE_BIPED;
+    }
+    if (critterData->killType < KILL_TYPE_FIRST || critterData->killType > KILL_TYPE_PLAYER) {
+        gSaveValidator.warn("critter", "invalid killType %d -> man", static_cast<int>(critterData->killType));
+        critterData->killType = KILL_TYPE_MAN;
+    }
+    if (!damageTypeIsValid(critterData->damageType)) {
+        gSaveValidator.warn("critter", "invalid damageType %d -> normal", static_cast<int>(critterData->damageType));
+        critterData->damageType = DAMAGE_TYPE_NORMAL;
+    }
+#endif
 
     return 0;
 }

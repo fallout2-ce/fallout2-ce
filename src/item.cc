@@ -1,4 +1,7 @@
 #include "item.h"
+#ifdef FALLOUT_VALIDATE_SAVES
+#include "save_validator.h"
+#endif
 
 #include <string.h>
 
@@ -3113,6 +3116,16 @@ int drugEffectEventRead(File* stream, void** dataPtr)
     if (fileReadInt32EnumList<Stat>(stream, drugEffectEvent->stats, 3) == -1) goto err;
     if (fileReadInt32List(stream, drugEffectEvent->modifiers, 3) == -1) goto err;
 
+#ifdef FALLOUT_VALIDATE_SAVES
+    for (int index = 0; index < 3; index++) {
+        if (drugEffectEvent->stats[index] != STAT_INVALID && !statIsValid(drugEffectEvent->stats[index])) {
+            gSaveValidator.warn("queue", "invalid drug stat[%d]=%d -> -1", index, static_cast<int>(drugEffectEvent->stats[index]));
+            drugEffectEvent->stats[index] = STAT_INVALID;
+            drugEffectEvent->modifiers[index] = 0;
+        }
+    }
+#endif
+
     // SFALL: The drug pid isn't in the save, it's restored after the game is
     // loaded (see `drugEffectEventsRestorePids`).
     drugEffectEvent->drugPid = 0;
@@ -3340,6 +3353,13 @@ int withdrawalEventRead(File* stream, void** dataPtr)
     if (fileReadInt32(stream, &(withdrawalEvent->active)) == -1) goto err;
     if (fileReadInt32(stream, &(withdrawalEvent->pid)) == -1) goto err;
     if (fileReadInt32Enum<Perk>(stream, &(withdrawalEvent->perk)) == -1) goto err;
+
+#ifdef FALLOUT_VALIDATE_SAVES
+    if (withdrawalEvent->perk != PERK_INVALID && !perkIsValid(withdrawalEvent->perk)) {
+        gSaveValidator.warn("queue", "invalid withdrawal perk %d -> -1", static_cast<int>(withdrawalEvent->perk));
+        withdrawalEvent->perk = PERK_INVALID;
+    }
+#endif
 
     *dataPtr = withdrawalEvent;
     return 0;

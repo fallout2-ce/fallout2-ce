@@ -1,4 +1,7 @@
 #include "sfall_global_vars.h"
+#ifdef FALLOUT_VALIDATE_SAVES
+#include "save_validator.h"
+#endif
 
 #include <cstdint>
 #include <cstring>
@@ -76,6 +79,16 @@ bool sfall_gl_vars_load(File* stream)
     if (fileRead(&count, sizeof(count), 1, stream) != 1) {
         return false;
     }
+#ifdef FALLOUT_VALIDATE_SAVES
+    // sfall global vars are mod-defined key/value pairs and the count is passed
+    // to reserve(). Mods use hundreds to thousands; 1000000 (~16 MB) is a hard
+    // ceiling that rejects negative/garbage values before a huge reservation.
+    constexpr int kMaxSfallGlobalVars = 1000000;
+    if (count < 0 || count > kMaxSfallGlobalVars) {
+        gSaveValidator.error("sfall", "invalid global var count %d", count);
+        return false;
+    }
+#endif
 
     sfall_gl_vars_state->vars.reserve(count);
 

@@ -1,4 +1,7 @@
 #include "worldmap.h"
+#ifdef FALLOUT_VALIDATE_SAVES
+#include "save_validator.h"
+#endif
 #include "worldmap_layout.h"
 
 #include <assert.h>
@@ -1868,8 +1871,42 @@ int wmWorldMap_load(File* stream)
     if (fileReadInt32Enum<City>(stream, &(wmGenData.currentCarAreaId)) == -1) return -1;
     if (fileReadInt32(stream, &(wmGenData.carFuel)) == -1) return -1;
 
+#ifdef FALLOUT_VALIDATE_SAVES
+    if (wmGenData.currentAreaId != CITY_INVALID && (wmGenData.currentAreaId < CITY_FIRST || wmGenData.currentAreaId >= wmMaxAreaNum)) {
+        gSaveValidator.warn("worldmap", "invalid currentAreaId %d -> none", static_cast<int>(wmGenData.currentAreaId));
+        wmGenData.currentAreaId = CITY_INVALID;
+    }
+    if (wmGenData.currentCarAreaId != CITY_INVALID && (wmGenData.currentCarAreaId < CITY_FIRST || wmGenData.currentCarAreaId >= wmMaxAreaNum)) {
+        gSaveValidator.warn("worldmap", "invalid currentCarAreaId %d -> none", static_cast<int>(wmGenData.currentCarAreaId));
+        wmGenData.currentCarAreaId = CITY_INVALID;
+    }
+    if (wmGenData.encounterMapId != MAP_INVALID && (wmGenData.encounterMapId < MAP_FIRST || wmGenData.encounterMapId >= wmMaxMapNum)) {
+        gSaveValidator.warn("worldmap", "invalid encounterMapId %d -> none", static_cast<int>(wmGenData.encounterMapId));
+        wmGenData.encounterMapId = MAP_INVALID;
+    }
+    if (wmGenData.encounterTableId != -1 && (wmGenData.encounterTableId < 0 || wmGenData.encounterTableId >= wmMaxEncounterInfoTables)) {
+        gSaveValidator.warn("worldmap", "invalid encounterTableId %d -> -1", wmGenData.encounterTableId);
+        wmGenData.encounterTableId = -1;
+        wmGenData.encounterEntryId = -1;
+    } else if (wmGenData.encounterTableId != -1 && wmGenData.encounterEntryId != -1) {
+        if (wmGenData.encounterEntryId < 0 || wmGenData.encounterEntryId >= wmEncounterTableList[wmGenData.encounterTableId].entriesLength) {
+            gSaveValidator.warn("worldmap", "invalid encounterEntryId %d -> -1", wmGenData.encounterEntryId);
+            wmGenData.encounterEntryId = -1;
+        }
+    }
+#endif
+
     int numCities;
     if (fileReadInt32(stream, &numCities) == -1) return -1;
+#ifdef FALLOUT_VALIDATE_SAVES
+    // City count in the save. worldmap.txt defines ~50 areas (mods ~100-200);
+    // 10000 only rejects clearly corrupted values before the read loop.
+    constexpr int kMaxWorldmapCities = 10000;
+    if (numCities < 0 || numCities > kMaxWorldmapCities) {
+        gSaveValidator.error("worldmap", "invalid city count %d", numCities);
+        return -1;
+    }
+#endif
 
     if (numCities != wmMaxAreaNum) {
         debugPrint("WorldMap Error: number of cities %d in the save file is different from "
@@ -1897,6 +1934,15 @@ int wmWorldMap_load(File* stream)
         if (fileReadInt32(stream, &(entranceCount)) == -1) {
             return -1;
         }
+#ifdef FALLOUT_VALIDATE_SAVES
+        // Entrances per city. ENTRANCE_LIST_CAPACITY is small (tens); extra ones are
+        // read into a dummy, so 10000 only rejects clearly corrupted counts.
+        constexpr int kMaxCityEntrances = 10000;
+        if (entranceCount < 0 || entranceCount > kMaxCityEntrances) {
+            gSaveValidator.error("worldmap", "invalid entrance count %d", entranceCount);
+            return -1;
+        }
+#endif
 
         for (int entranceIdx = 0; entranceIdx < entranceCount; entranceIdx++) {
             EntranceInfo* entrance = nullptr;
@@ -1921,8 +1967,26 @@ int wmWorldMap_load(File* stream)
     int numHorizontalTiles;
     if (fileReadInt32(stream, &numHorizontalTiles) == -1) return -1;
 
+#ifdef FALLOUT_VALIDATE_SAVES
+    // Worldmap tiles. Vanilla has 20 (mods tens); extra ones are drained into a
+    // dummy, so 10000 only rejects clearly corrupted counts.
+    constexpr int kMaxWorldmapTiles = 10000;
+    if (numTiles < 0 || numTiles > kMaxWorldmapTiles) {
+        gSaveValidator.error("worldmap", "invalid tile count %d", numTiles);
+        return -1;
+    }
+    if (numTiles > wmMaxTileNum) {
+        gSaveValidator.warn("worldmap", "numTiles %d > max %d (draining extra)", numTiles, wmMaxTileNum);
+    }
+#endif
+
     for (int tileIndex = 0; tileIndex < numTiles; tileIndex++) {
+#ifdef FALLOUT_VALIDATE_SAVES
+        TileInfo dummyTile = {};
+        TileInfo* tile = (tileIndex < wmMaxTileNum) ? &(wmTileInfoList[tileIndex]) : &dummyTile;
+#else
         TileInfo* tile = &(wmTileInfoList[tileIndex]);
+#endif
 
         for (int column = 0; column < SUBTILE_GRID_HEIGHT; column++) {
             for (int row = 0; row < SUBTILE_GRID_WIDTH; row++) {
@@ -1935,15 +1999,40 @@ int wmWorldMap_load(File* stream)
 
     int numCounters;
     if (fileReadInt32(stream, &numCounters) == -1) return -1;
+#ifdef FALLOUT_VALIDATE_SAVES
+    // Encounter counters = tables x entries (vanilla a few thousand at most);
+    // 100000 only rejects clearly corrupted counts.
+    constexpr int kMaxEncounterCounters = 100000;
+    if (numCounters < 0 || numCounters > kMaxEncounterCounters) {
+        gSaveValidator.error("worldmap", "invalid counter count %d", numCounters);
+        return -1;
+    }
+#endif
 
     for (int counterIdx = 0; counterIdx < numCounters; counterIdx++) {
         int encounterTableIdx;
         int encounterTableEntryIdx;
 
         if (fileReadInt32(stream, &encounterTableIdx) == -1) return -1;
-        EncounterTable* encounterTable = &(wmEncounterTableList[encounterTableIdx]);
-
         if (fileReadInt32(stream, &encounterTableEntryIdx) == -1) return -1;
+
+#ifdef FALLOUT_VALIDATE_SAVES
+        if (encounterTableIdx < 0 || encounterTableIdx >= wmMaxEncounterInfoTables) {
+            int dummyCounter;
+            if (fileReadInt32(stream, &dummyCounter) == -1) return -1;
+            gSaveValidator.warn("worldmap", "encounterTableIdx %d out of range -> skip", encounterTableIdx);
+            continue;
+        }
+        EncounterTable* encounterTable = &(wmEncounterTableList[encounterTableIdx]);
+        if (encounterTableEntryIdx < 0 || encounterTableEntryIdx >= encounterTable->entriesLength) {
+            int dummyCounter;
+            if (fileReadInt32(stream, &dummyCounter) == -1) return -1;
+            gSaveValidator.warn("worldmap", "encounterEntryIdx %d out of range -> skip", encounterTableEntryIdx);
+            continue;
+        }
+#else
+        EncounterTable* encounterTable = &(wmEncounterTableList[encounterTableIdx]);
+#endif
         EncounterTableEntry* encounterTableEntry = &(encounterTable->entries[encounterTableEntryIdx]);
 
         if (fileReadInt32(stream, &(encounterTableEntry->counter)) == -1) return -1;
