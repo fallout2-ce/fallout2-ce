@@ -1861,19 +1861,28 @@ static int interfaceBarRefreshMainAction()
 // helper for interfaceBarRefreshMainAction to draw action button overlays (action text, AP cost, item icon)
 static void interfaceDrawActionButtonOverlay(unsigned char* data, int width, int height, int pitch, int upX, int upY, int darkenColor)
 {
-    blitBufferToBufferTrans(data, width, height, pitch, _itemButtonUp + INTERFACE_ITEM_ACTION_BUTTON_WIDTH * upY + upX, INTERFACE_ITEM_ACTION_BUTTON_WIDTH);
+    auto drawClipped = [&](Buffer2D button, int x, int y, bool darken) {
+        const Rect bounds = { 0, 0, button.width - 1, button.height - 1 };
+        const Rect overlay = { x, y, x + width - 1, y + height - 1 };
+        Rect visible;
+        if (rectIntersection(&overlay, &bounds, &visible) != 0) {
+            return;
+        }
 
-    // everything on the action button is 2px higher and darkened when pressed
-    int downY = upY - 2;
-    int downHeight = height;
-    if (downY < 0) {
-        downY = 0;
-        downHeight -= 2;
-    }
+        unsigned char* src = data + (visible.top - y) * pitch + (visible.left - x);
+        const int clippedWidth = rectGetWidth(&visible);
+        const int clippedHeight = rectGetHeight(&visible);
 
-    if (downHeight > 0) {
-        _dark_trans_buf_to_buf(data, width, downHeight, pitch, _itemButtonDown, upX + 1, downY, INTERFACE_ITEM_ACTION_BUTTON_WIDTH, darkenColor);
-    }
+        if (darken) {
+            _dark_trans_buf_to_buf(src, clippedWidth, clippedHeight, pitch, button.data, visible.left, visible.top, button.width, darkenColor);
+        } else {
+            unsigned char* dest = button.data + visible.top * button.width + visible.left;
+            blitBufferToBufferTrans(src, clippedWidth, clippedHeight, pitch, dest, button.width);
+        }
+    };
+
+    drawClipped({ _itemButtonUp, INTERFACE_ITEM_ACTION_BUTTON_WIDTH, INTERFACE_ITEM_ACTION_BUTTON_HEIGHT }, upX, upY, false);
+    drawClipped({ _itemButtonDown, INTERFACE_ITEM_ACTION_BUTTON_WIDTH, INTERFACE_ITEM_ACTION_BUTTON_HEIGHT }, upX + 1, upY - 2, true);
 }
 
 // 0x460658 intface_redraw_items_callback
