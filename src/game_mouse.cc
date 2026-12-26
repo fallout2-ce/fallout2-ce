@@ -455,7 +455,7 @@ void _gmouse_enable()
     if (!_gmouse_enabled) {
         gGameMouseCursor = MOUSE_CURSOR_INVALID;
         gameMouseSetCursor(MOUSE_CURSOR_NONE);
-        _gmouse_scrolling_enabled = true;
+        _gmouse_scrolling_enabled = !GameMode::isInGameMode(GameMode::kDialog);
         _gmouse_enabled = true;
         _gmouse_bk_last_cursor = MOUSE_CURSOR_INVALID;
     }
