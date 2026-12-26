@@ -8,6 +8,7 @@ Popular total conversion mods are supported:
  * [Fallout Et Tu](https://github.com/rotators/Fo1in2): Full Support.  Use v2.0+
  * [Fallout: Sonora](https://github.com/NovaRain/Fallout-Sonora-English): Full Support.
  * [Fallout 2 Restoration Project](https://github.com/BGforgeNet/Fallout2_Restoration_Project): Full Support.
+ * [Mutants Rising](https://github.com/Tygernoot/fo2-mutantsrising): Full Support.
  * Fallout of Nevada: Supported with minor tweaks needed.
  * [Olympus 2207](https://steamcommunity.com/sharedfiles/filedetails/?id=2509613179), and Resurrection: partially work but not fully supported.
 
