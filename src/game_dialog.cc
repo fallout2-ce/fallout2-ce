@@ -4720,6 +4720,8 @@ int _gdialog_window_create()
     }
     _gdialog_scroll_subwin(win, true, backgroundFrmData, windowBuf.data, nullptr, _dialogue_subwin_len, instantScroll);
 
+    gameMouseSetCursor(MOUSE_CURSOR_ARROW);
+
     // BARTER/TRADE
     int barterBtn = createDialogRedButton(win, 593, 41, gameDialogBarterButtonUpMouseUp);
     if (barterBtn == -1) return -1;

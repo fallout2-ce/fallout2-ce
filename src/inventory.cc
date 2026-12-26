@@ -2256,7 +2256,6 @@ static void _exit_inventory(bool shouldEnableIso)
     inventoryLootFrmImage.unlock();
     partySlotFrmImage.unlock();
 
-    _gmouse_enable();
     touch_set_touchscreen_mode(false);
     touch_set_pan_mode(false);
 
