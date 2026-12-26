@@ -271,6 +271,7 @@ void initSettingsRegistry(bool isMapper)
     SETTING_P(windowed, clamp(WindowMode::Fullscreen, WindowMode::WindowedFullscreen));
     SETTING(mouse_lock);
     SETTING_P(scale, clamp(1, 4));
+    SETTING(smooth_scroll);
 #undef SECT
 
 #define SECT ui
