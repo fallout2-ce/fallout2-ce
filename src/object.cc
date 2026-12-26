@@ -85,11 +85,30 @@ static int* _orderTable[2] = {
     nullptr,
 };
 
+// CE: Hexes are stored by column and row. The update area can be larger than
+// the map, and tile numbers wrap to the next row outside the grid.
+struct HexOffset {
+    int column;
+    int row;
+};
+
 // 0x519610 offsetTable
-static int* _offsetTable[2] = {
+static HexOffset* _offsetTable[2] = {
     nullptr,
     nullptr,
 };
+
+// Returns the tile at `offset` from `origin`, or -1 if it's outside the grid.
+static int objectTileAtOffset(const HexOffset& origin, const HexOffset& offset)
+{
+    int column = origin.column + offset.column;
+    int row = origin.row + offset.row;
+    if (column < 0 || column >= HEX_GRID_WIDTH || row < 0 || row >= HEX_GRID_HEIGHT) {
+        return -1;
+    }
+
+    return HEX_GRID_WIDTH * row + column;
+}
 
 // 0x519618 offsetDivTable
 static int* _offsetDivTable = nullptr;
@@ -859,7 +878,8 @@ void _obj_render_pre_roof(Rect* rect, MapElevation elevation)
     int minY = updatedRect.top - 240;
     int maxX = updatedRect.right + 320;
     int maxY = updatedRect.bottom + 240;
-    int upperLeftTile = tileFromScreenXY(minX, minY, true);
+    HexOffset upperLeft;
+    tileHexFromScreenXY(minX, minY, &(upperLeft.column), &(upperLeft.row));
     int updateAreaHexWidth = (maxX - minX + 1) / 32;
     int updateAreaHexHeight = (maxY - minY + 1) / 12;
     int parity = gCenterTile & 1;
@@ -870,7 +890,7 @@ void _obj_render_pre_roof(Rect* rect, MapElevation elevation)
     for (int i = 0; i < gObjectsUpdateAreaHexSize; i++) {
         int offsetIndex = _orderTable[parity][i];
         if (updateAreaHexHeight > _offsetDivTable[offsetIndex] && updateAreaHexWidth > _offsetModTable[offsetIndex]) {
-            int tile = upperLeftTile + _offsetTable[parity][offsetIndex];
+            int tile = objectTileAtOffset(upperLeft, _offsetTable[parity][offsetIndex]);
             ObjectListNode* objectListNode = hexGridTileIsValid(tile)
                 ? gObjectListHeadByTile[tile]
                 : nullptr;
@@ -3117,7 +3137,8 @@ ObjectFlags _obj_intersects_with(Object* object, int x, int y)
 // 0x48C5C4 obj_create_intersect_list
 int _obj_create_intersect_list(int x, int y, MapElevation elevation, ObjectType objectType, ObjectWithFlags** entriesPtr)
 {
-    int upperLeftTile = tileFromScreenXY(x - 320, y - 240, true);
+    HexOffset upperLeft;
+    tileHexFromScreenXY(x - 320, y - 240, &(upperLeft.column), &(upperLeft.row));
     *entriesPtr = nullptr;
 
     if (gObjectsUpdateAreaHexSize <= 0) {
@@ -3130,7 +3151,7 @@ int _obj_create_intersect_list(int x, int y, MapElevation elevation, ObjectType 
     for (int index = 0; index < gObjectsUpdateAreaHexSize; index++) {
         int offsetIndex = _orderTable[parity][index];
         if (_offsetDivTable[offsetIndex] < 30 && _offsetModTable[offsetIndex] < 20) {
-            int tile = _offsetTable[parity][offsetIndex] + upperLeftTile;
+            int tile = objectTileAtOffset(upperLeft, _offsetTable[parity][offsetIndex]);
             ObjectListNode* objectListNode = hexGridTileIsValid(tile)
                 ? gObjectListHeadByTile[tile]
                 : nullptr;
@@ -3375,47 +3396,45 @@ static int _obj_offset_table_init()
         return -1;
     }
 
-    _offsetTable[0] = (int*)internal_malloc(sizeof(int) * gObjectsUpdateAreaHexSize);
+    _offsetTable[0] = (HexOffset*)internal_malloc(sizeof(HexOffset) * gObjectsUpdateAreaHexSize);
     if (_offsetTable[0] == nullptr) {
         goto err;
     }
 
-    _offsetTable[1] = (int*)internal_malloc(sizeof(int) * gObjectsUpdateAreaHexSize);
+    _offsetTable[1] = (HexOffset*)internal_malloc(sizeof(HexOffset) * gObjectsUpdateAreaHexSize);
     if (_offsetTable[1] == nullptr) {
         goto err;
     }
 
     for (int parity = 0; parity < 2; parity++) {
-        int originTile = tileFromScreenXY(gObjectsUpdateAreaPixelBounds.left, gObjectsUpdateAreaPixelBounds.top);
-        if (originTile != -1) {
-            int* offsets = _offsetTable[gCenterTile & 1];
-            int originTileX;
-            int originTileY;
-            tileToScreenXY(originTile, &originTileX, &originTileY);
+        HexOffset origin;
+        tileHexFromScreenXY(gObjectsUpdateAreaPixelBounds.left, gObjectsUpdateAreaPixelBounds.top, &(origin.column), &(origin.row));
 
-            int parityShift = 16;
-            originTileX += 16;
-            originTileY += 8;
-            if (originTileX > gObjectsUpdateAreaPixelBounds.left) {
-                parityShift = -parityShift;
+        HexOffset* offsets = _offsetTable[gCenterTile & 1];
+        int originTileX;
+        int originTileY;
+        tileHexToScreenXY(origin.column, origin.row, &originTileX, &originTileY);
+
+        int parityShift = 16;
+        originTileX += 16;
+        originTileY += 8;
+        if (originTileX > gObjectsUpdateAreaPixelBounds.left) {
+            parityShift = -parityShift;
+        }
+
+        int tileX = originTileX;
+        for (int y = 0; y < gObjectsUpdateAreaHexHeight; y++) {
+            for (int x = 0; x < gObjectsUpdateAreaHexWidth; x++) {
+                HexOffset hex;
+                tileHexFromScreenXY(tileX, originTileY, &(hex.column), &(hex.row));
+
+                tileX += 32;
+                *offsets++ = { hex.column - origin.column, hex.row - origin.row };
             }
 
-            int tileX = originTileX;
-            for (int y = 0; y < gObjectsUpdateAreaHexHeight; y++) {
-                for (int x = 0; x < gObjectsUpdateAreaHexWidth; x++) {
-                    int tile = tileFromScreenXY(tileX, originTileY);
-                    if (tile == -1) {
-                        goto err;
-                    }
-
-                    tileX += 32;
-                    *offsets++ = tile - originTile;
-                }
-
-                tileX = parityShift + originTileX;
-                originTileY += 12;
-                parityShift = -parityShift;
-            }
+            tileX = parityShift + originTileX;
+            originTileY += 12;
+            parityShift = -parityShift;
         }
 
         if (tileSetCenter(gCenterTile + 1, TILE_SET_CENTER_FLAG_IGNORE_SCROLL_RESTRICTIONS) == -1) {
@@ -3508,12 +3527,18 @@ err:
     return -1;
 }
 
+// Tile number order: by row, then by column.
+static int objectCompareOffsets(const HexOffset& a, const HexOffset& b)
+{
+    return a.row != b.row ? a.row - b.row : a.column - b.column;
+}
+
 // 0x48CF20 obj_order_comp_func_even
 static int _obj_order_comp_func_even(const void* a1, const void* a2)
 {
     int v1 = *(int*)a1;
     int v2 = *(int*)a2;
-    return _offsetTable[0][v1] - _offsetTable[0][v2];
+    return objectCompareOffsets(_offsetTable[0][v1], _offsetTable[0][v2]);
 }
 
 // 0x48CF38 obj_order_comp_func_odd
@@ -3521,7 +3546,7 @@ static int _obj_order_comp_func_odd(const void* a1, const void* a2)
 {
     int v1 = *(int*)a1;
     int v2 = *(int*)a2;
-    return _offsetTable[1][v1] - _offsetTable[1][v2];
+    return objectCompareOffsets(_offsetTable[1][v1], _offsetTable[1][v2]);
 }
 
 // NOTE: Inlined.

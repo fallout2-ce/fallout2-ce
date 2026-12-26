@@ -781,8 +781,15 @@ int tileToScreenXY(int tile, int* screenX, int* screenY)
         return -1;
     }
 
-    const int tileColumn = gHexGridWidth - 1 - tile % gHexGridWidth;
-    const int tileRow = tile / gHexGridWidth;
+    tileHexToScreenXY(tile % gHexGridWidth, tile / gHexGridWidth, screenX, screenY);
+    return 0;
+}
+
+// CE: Same as `tileToScreenXY`, for a hex that may be outside the grid.
+void tileHexToScreenXY(int column, int row, int* screenX, int* screenY)
+{
+    const int tileColumn = gHexGridWidth - 1 - column;
+    const int tileRow = row;
 
     *screenX = _tile_offx;
     *screenY = _tile_offy;
@@ -803,8 +810,6 @@ int tileToScreenXY(int tile, int* screenX, int* screenY)
     const int rowDelta = tileRow - _tile_y;
     *screenX += 16 * rowDelta;
     *screenY += 12 * rowDelta;
-
-    return 0;
 }
 
 // CE: Added optional `ignoreBounds` param to return tile number without
@@ -813,6 +818,22 @@ int tileToScreenXY(int tile, int* screenX, int* screenY)
 // rendering.
 // 0x4B1754 tile_num
 int tileFromScreenXY(int screenX, int screenY, bool ignoreBounds)
+{
+    int column;
+    int row;
+    tileHexFromScreenXY(screenX, screenY, &column, &row);
+
+    if (ignoreBounds
+        || (column >= 0 && column < gHexGridWidth && row >= 0 && row < gHexGridHeight)) {
+        return (gHexGridWidth * row) + column;
+    } else {
+        return -1;
+    }
+}
+
+// CE: The column and row of the hex under a screen point. The hex may be
+// outside the grid, which a tile number can't show.
+void tileHexFromScreenXY(int screenX, int screenY, int* column, int* row)
 {
     int x, y;
 
@@ -868,13 +889,8 @@ int tileFromScreenXY(int screenX, int screenY, bool ignoreBounds)
         break;
     }
 
-    int xPos = gHexGridWidth - 1 - xTile;
-    if (ignoreBounds
-        || (xPos >= 0 && xPos < gHexGridWidth && yTile >= 0 && yTile < gHexGridHeight)) {
-        return (gHexGridWidth * yTile) + xPos;
-    } else {
-        return -1;
-    }
+    *column = gHexGridWidth - 1 - xTile;
+    *row = yTile;
 }
 
 int squareTileFromTile(int tile)
