@@ -278,6 +278,7 @@ void windowRefreshAll(Rect* rect);
 bool windowIsValidWindowId(int win);
 Window* windowGetWindow(int win);
 unsigned char* windowGetBuffer(int win);
+void windowCopyScreen(unsigned char* dest);
 Buffer2D windowGetBuffer2D(int win);
 int windowGetAtPoint(int x, int y);
 int windowGetWidth(int win);
