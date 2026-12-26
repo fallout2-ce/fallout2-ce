@@ -9,7 +9,7 @@ Popular total conversion mods are supported:
  * [Fallout: Sonora](https://github.com/NovaRain/Fallout-Sonora-English): Full Support.
  * [Fallout 2 Restoration Project](https://github.com/BGforgeNet/Fallout2_Restoration_Project): Full Support.
  * Fallout of Nevada: Supported with minor tweaks needed.
- * [Olympus 2207](https://steamcommunity.com/sharedfiles/filedetails/?id=2509613179), Resurrection, Yesterday: partially work but not fully supported.
+ * [Olympus 2207](https://steamcommunity.com/sharedfiles/filedetails/?id=2509613179), and Resurrection: partially work but not fully supported.
 
 CE has broad (though not total) compatibility with [Sfall](https://github.com/sfall-team/sfall) scripting extensions.  Many traditional Fallout mods work out of the box, including NPC Armor, Party Orders, FO2Tweaks (we recommend v14.5+), Talking Heads, VOCK, and many others.
 
