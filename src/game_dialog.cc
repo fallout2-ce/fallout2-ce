@@ -1509,10 +1509,13 @@ int gameDialogReviewWindowInit(int* win)
         return -1;
     }
 
-    int reviewWindowX = (screenGetWidth() - GAME_DIALOG_REVIEW_WINDOW_WIDTH) / 2;
-    int reviewWindowY = (screenGetHeight() - GAME_DIALOG_REVIEW_WINDOW_HEIGHT) / 2;
-    *win = windowCreate(reviewWindowX,
-        reviewWindowY,
+    Rect backgroundRect;
+    if (windowGetRect(gameDialogBackgroundWindow, &backgroundRect) == -1) {
+        return -1;
+    }
+
+    *win = windowCreate(backgroundRect.left,
+        backgroundRect.top,
         GAME_DIALOG_REVIEW_WINDOW_WIDTH,
         GAME_DIALOG_REVIEW_WINDOW_HEIGHT,
         static_cast<ColorWithFlags>(256),
