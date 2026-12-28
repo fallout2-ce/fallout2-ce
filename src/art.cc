@@ -666,23 +666,16 @@ static char artGetCritterWeaponCode(WeaponAnimation weaponType)
     }
 }
 
-// 0x419428
-char* FrmId::buildPath(int fid, char* path)
+char* FrmId::buildPathRaw(int fid, char* path)
 {
-    int baseFid = fid;
     Rotation rotation = rotationFromFid(fid);
-
-    int aliasFid = buildAliasFid(fid);
-    if (aliasFid != FrmId::kEmptyFid) {
-        baseFid = aliasFid;
-    }
 
     *path = '\0';
 
-    int frmId = frameIdFromFid(baseFid);
-    AnimationType animType = animationTypeFromFid(baseFid);
-    WeaponAnimation weaponCode = weaponAnimationFromFid(baseFid);
-    ObjectType objectType = objectTypeFromFid(baseFid);
+    int frmId = frameIdFromFid(fid);
+    AnimationType animType = animationTypeFromFid(fid);
+    WeaponAnimation weaponCode = weaponAnimationFromFid(fid);
+    ObjectType objectType = objectTypeFromFid(fid);
 
     if (!objectTypeIsValid(objectType)) {
         return nullptr;
@@ -708,12 +701,31 @@ char* FrmId::buildPath(int fid, char* path)
     } else if (objectType == OBJ_TYPE_HEAD) {
         char headSuffix = _head2[animType];
         if (headSuffix == 'f') {
-            snprintf(path, COMPAT_MAX_PATH, "%s%s%s\\%s%c%c%d.frm", _cd_path_base, "art\\", gArtListDescriptions[OBJ_TYPE_HEAD].name, gArtListDescriptions[OBJ_TYPE_HEAD].fileNames + fileNameOffset, _head1[animType], 102, weaponCode);
+            snprintf(path, COMPAT_MAX_PATH, "%s%s%s\\%s%c%c%d.frm", _cd_path_base, "art\\", gArtListDescriptions[OBJ_TYPE_HEAD].name, gArtListDescriptions[OBJ_TYPE_HEAD].fileNames + fileNameOffset, _head1[animType], 102, static_cast<int>(weaponCode));
         } else {
             snprintf(path, COMPAT_MAX_PATH, "%s%s%s\\%s%c%c.frm", _cd_path_base, "art\\", gArtListDescriptions[OBJ_TYPE_HEAD].name, gArtListDescriptions[OBJ_TYPE_HEAD].fileNames + fileNameOffset, _head1[animType], headSuffix);
         }
     } else {
         snprintf(path, COMPAT_MAX_PATH, "%s%s%s\\%s", _cd_path_base, "art\\", gArtListDescriptions[objectType].name, gArtListDescriptions[objectType].fileNames + fileNameOffset);
+    }
+
+    return path;
+}
+
+// 0x419428
+char* FrmId::buildPath(int fid, char* path)
+{
+    if (buildPathRaw(fid, path) == nullptr) {
+        return nullptr;
+    }
+
+    int aliasFid = buildAliasFid(fid);
+    if (aliasFid != kEmptyFid && aliasFid != fid) {
+        // SFALL: Prefer the critter's own art; aliases only supply missing FRMs.
+        int fileSize;
+        if (dbGetFileSize(path, &fileSize) == -1) {
+            return buildPathRaw(aliasFid, path);
+        }
     }
 
     return path;

@@ -48,7 +48,7 @@ enum class ZipSignature : int {
 };
 static ZipSignature dbaseCheckZipSignature(FILE* stream);
 static bool dfileDecompressInit(z_streamp stream, DBaseFormat format, unsigned char* buffer);
-static bool dbaseParseZip(DBase* dbase, FILE* stream, int& errorFlags);
+static bool dbaseParseZip(DBase* dbase, FILE* stream, DBaseErrorFlags& errorFlags);
 static DFile* dfileOpenInternal(DBase* dbase, const char* filename, const char* mode, DFile* dfile);
 static int dfileReadCharInternal(DFile* stream);
 static bool dfileReadCompressed(DFile* stream, void* ptr, size_t size);
@@ -57,7 +57,7 @@ static void dfileUngetCompressed(DFile* stream, int ch);
 // Reads .DAT or .ZIP file contents.
 //
 // 0x4E4F58 dbase_open
-DBase* dbaseOpen(const char* filePath, int* errorFlags)
+DBase* dbaseOpen(const char* filePath, DBaseErrorFlags* errorFlags)
 {
     assert(filePath); // "filename", "dfile.c", 74
 
@@ -69,7 +69,7 @@ DBase* dbaseOpen(const char* filePath, int* errorFlags)
     ZipSignature zipStatus = dbaseCheckZipSignature(stream);
     if (zipStatus == ZipSignature::EMPTY) {
         if (errorFlags) {
-            *errorFlags = DBASE_ERROR_EMPTY;
+            *errorFlags = DBaseErrorFlags::Empty;
         }
         fclose(stream);
         return nullptr;
@@ -87,9 +87,9 @@ DBase* dbaseOpen(const char* filePath, int* errorFlags)
         dbase->dataOffset = 0;
         dbase->path = compat_strdup(filePath);
 
-        int zipErrorFlags = 0;
+        DBaseErrorFlags zipErrorFlags = DBaseErrorFlags::None;
         if (!dbaseParseZip(dbase, stream, zipErrorFlags)
-            || zipErrorFlags != 0) {
+            || zipErrorFlags != DBaseErrorFlags::None) {
             if (errorFlags) {
                 *errorFlags = zipErrorFlags;
             }
@@ -732,7 +732,7 @@ static bool dbaseZipIsEocd(const unsigned char* p)
 }
 
 // Parses a ZIP archive's central directory and builds the DBaseEntry array.
-static bool dbaseParseZip(DBase* dbase, FILE* stream, int& errorFlags)
+static bool dbaseParseZip(DBase* dbase, FILE* stream, DBaseErrorFlags& errorFlags)
 {
     constexpr unsigned int kCentralDirSignature = 0x02014b50;
     constexpr int kMaxEocdSearch = 65557;
@@ -799,13 +799,13 @@ static bool dbaseParseZip(DBase* dbase, FILE* stream, int& errorFlags)
     }
 
     if (totalEntries == 0xFFFF || centralDirSize == 0xFFFFFFFF || centralDirOffset == 0xFFFFFFFF) {
-        errorFlags |= DBASE_ERROR_ZIP64;
+        errorFlags |= DBaseErrorFlags::Zip64;
         return false;
     }
 
     // There is no point loading empty ZIP since DBase is read-only.
     if (totalEntries == 0) {
-        errorFlags |= DBASE_ERROR_EMPTY;
+        errorFlags |= DBaseErrorFlags::Empty;
         return false;
     }
 
@@ -849,13 +849,13 @@ static bool dbaseParseZip(DBase* dbase, FILE* stream, int& errorFlags)
         }
 
         if (flags & 0x01) {
-            errorFlags |= DBASE_ERROR_ENCRYPTED;
+            errorFlags |= DBaseErrorFlags::Encrypted;
         }
         if (flags & 0x08) {
-            errorFlags |= DBASE_ERROR_DESCRIPTORS;
+            errorFlags |= DBaseErrorFlags::Descriptors;
         }
         if (diskNumberStart != 0) {
-            errorFlags |= DBASE_ERROR_MULTI_DISK;
+            errorFlags |= DBaseErrorFlags::MultiDisk;
         }
         // Skip files larger than 2GB since our DBaseEntry uses signed int
         if (compressedSize < 0 || uncompressedSize < 0 || localHeaderOffset < 0) {
@@ -893,7 +893,7 @@ static bool dbaseParseZip(DBase* dbase, FILE* stream, int& errorFlags)
         } else if (method == 8) {
             compressed = 1;
         } else {
-            errorFlags |= DBASE_ERROR_UNSUPPORTED_METHOD;
+            errorFlags |= DBaseErrorFlags::UnsupportedMethod;
             free(fileName);
             continue;
         }

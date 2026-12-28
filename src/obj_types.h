@@ -1,6 +1,8 @@
 #ifndef OBJ_TYPES_H
 #define OBJ_TYPES_H
 
+#include <cstdint>
+
 #include "enums.h"
 
 namespace fallout {
@@ -361,6 +363,8 @@ enum Dam : int {
     // still prone until its turn (or the end of combat). Internal, cleared
     // at its turn and at the end of combat (sfall's value).
     DAM_KNOCKOUT_WOKEN = 0x40000000,
+    // SFALL: Script argument modifier for attack_complex.
+    DAM_PRESERVE_FLAGS = INT32_MIN,
     DAM_CRIP_LEG_ANY = DAM_CRIP_LEG_LEFT | DAM_CRIP_LEG_RIGHT,
     DAM_CRIP_ARM_ANY = DAM_CRIP_ARM_LEFT | DAM_CRIP_ARM_RIGHT,
     DAM_CRIP = DAM_CRIP_LEG_ANY | DAM_CRIP_ARM_ANY | DAM_BLIND,

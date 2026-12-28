@@ -1,6 +1,6 @@
 # Fallout 2: Community Engine
 
-Fallout 2:CE is a fully working re-implementation of the classic Fallout engine, optimized for a hassle-free experience on multiple platforms, including Windows, Mac, iOS, Android, and Linux.  It provides high resolution support, quality-of-life improvements, and dozens upon dozens of bug fixes.
+Fallout 2:CE is a fully working re-implementation of the classic Fallout engine, optimized for a hassle-free experience on multiple platforms, including Windows, Mac, iOS, BSD, Android, and Linux.  It provides high resolution support, quality-of-life improvements, and dozens upon dozens of bug fixes.
 
 This is a fork of the original Fallout 2:CE project, which is no longer getting regular updates.
 
@@ -8,8 +8,9 @@ Popular total conversion mods are supported:
  * [Fallout Et Tu](https://github.com/rotators/Fo1in2): Full Support.  Use v2.0+
  * [Fallout: Sonora](https://github.com/NovaRain/Fallout-Sonora-English): Full Support.
  * [Fallout 2 Restoration Project](https://github.com/BGforgeNet/Fallout2_Restoration_Project): Full Support.
+ * [Mutants Rising](https://github.com/Tygernoot/fo2-mutantsrising): Full Support.
  * Fallout of Nevada: Supported with minor tweaks needed.
- * [Olympus 2207](https://steamcommunity.com/sharedfiles/filedetails/?id=2509613179), Resurrection, Yesterday: partially work but not fully supported.
+ * [Olympus 2207](https://steamcommunity.com/sharedfiles/filedetails/?id=2509613179), and Resurrection: partially work but not fully supported.
 
 CE has broad (though not total) compatibility with [Sfall](https://github.com/sfall-team/sfall) scripting extensions.  Many traditional Fallout mods work out of the box, including NPC Armor, Party Orders, FO2Tweaks (we recommend v14.5+), Talking Heads, VOCK, and many others.
 
@@ -19,7 +20,7 @@ You *must* own the game to play. Purchase your copy on [GOG](https://www.gog.com
 
 Download CE from the link above, then extract the archive into your game folder. Launch `fallout2-ce.exe` on Windows (or the platform-specific executable) to play. CE has a lot of enhancements that require configuration. See [Configuration](#configuration) for examples.
 
-For detailed instructions on how to play on Mac, Linux, iOS, or Android, see the [Platform-specific instructions](#platform-specific-installation).
+For detailed instructions on how to play on Mac, Linux, FreeBSD, iOS, or Android, see the [Platform-specific instructions](#platform-specific-installation).
 
 ## Quality of life benefits over vanilla Fallout
 
@@ -126,6 +127,29 @@ $ innoextract ~/Downloads/setup_fallout_2_1.02_gog_v1_\(77792\).exe -d Fallout2
 
 - Run `./fallout2-ce`.
 
+### FreeBSD
+
+> Requires FreeBSD 14 or higher.
+
+- Use Windows installation as a base - it contains data assets needed to play. Copy `Fallout2` folder somewhere, for example `/home/john/Desktop/Fallout2`.
+
+- Just like on Linux, you can also extract the needed files from the GoG Installer:
+
+```console
+$ sudo pkg install innoextract
+$ innoextract ~/Downloads/setup_fallout_2_1.02_gog_v1_\(77792\).exe -d Fallout2
+```
+
+- Download the FreeBSD release archive, extract `fallout2-ce` and `ce.dat`, and copy them into this folder.
+
+- Install the SDL2 runtime library if you haven't already:
+
+```console
+$ sudo pkg install sdl2
+```
+
+- Run `./fallout2-ce`.
+
 ### macOS
 
 > **NOTE**: macOS 10.11 (El Capitan) or higher is required. Runs natively on Intel-based Macs and Apple Silicon.
@@ -134,17 +158,21 @@ $ innoextract ~/Downloads/setup_fallout_2_1.02_gog_v1_\(77792\).exe -d Fallout2
 
 - Alternatively you can use Fallout 2 from Macplay/The Omni Group as a base - you need to extract game assets from the original bundle. Mount CD/DMG, right click `Fallout 2` -> `Show Package Contents`, navigate to `Contents/Resources`. Copy `GameData` folder somewhere, for example `/Applications/Fallout2`.
 
-- Or if you're a Terminal user and have Homebrew installed you can extract the needed files from the GoG installer.  **Note**: You must use "Offline backup game installer", not the main game installer.
+- If you own Fallout 2 on GOG, download the Windows **Offline backup game installer**. If the download includes `.bin` files, keep them in the same folder as the installer `.exe`. Then use either of these options:
 
-```console
-$ brew install innoextract
-$ innoextract ~/Downloads/setup_fallout_2_1.02_gog_v1_\(77792\).exe -d fallout2
-$ mv fallout2 /Applications/Fallout2
-```
+  - **Extractor (no Homebrew required).** Open the installer `.exe` in [Mac Source Ports’ Extractor](https://www.macsourceports.com/utility/extractor/) and extract the game files to a folder such as `/Applications/Fallout2`.
+
+  - **Homebrew.** In Terminal, run the following commands. Replace the example installer filename with the one you downloaded.
+
+    ```console
+    $ brew install innoextract
+    $ innoextract ~/Downloads/setup_fallout_2_1.02_gog_v1_\(77792\).exe -d fallout2
+    $ mv fallout2 /Applications/Fallout2
+    ```
 
 - [Download](https://github.com/fallout2-ce/fallout2-ce/releases) and copy `Fallout II Community Edition.app` to this folder.
 
-- Run `Fallout II Community Edition.app`.
+- Run `Fallout II Community Edition.app`.  The first time you'll have to see [these instructions](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac) for opening an untrusted application.
 
 ### Android
 

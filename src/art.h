@@ -311,6 +311,7 @@ private:
 
     static int buildObjectFid(ObjectType objectType, int frmId, AnimationType animType, WeaponAnimation weaponCode, Rotation rotation);
 
+    static char* buildPathRaw(int fid, char* path);
     static int buildAliasFid(int fid);
 
     static char* buildPath(int fid, char* path);

@@ -607,6 +607,9 @@ namespace {
             return false;
         case ObjectDataField::Pid:
             if (!intDataValue(data, intValue)) return false;
+            if (object->pid != intValue) {
+                critterRemoveStatOverride(object);
+            }
             object->pid = intValue;
             return true;
         case ObjectDataField::Cid:
@@ -779,6 +782,7 @@ static void mf_display_stats(OpcodeContext& ctx);
 static void mf_draw_image(OpcodeContext& ctx);
 static void mf_draw_image_scaled(OpcodeContext& ctx);
 static void mf_encounter_detection(OpcodeContext& ctx);
+static void mf_exec_map_update_scripts(OpcodeContext& ctx);
 static void mf_get_combat_free_move(OpcodeContext& ctx);
 static void mf_get_cursor_mode(OpcodeContext& ctx);
 static void mf_get_flags(OpcodeContext& ctx);
@@ -825,6 +829,8 @@ static void mf_set_reaction_thresholds(OpcodeContext& ctx);
 static void mf_set_object_data(OpcodeContext& ctx);
 static void mf_set_outline(OpcodeContext& ctx);
 static void mf_set_party_member_cc_msg_ids(OpcodeContext& ctx);
+static void mf_get_rest_on_map(OpcodeContext& ctx);
+static void mf_set_rest_on_map(OpcodeContext& ctx);
 static void mf_set_rest_mode(OpcodeContext& ctx);
 static void mf_set_rest_heal_time(OpcodeContext& ctx);
 static void mf_set_rest_option(OpcodeContext& ctx);
@@ -867,9 +873,9 @@ const MetaruleInfo kMetarules[] = {
     { "draw_image", mf_draw_image, 1, 5, -1, { ARG_INTSTR, ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
     { "draw_image_scaled", mf_draw_image_scaled, 1, 6, -1, { ARG_INTSTR, ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
     { "encounter_detection", mf_encounter_detection, 1, 1, -1, { ARG_INT } },
-    // {"exec_map_update_scripts",   mf_exec_map_update_scripts,   0, 0},
+    { "exec_map_update_scripts", mf_exec_map_update_scripts, 0, 0 },
     { "floor2", mf_floor2, 1, 1, 0, { ARG_NUMBER } },
-    // {"get_can_rest_on_map",       mf_get_rest_on_map,           2, 2, -1, {ARG_INT, ARG_INT}},
+    { "get_can_rest_on_map", mf_get_rest_on_map, 2, 2, -1, { ARG_INT, ARG_INT } },
     { "get_combat_free_move", mf_get_combat_free_move, 0, 0 },
     // {"get_current_inven_size",    mf_get_current_inven_size,    1, 1,  0, {ARG_OBJECT}},
     { "get_cursor_mode", mf_get_cursor_mode, 0, 0 },
@@ -918,7 +924,7 @@ const MetaruleInfo kMetarules[] = {
     { "reg_anim_animate_and_move", mf_reg_anim_animate_and_move, 4, 4, -1, { ARG_OBJECT, ARG_INT, ARG_INT, ARG_INT } },
     { "remove_timer_event", mf_remove_timer_event, 0, 1, -1, { ARG_INT } },
     // {"set_spray_settings",        mf_set_spray_settings,        4, 4, -1, {ARG_INT, ARG_INT, ARG_INT, ARG_INT}},
-    // {"set_can_rest_on_map",       mf_set_rest_on_map,           3, 3, -1, {ARG_INT, ARG_INT, ARG_INT}},
+    { "set_can_rest_on_map", mf_set_rest_on_map, 3, 3, -1, { ARG_INT, ARG_INT, ARG_INT } },
     { "set_car_intface_art", mf_set_car_intface_art, 1, 1, -1, { ARG_INT } },
     { "set_combat_free_move", mf_set_combat_free_move, 1, 1, -1, { ARG_INT } },
     { "set_cursor_mode", mf_set_cursor_mode, 1, 1, -1, { ARG_INT } },
@@ -2144,6 +2150,35 @@ static void mf_encounter_detection(OpcodeContext& ctx)
     wmSetEncounterDetection(ctx.arg(0).asInt() != 0);
 }
 
+static void mf_exec_map_update_scripts(OpcodeContext&)
+{
+    scriptsExecMapUpdateProc();
+}
+
+static void mf_get_rest_on_map(OpcodeContext& ctx)
+{
+    int elevation = ctx.arg(1).asInt();
+    if (elevation < 0 || elevation >= ELEVATION_COUNT) {
+        ctx.printError("%s() - invalid map elevation.", ctx.name());
+    }
+    ctx.setReturn(wmGetRestOverride(ctx.arg(0).asInt(), elevation));
+}
+
+static void mf_set_rest_on_map(OpcodeContext& ctx)
+{
+    int map = ctx.arg(0).asInt();
+    int elevation = ctx.arg(1).asInt();
+    if (map < 0) {
+        ctx.printError("%s() - invalid map number.", ctx.name());
+        ctx.setReturn(-1);
+    } else if (elevation < -1 || elevation >= ELEVATION_COUNT) {
+        ctx.printError("%s() - invalid map elevation.", ctx.name());
+        ctx.setReturn(-1);
+    } else {
+        wmSetRestOverride(map, elevation, ctx.arg(2).asInt() != 0);
+    }
+}
+
 static void mf_set_rest_mode(OpcodeContext& ctx)
 {
     wmSetRestMode(static_cast<RestModeFlag>(ctx.arg(0).asInt()));
@@ -2440,11 +2475,11 @@ void mf_message_box(OpcodeContext& ctx)
         pch = strchr(pch + 1, '\n');
     }
 
-    int flags = DIALOG_BOX_LARGE | DIALOG_BOX_YES_NO;
+    DialogBoxOptions flags = DialogBoxOptions::Large | DialogBoxOptions::YesNoButtons;
     if (ctx.numArgs() > 1) {
         int flagParam = ctx.arg(1).asInt();
         if (flagParam != -1) {
-            flags = flagParam;
+            flags = static_cast<DialogBoxOptions>(flagParam);
         }
     }
 

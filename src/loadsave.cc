@@ -579,7 +579,7 @@ int lsgSaveGame(LoadSaveMode mode)
         const char* body[] = {
             _str1,
         };
-        showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+        showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
 
         loadSaveMessageListReset();
 
@@ -619,7 +619,7 @@ int lsgSaveGame(LoadSaveMode mode)
             _str1,
             _str2,
         };
-        showDialogBox(_str0, body, 2, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+        showDialogBox(_str0, body, 2, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
 
         lsgWindowFree(LoadSaveWindowType::SaveGame);
 
@@ -802,7 +802,7 @@ int lsgSaveGame(LoadSaveMode mode)
                 rc = 1;
                 // Save game already exists, overwrite?
                 const char* title = getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 131);
-                if (showDialogBox(title, nullptr, 0, 169, 131, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_YES_NO) == 0) {
+                if (showDialogBox(title, nullptr, 0, 169, 131, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::YesNoButtons) == 0) {
                     rc = -1;
                 }
             } else {
@@ -967,7 +967,7 @@ int lsgSaveGame(LoadSaveMode mode)
                 const char* body[1] = {
                     _str1,
                 };
-                showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                 rc = -1;
             } else if (v50 == 0) {
                 gameMouseSetCursor(MOUSE_CURSOR_ARROW);
@@ -987,7 +987,7 @@ int lsgSaveGame(LoadSaveMode mode)
                     const char* body[1] = {
                         _str1,
                     };
-                    showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                    showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
 
                     if (_GetSlotList() == -1) {
                         windowRefresh(gLoadSaveWindow);
@@ -1008,7 +1008,7 @@ int lsgSaveGame(LoadSaveMode mode)
                             _str1,
                             _str2,
                         };
-                        showDialogBox(_str0, body, 2, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                        showDialogBox(_str0, body, 2, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
 
                         lsgWindowFree(LoadSaveWindowType::SaveGame);
 
@@ -1154,7 +1154,7 @@ int lsgLoadGame(LoadSaveMode mode)
         soundPlayFile("iisxxxx1");
         stringCopy(_str0, getmsg(&gLoadSaveMessageList, &messageListItem, 134));
         stringCopy(_str1, getmsg(&gLoadSaveMessageList, &messageListItem, 135));
-        showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+        showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
 
         loadSaveMessageListReset();
         mapNewMap();
@@ -1206,7 +1206,7 @@ int lsgLoadGame(LoadSaveMode mode)
         stringCopy(_str0, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 106));
         stringCopy(_str1, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 107));
         snprintf(_str2, sizeof(_str2), "\"%s\\\"", "SAVEGAME");
-        showDialogBox(_str0, body, 2, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+        showDialogBox(_str0, body, 2, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
         lsgWindowFree(windowType);
         return -1;
     }
@@ -1554,14 +1554,14 @@ int lsgLoadGame(LoadSaveMode mode)
                 stringCopy(_str0, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 134));
                 stringCopy(_str1, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 136));
                 stringCopy(_str2, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 135));
-                showDialogBox(_str0, body, 2, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                showDialogBox(_str0, body, 2, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                 rc = -1;
                 break;
             case LoadSaveSlotState::Error:
                 soundPlayFile("iisxxxx1");
                 stringCopy(_str0, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 134));
                 stringCopy(_str1, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 136));
-                showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                 rc = -1;
                 break;
             default:
@@ -1570,7 +1570,7 @@ int lsgLoadGame(LoadSaveMode mode)
                     soundPlayFile("iisxxxx1");
                     stringCopy(_str0, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 134));
                     stringCopy(_str1, getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 135));
-                    showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                    showDialogBox(_str0, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                     mapNewMap();
                     _game_user_wants_to_quit = GAME_QUIT_REQUEST_MAIN_MENU;
                     rc = -1;
@@ -1972,6 +1972,26 @@ static int lsgPerformSaveGame()
     snprintf(ceSavePath, sizeof(ceSavePath), "%s\\SAVEGAME\\SLOT%.2d\\ce.sav", _patches, _slot_cursor + 1);
     if (!ceSaveGameData(ceSavePath)) {
         debugPrint("LOADSAVE (CE): ** Error saving %s **\n", ceSavePath);
+        _RestoreSave();
+        backgroundSoundResume();
+        return -1;
+    }
+
+    // Commit the rest and stat sections together, after the other save files.
+    char sfallDbPath[COMPAT_MAX_PATH];
+    char sfallDbTempPath[COMPAT_MAX_PATH];
+    snprintf(sfallDbPath, sizeof(sfallDbPath), "%s\\SAVEGAME\\SLOT%.2d\\sfalldb.sav", _patches, _slot_cursor + 1);
+    snprintf(sfallDbTempPath, sizeof(sfallDbTempPath), "%s\\SAVEGAME\\SLOT%.2d\\sfalldb.tmp", _patches, _slot_cursor + 1);
+    snprintf(_gmpath, sizeof(_gmpath), "SAVEGAME\\SLOT%.2d\\sfalldb.tmp", _slot_cursor + 1);
+    File* overridesStream = fileOpen(_gmpath, "wb");
+    bool overridesSaved = false;
+    if (overridesStream != nullptr) {
+        overridesSaved = wmRestOverridesSave(overridesStream) && critterSavePersistentStats(overridesStream);
+        overridesSaved = fileClose(overridesStream) == 0 && overridesSaved;
+    }
+    if (!overridesSaved || compat_rename(sfallDbTempPath, sfallDbPath) != 0) {
+        compat_remove(sfallDbTempPath);
+        debugPrint("LOADSAVE (SFALL): ** Error saving rest or critter stat overrides **\n");
         _RestoreSave();
         backgroundSoundResume();
         return -1;
@@ -2637,6 +2657,30 @@ static int _DummyFunc(File* stream)
 static int _PrepLoad(File* stream)
 {
     gameReset();
+
+    // Restore after reset and before _SlotMap2Game executes map scripts, so
+    // they see the saved overrides and their changes are not overwritten.
+    char path[COMPAT_MAX_PATH];
+    snprintf(path, sizeof(path), "%s\\SAVEGAME\\SLOT%.2d\\ce.sav", _patches, _slot_cursor + 1);
+    const auto counterFormat = ceSaveObjectIdCounterFormat(path);
+    snprintf(path, sizeof(path), "SAVEGAME\\SLOT%.2d\\sfallgv.sav", _slot_cursor + 1);
+    File* globalsStream = fileOpen(path, "rb");
+    if (globalsStream != nullptr) {
+        sfallReserveSavedObjectIds(globalsStream, counterFormat);
+        fileClose(globalsStream);
+    }
+
+    snprintf(path, sizeof(path), "SAVEGAME\\SLOT%.2d\\sfalldb.sav", _slot_cursor + 1);
+    File* restStream = fileOpen(path, "rb");
+    if (restStream != nullptr) {
+        bool loaded = wmRestOverridesLoad(restStream) && critterLoadPersistentStats(restStream);
+        fileClose(restStream);
+        if (!loaded) {
+            debugPrint("LOADSAVE (SFALL): ** Error loading rest or critter stat overrides **\n");
+            return -1;
+        }
+    }
+
     gameMouseSetCursor(MOUSE_CURSOR_WAIT_PLANET);
     gMapHeader.name[0] = '\0';
     gameTimeSetTime(_LSData[_slot_cursor].gameTime);

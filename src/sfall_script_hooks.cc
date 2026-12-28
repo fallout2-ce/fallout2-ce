@@ -268,6 +268,24 @@ void scriptHooksExit()
     scriptHooksClear();
 }
 
+int scriptHooks_SetGlobalVar(GameGlobalVar var, int value)
+{
+    if (!gGameLoaded || scriptHooks[HOOK_SETGLOBALVAR].empty() || !globalVariableIsValid(var)) {
+        return value;
+    }
+
+    // A callback can set globals without directly reentering this hook.
+    const auto* currentHook = ScriptHookCall::current();
+    if (currentHook != nullptr && currentHook->hookType() == HOOK_SETGLOBALVAR) {
+        return value;
+    }
+
+    ScriptHookCall hook(HOOK_SETGLOBALVAR, 1, { var, value });
+    hook.call();
+
+    return hook.numReturnValues() != 0 ? hook.getReturnValueAt(0).asInt() : value;
+}
+
 /*
 Runs once every time when the game mode was changed, like opening/closing the inventory, character screen, pipboy, etc.
 
@@ -671,16 +689,17 @@ the UI preview diverge from the AP actually spent.
 Critter arg0 - The critter doing the moving
 int     arg1 - The number of hexes being moved
 int     arg2 - The original AP cost
+int     arg3 - The proposed destination tile (only when pricing a melee approach step)
 
 int     ret0 - The new AP cost
 */
-int scriptHooks_MoveCost(Object* critter, int distance, int actionPoints)
+int scriptHooks_MoveCost(Object* critter, int distance, int actionPoints, int destination)
 {
     if (scriptHooks[HOOK_MOVECOST].empty()) {
         return actionPoints;
     }
 
-    ScriptHookCall hook(HOOK_MOVECOST, 1, { critter, distance, actionPoints });
+    ScriptHookCall hook(HOOK_MOVECOST, 1, destination == -1 ? std::initializer_list<ProgramValue> { critter, distance, actionPoints } : std::initializer_list<ProgramValue> { critter, distance, actionPoints, destination });
     hook.call();
 
     if (hook.numReturnValues() <= 0) {

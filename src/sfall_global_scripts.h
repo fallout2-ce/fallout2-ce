@@ -1,6 +1,8 @@
 #ifndef FALLOUT_SFALL_GLOBAL_SCRIPTS_H_
 #define FALLOUT_SFALL_GLOBAL_SCRIPTS_H_
 
+#include <optional>
+
 #include "enums.h"
 #include "interpreter.h"
 
@@ -15,6 +17,8 @@ void sfall_gl_scr_exec_map_update_scripts(ScriptProc proc);
 void sfall_gl_scr_process_main();
 void sfall_gl_scr_process_input();
 void sfall_gl_scr_process_worldmap();
+std::optional<unsigned int> sfall_gl_scr_next_timer_time();
+void sfall_gl_scr_execute_due_timers(unsigned int now);
 bool sfall_gl_scr_add_timer_event(Program* program, int delay, int fixedParam);
 bool sfall_gl_scr_remove_timer_events(Program* program, int fixedParam);
 bool sfall_gl_scr_remove_all_timer_events(Program* program);

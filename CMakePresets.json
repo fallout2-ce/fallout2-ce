@@ -162,33 +162,39 @@
             }
         },
         {
-            "name": "freebsd-base",
+            "name": "bsd-base",
             "hidden": true,
             "inherits": [
                 "base"
             ],
+            "generator": "Ninja",
             "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "FreeBSD"
+                "type": "inList",
+                "string": "${hostSystemName}",
+                "list": [
+                    "FreeBSD",
+                    "OpenBSD",
+                    "NetBSD",
+                    "DragonFly"
+                ]
             },
             "cacheVariables": {
                 "FALLOUT_VENDORED": "OFF"
             }
         },
         {
-            "name": "freebsd-x64-debug",
+            "name": "bsd-debug",
             "inherits": [
-                "freebsd-base"
+                "bsd-base"
             ],
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Debug"
             }
         },
         {
-            "name": "freebsd-x64-release",
+            "name": "bsd-release",
             "inherits": [
-                "freebsd-base"
+                "bsd-base"
             ],
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "RelWithDebInfo"
@@ -348,12 +354,12 @@
             "configurePreset": "linux-arm64-release"
         },
         {
-            "name": "freebsd-x64-debug",
-            "configurePreset": "freebsd-x64-debug"
+            "name": "bsd-debug",
+            "configurePreset": "bsd-debug"
         },
         {
-            "name": "freebsd-x64-release",
-            "configurePreset": "freebsd-x64-release"
+            "name": "bsd-release",
+            "configurePreset": "bsd-release"
         },
         {
             "name": "macos-debug",

@@ -224,6 +224,9 @@ typedef struct AnimationDescription {
     // ANIM_KIND_CALLBACK3
     AnimationCallback3* callback3;
 
+    // ANIM_KIND_MOVE_TO_TILE
+    AnimationMoveOptions moveOptions;
+
     union {
         // - ANIM_KIND_SET_FLAG
         // - ANIM_KIND_UNSET_FLAG
@@ -310,6 +313,7 @@ typedef struct AnimationSad {
     int length; // length of path
     int step; // current index in path, -2000 == initializing, -1000 == COMPLETE
     int targetTile;
+    AnimationMoveOptions moveOptions;
     union {
         unsigned char rotations[kPathfinderMaxPathLength];
         StraightPathNode straightPathNodeList[200];
@@ -330,8 +334,8 @@ static bool canUseDoor(Object* critter, Object* door);
 static int _idist(int a1, int a2, int a3, int a4);
 static int _tile_idistance(int tile1, int tile2);
 static int animateMoveObjectToObject(Object* from, Object* to, int actionPoints, AnimationType anim, int animationSequenceIndex);
-static int animateMoveObjectToTile(Object* obj, int tile, MapElevation elev, int actionPoints, AnimationType anim, int animationSequenceIndex);
-static int _anim_move(Object* obj, int tile, MapElevation elev, int a3, AnimationType anim, int a5, int animationSequenceIndex);
+static int animateMoveObjectToTile(Object* obj, int tile, MapElevation elev, int actionPoints, AnimationType anim, int animationSequenceIndex, AnimationMoveOptions options);
+static int _anim_move(Object* obj, int tile, AnimationType anim, int animationSequenceIndex, AnimationMoveOptions options = {});
 static int animateMoveObjectToTileStraight(Object* obj, int tile, MapElevation elevation, AnimationType anim, int animationSequenceIndex, int flags);
 static int _anim_move_on_stairs(Object* obj, int tile, MapElevation elevation, AnimationType anim, int animationSequenceIndex);
 static int _check_for_falling(Object* obj, AnimationType anim, int a3);
@@ -754,7 +758,7 @@ int animationRegisterRunToObject(Object* owner, Object* destination, int actionP
 }
 
 // 0x414294
-int animationRegisterMoveToTile(Object* owner, int tile, MapElevation elevation, int actionPoints, int delay)
+int animationRegisterMoveToTile(Object* owner, int tile, MapElevation elevation, int actionPoints, int delay, AnimationMoveOptions options)
 {
     if (_check_registry(owner) == -1 || actionPoints == 0) {
         _anim_cleanup();
@@ -773,6 +777,7 @@ int animationRegisterMoveToTile(Object* owner, int tile, MapElevation elevation,
     animationDescription->elevation = elevation;
     animationDescription->actionPoints = actionPoints;
     animationDescription->delay = delay;
+    animationDescription->moveOptions = options;
 
     const FrmId frmId = FrmId(owner, animationDescription->anim, owner->rotation + 1);
 
@@ -823,6 +828,7 @@ int animationRegisterRunToTile(Object* owner, int tile, MapElevation elevation, 
 
     animationDescription->actionPoints = actionPoints;
     animationDescription->delay = delay;
+    animationDescription->moveOptions = {};
 
     const FrmId frmId = FrmId(owner, animationDescription->anim, owner->rotation + 1);
 
@@ -1453,7 +1459,7 @@ static int animationRunSequence(int animationSequenceIndex)
             rc = animateMoveObjectToObject(animationDescription->owner, animationDescription->destination, animationDescription->actionPoints, animationDescription->anim, animationSequenceIndex);
             break;
         case ANIM_KIND_MOVE_TO_TILE:
-            rc = animateMoveObjectToTile(animationDescription->owner, animationDescription->tile, animationDescription->elevation, animationDescription->actionPoints, animationDescription->anim, animationSequenceIndex);
+            rc = animateMoveObjectToTile(animationDescription->owner, animationDescription->tile, animationDescription->elevation, animationDescription->actionPoints, animationDescription->anim, animationSequenceIndex, animationDescription->moveOptions);
             break;
         case ANIM_KIND_MOVE_TO_TILE_STRAIGHT:
             rc = animateMoveObjectToTileStraight(animationDescription->owner, animationDescription->tile, animationDescription->elevation, animationDescription->anim, animationSequenceIndex, 0);
@@ -1796,16 +1802,31 @@ int _make_path(Object* object, int from, int to, unsigned char* rotations, int r
     return pathfinderFindPath(object, from, to, rotations, requireEmptyDest, _obj_blocking_at);
 }
 
+int animationFindExactPathAvoidingExitGrids(Object* object, int tile, unsigned char* rotations)
+{
+    if (!tileIsValid(object->tile) || !tileIsValid(tile) || isExitGridAt(object->tile, object->elevation)) {
+        return 0;
+    }
+
+    return pathfinderFindPath(object, object->tile, tile, rotations, 1, _obj_blocking_at, true);
+}
+
+static int animationFindMovePath(AnimationSad& sad, int requireEmptyDest)
+{
+    return sad.moveOptions.path == AnimationMovePath::ExactAvoidingExitGrids
+        ? animationFindExactPathAvoidingExitGrids(sad.obj, sad.targetTile, sad.rotations)
+        : _make_path(sad.obj, sad.obj->tile, sad.targetTile, sad.rotations, requireEmptyDest);
+}
+
 // TODO: move pathfinding into another unit
 // If requireEmptyDest == 1, will not return a path if the destination tile is blocked (according to `callback`).
 // Returns path length, or 0 if no path is available.
 // 0x415EFC
-int pathfinderFindPath(Object* object, int from, int to, unsigned char* rotations, int requireEmptyDest, PathBuilderCallback* callback)
+int pathfinderFindPath(Object* object, int from, int to, unsigned char* rotations, int requireEmptyDest, PathBuilderCallback* callback, bool avoidExitGrids)
 {
-    if (requireEmptyDest) {
-        if (callback(object, to, object->elevation) != nullptr) {
-            return 0;
-        }
+    if ((requireEmptyDest && callback(object, to, object->elevation) != nullptr)
+        || (avoidExitGrids && isExitGridAt(to, object->elevation))) {
+        return 0;
     }
 
     bool isCritter = false;
@@ -1894,7 +1915,8 @@ int pathfinderFindPath(Object* object, int from, int to, unsigned char* rotation
             }
 
             int bit = 1 << (tile & 7);
-            if ((gPathfinderProcessedTiles[tile / 8] & bit) != 0) {
+            if ((gPathfinderProcessedTiles[tile / 8] & bit) != 0
+                || (avoidExitGrids && isExitGridAt(tile, object->elevation))) {
                 continue;
             }
 
@@ -2256,7 +2278,7 @@ static int animateMoveObjectToObject(Object* from, Object* to, int actionPoints,
     bool hidden = (to->flags & OBJECT_HIDDEN);
     to->flags |= OBJECT_HIDDEN;
 
-    int moveSadIndex = _anim_move(from, to->tile, to->elevation, -1, anim, 0, animationSequenceIndex);
+    int moveSadIndex = _anim_move(from, to->tile, anim, animationSequenceIndex);
 
     if (!hidden) {
         to->flags &= ~OBJECT_HIDDEN;
@@ -2470,9 +2492,10 @@ int _make_stair_path(Object* object, int from, MapElevation fromElevation, int t
 }
 
 // 0x416CFC
-static int animateMoveObjectToTile(Object* obj, int tile, MapElevation elev, int actionPoints, AnimationType anim, int animationSequenceIndex)
+static int animateMoveObjectToTile(Object* obj, int tile, MapElevation elev, int actionPoints, AnimationType anim, int animationSequenceIndex, AnimationMoveOptions options)
 {
-    int index = _anim_move(obj, tile, elev, -1, anim, 0, animationSequenceIndex);
+    assert(options.minimumRemainingAp < 0 || obj == gDude);
+    int index = _anim_move(obj, tile, anim, animationSequenceIndex, options);
     if (index == -1) {
         return -1;
     }
@@ -2503,7 +2526,7 @@ static int animateMoveObjectToTile(Object* obj, int tile, MapElevation elev, int
 }
 
 // 0x416DFC
-static int _anim_move(Object* obj, int tile, MapElevation elev, int a3, AnimationType anim, int a5, int animationSequenceIndex)
+static int _anim_move(Object* obj, int tile, AnimationType anim, int animationSequenceIndex, AnimationMoveOptions options)
 {
     if (gAnimationCurrentSad == ANIMATION_SAD_LIST_CAPACITY) {
         return -1;
@@ -2512,30 +2535,20 @@ static int _anim_move(Object* obj, int tile, MapElevation elev, int a3, Animatio
     AnimationSad* sad = &(gAnimationSads[gAnimationCurrentSad]);
     sad->obj = obj;
 
-    if (a5) {
-        sad->flags = ANIM_SAD_0x20;
-    } else {
-        sad->flags = 0;
-    }
-
+    sad->flags = 0;
     sad->step = SAD_INIT;
     sad->fid = FrmId(obj, anim, obj->rotation + 1).fid();
     sad->animationTimestamp = 0;
     sad->ticksPerFrame = animationComputeTicksPerFrame(obj, FrmId(sad->fid));
     sad->targetTile = tile;
+    sad->moveOptions = options;
     sad->animationSequenceIndex = animationSequenceIndex;
     sad->anim = anim;
 
-    sad->length = _make_path(obj, obj->tile, tile, sad->rotations, a5);
+    sad->length = animationFindMovePath(*sad, 0);
     if (sad->length == 0) {
         sad->step = ANIM_COMPLETE;
         return -1;
-    }
-
-    // note: a3 is always passed in as -1.  It's possible that it was meant to be actionPoints, and that
-    // functionality lives in animateMoveObjectToObject
-    if (a3 != -1 && sad->length > a3) {
-        sad->length = a3;
     }
 
     return gAnimationCurrentSad++;
@@ -2655,11 +2668,18 @@ static void _object_move(int index)
 {
     AnimationSad* sad = &(gAnimationSads[index]);
     Object* object = sad->obj;
+    const bool avoidExitGrids = sad->moveOptions.path == AnimationMovePath::ExactAvoidingExitGrids;
+    const int minimumRemainingAp = sad->moveOptions.minimumRemainingAp;
 
     Rect dirtyRect;
     Rect tempRect;
 
     if (sad->step == SAD_INIT) {
+        if (avoidExitGrids && isExitGridAt(object->tile, object->elevation)) {
+            sad->step = ANIM_COMPLETE;
+            _anim_set_continue(sad->animationSequenceIndex, 1);
+            return;
+        }
         objectSetLocation(object, object->tile, object->elevation, &dirtyRect);
 
         objectSetFrame(object, 0, &tempRect);
@@ -2702,9 +2722,10 @@ static void _object_move(int index)
 
         int nextTile = tileGetTileInDirection(object->tile, rotation, 1);
         Object* obstacle = _obj_blocking_at(object, nextTile, object->elevation);
-        if (obstacle != nullptr) {
-            if (!canUseDoor(object, obstacle)) {
-                sad->length = _make_path(object, object->tile, sad->targetTile, sad->rotations, 1);
+        bool isExitGrid = avoidExitGrids && isExitGridAt(nextTile, object->elevation);
+        if (obstacle != nullptr || isExitGrid) {
+            if (isExitGrid || !canUseDoor(object, obstacle)) {
+                sad->length = animationFindMovePath(*sad, 1);
                 if (sad->length != 0) {
                     objectSetLocation(object, object->tile, object->elevation, &tempRect);
                     rectUnion(&dirtyRect, &tempRect, &dirtyRect);
@@ -2730,13 +2751,33 @@ static void _object_move(int index)
             }
         }
 
+        int checkedStepCost = -1;
+        if (nextTile != -1 && minimumRemainingAp >= 0) {
+            // A reroute or a change in movement cost must respect the AP floor.
+            int sourceTile = object->tile;
+            MapElevation elevation = object->elevation;
+            checkedStepCost = std::max(0, critterGetMovementPointCostAdjustedForCrippledLegs(object, 1, nextTile));
+            int paidCost = std::max(0, checkedStepCost - _combat_free_move);
+            if (paidCost > object->data.critter.combat.ap - minimumRemainingAp
+                || !isInCombat()
+                || sad->step == ANIM_COMPLETE
+                || object->tile != sourceTile
+                || object->elevation != elevation
+                || (avoidExitGrids && isExitGridAt(nextTile, elevation))) {
+                sad->step = ANIM_COMPLETE;
+                nextTile = -1;
+            }
+        }
+
         if (nextTile != -1) {
             objectSetLocation(object, nextTile, object->elevation, &tempRect);
             rectUnion(&dirtyRect, &tempRect, &dirtyRect);
 
             bool cannotMove = false;
             if (isInCombat() && FrmId(object).objectType() == OBJ_TYPE_CRITTER) {
-                int actionPointsRequired = critterGetMovementPointCostAdjustedForCrippledLegs(object, 1);
+                int actionPointsRequired = checkedStepCost >= 0
+                    ? checkedStepCost
+                    : critterGetMovementPointCostAdjustedForCrippledLegs(object, 1);
                 if (actionPointsRequired > _combat_free_move) {
                     actionPointsRequired -= _combat_free_move;
                     _combat_free_move = 0;
@@ -2753,7 +2794,7 @@ static void _object_move(int index)
                     interfaceRenderActionPoints(gDude->data.critter.combat.ap, _combat_free_move);
                 }
 
-                cannotMove = (object->data.critter.combat.ap + _combat_free_move) <= 0;
+                cannotMove = minimumRemainingAp < 0 && (object->data.critter.combat.ap + _combat_free_move) <= 0;
             }
 
             sad->step += 1;

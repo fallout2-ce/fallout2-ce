@@ -480,30 +480,34 @@ int _scriptsCheckGameEvents(GameMovie* moviePtr, int window)
     bool endgame = false;
     bool adjustRep = false;
 
-    int day = gGameTime / GAME_TIME_TICKS_PER_DAY;
+    bool disableArroyoEvents;
+    configGetBool(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "disable_arroyo_events", &disableArroyoEvents, false);
+    if (!disableArroyoEvents) {
+        int day = gGameTime / GAME_TIME_TICKS_PER_DAY;
 
-    if (gameGetGlobalVar(GVAR_ENEMY_ARROYO)) {
-        movie = MOVIE_AFAILED;
-        movieFlags = GameMovieFlags::FadeIn | GameMovieFlags::StopMusic;
-        endgame = true;
-    } else {
-        if (day >= gMovieTimerArtimer4 || gameGetGlobalVar(GVAR_FALLOUT_2) >= 3) {
-            movie = MOVIE_ARTIMER4;
-            if (!gameMovieIsSeen(MOVIE_ARTIMER4)) {
+        if (gameGetGlobalVar(GVAR_ENEMY_ARROYO)) {
+            movie = MOVIE_AFAILED;
+            movieFlags = GameMovieFlags::FadeIn | GameMovieFlags::StopMusic;
+            endgame = true;
+        } else {
+            if (day >= gMovieTimerArtimer4 || gameGetGlobalVar(GVAR_FALLOUT_2) >= 3) {
+                movie = MOVIE_ARTIMER4;
+                if (!gameMovieIsSeen(MOVIE_ARTIMER4)) {
+                    adjustRep = true;
+                    wmAreaSetVisibleState(CITY_ARROYO, CITY_STATE_UNKNOWN, true);
+                    wmAreaSetVisibleState(CITY_DESTROYED_ARROYO, CITY_STATE_KNOWN, true);
+                    wmAreaMarkVisitedState(CITY_DESTROYED_ARROYO, VisitedState::Visited);
+                }
+            } else if (day >= gMovieTimerArtimer3 && gameGetGlobalVar(GVAR_FALLOUT_2) != 3) {
                 adjustRep = true;
-                wmAreaSetVisibleState(CITY_ARROYO, CITY_STATE_UNKNOWN, true);
-                wmAreaSetVisibleState(CITY_DESTROYED_ARROYO, CITY_STATE_KNOWN, true);
-                wmAreaMarkVisitedState(CITY_DESTROYED_ARROYO, VisitedState::Visited);
+                movie = MOVIE_ARTIMER3;
+            } else if (day >= gMovieTimerArtimer2 && gameGetGlobalVar(GVAR_FALLOUT_2) != 3) {
+                adjustRep = true;
+                movie = MOVIE_ARTIMER2;
+            } else if (day >= gMovieTimerArtimer1 && gameGetGlobalVar(GVAR_FALLOUT_2) != 3) {
+                adjustRep = true;
+                movie = MOVIE_ARTIMER1;
             }
-        } else if (day >= gMovieTimerArtimer3 && gameGetGlobalVar(GVAR_FALLOUT_2) != 3) {
-            adjustRep = true;
-            movie = MOVIE_ARTIMER3;
-        } else if (day >= gMovieTimerArtimer2 && gameGetGlobalVar(GVAR_FALLOUT_2) != 3) {
-            adjustRep = true;
-            movie = MOVIE_ARTIMER2;
-        } else if (day >= gMovieTimerArtimer1 && gameGetGlobalVar(GVAR_FALLOUT_2) != 3) {
-            adjustRep = true;
-            movie = MOVIE_ARTIMER1;
         }
     }
 
@@ -3236,8 +3240,12 @@ char* _scr_get_msg_str_speech(int messageListId, int messageId, int shouldStartS
             } else {
                 // Outside dialogue (float_msg barks, timed events...), so use
                 // the float channels and let lines from different speakers
-                // overlap.
-                floatSoundPlay(messageListItem.audio, speaker);
+                // overlap. float_msg hides the text of a speaker on another
+                // elevation, so don't voice it either: it would be heard
+                // from upstairs with no text on screen.
+                if (speaker == nullptr || speaker->elevation == gElevation) {
+                    floatSoundPlay(messageListItem.audio, speaker);
+                }
             }
         }
     }

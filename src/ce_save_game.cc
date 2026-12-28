@@ -15,6 +15,8 @@ namespace fallout {
 
 static constexpr char kPerksSection[] = "perks";
 static constexpr char kOwedLevelsKey[] = "owed_levels";
+static constexpr char kSfallGlobalsSection[] = "sfallgv";
+static constexpr char kLittleEndianCounterKey[] = "little_endian_object_id_counter";
 
 static std::string serializeOwedPerkLevels(const std::vector<int>& levels)
 {
@@ -68,11 +70,28 @@ bool ceSaveGameData(const char* path)
     }
 
     std::string owedLevels = serializeOwedPerkLevels(characterEditorGetOwedPerkLevels());
-    if (!configSetString(config.get(), kPerksSection, kOwedLevelsKey, owedLevels.c_str())) {
+    if (!configSetString(config.get(), kPerksSection, kOwedLevelsKey, owedLevels.c_str())
+        || !configSetInt(config.get(), kSfallGlobalsSection, kLittleEndianCounterKey, 1)) {
         return false;
     }
 
     return configWrite(config.get(), path, false);
+}
+
+SfallObjectIdCounterFormat ceSaveObjectIdCounterFormat(const char* path)
+{
+    if (compat_access(path, 0) != 0) {
+        return SfallObjectIdCounterFormat::Unknown;
+    }
+    ScopedConfig config { path, false };
+    if (!config) {
+        return SfallObjectIdCounterFormat::Unknown;
+    }
+
+    int littleEndian = 0;
+    return configGetInt(config.get(), kSfallGlobalsSection, kLittleEndianCounterKey, &littleEndian) && littleEndian == 1
+        ? SfallObjectIdCounterFormat::LittleEndian
+        : SfallObjectIdCounterFormat::BigEndian;
 }
 
 void ceLoadGameData(const char* path)

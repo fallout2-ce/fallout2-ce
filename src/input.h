@@ -40,6 +40,7 @@ void _GNW95_clear_time_stamps();
 void _GNW95_lost_focus();
 
 void beginTextInput();
+void beginTextInput(int win, int x, int y, int width, int height);
 void endTextInput();
 
 } // namespace fallout

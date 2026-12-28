@@ -68,6 +68,16 @@ void Scheduler::presentNow()
     _nextPresent = Clock::now() + presentationPeriod();
 }
 
+void Scheduler::presentIfDue(const std::function<void()>& draw)
+{
+    if (Clock::now() >= _nextPresent) {
+        if (draw) {
+            draw();
+        }
+        presentNow();
+    }
+}
+
 void Scheduler::presentFor(std::chrono::milliseconds duration)
 {
     presentUntil(Clock::now() + duration, {});

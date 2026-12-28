@@ -1,6 +1,7 @@
 #include "sfall_opcodes.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
 #include <math.h>
 #include <string.h>
@@ -30,8 +31,10 @@
 #include "mouse.h"
 #include "obj_types.h"
 #include "object.h"
+#include "palette.h"
 #include "party_member.h"
 #include "perk.h"
+#include "pipboy.h"
 #include "proto.h"
 #include "proto_instance.h"
 #include "script_sound.h"
@@ -45,6 +48,7 @@
 #include "sfall_kb_helpers.h"
 #include "sfall_lists.h"
 #include "sfall_metarules.h"
+#include "sfall_perks.h"
 #include "sfall_script_hooks.h"
 #include "skill.h"
 #include "stat.h"
@@ -70,6 +74,19 @@ typedef enum ExplosionMetarule {
 static constexpr int kVersionMajor = 4;
 static constexpr int kVersionMinor = 3;
 static constexpr int kVersionPatch = 4;
+
+static void op_set_palette(Program* program)
+{
+    char* path = programStackPopString(program);
+    // Like sfall, apply the current palette even if loading the new one fails.
+    colorPaletteLoad(path);
+    paletteSetEntries(_cmap);
+}
+
+static void op_set_pipboy_available(Program* program)
+{
+    pipboySetAvailable(programStackPopInteger(program));
+}
 
 static void op_art_exists(Program* program)
 {
@@ -123,53 +140,113 @@ static void op_read_byte(Program* program)
     programStackPushInteger(program, value);
 }
 
-// set_pc_base_stat
+static bool validateScriptStatArguments(const char* opcode, Object* critter, const ProgramValue& stat)
+{
+    if (ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
+        programPrintError("%s: expected critter object", opcode);
+        return false;
+    }
+
+    if (!stat.isInt() || stat.asInt() < STAT_FIRST || stat.asInt() >= SAVEABLE_STAT_COUNT) {
+        programPrintError("%s: expected stat number from %d to %d", opcode, STAT_FIRST, SAVEABLE_STAT_COUNT - 1);
+        return false;
+    }
+
+    return true;
+}
+
+static void setScriptStat(Program* program, const char* opcode, bool pc, bool bonus)
+{
+    const ProgramValue value = programStackPopValue(program);
+    const ProgramValue statArg = programStackPopValue(program);
+    Object* critter = pc ? gDude : programStackPopValue(program).asObject();
+    if (!validateScriptStatArguments(opcode, critter, statArg)) {
+        return;
+    }
+    if (!value.isInt()) {
+        programPrintError("%s: expected integer stat value", opcode);
+        return;
+    }
+
+    Stat stat = static_cast<Stat>(statArg.asInt());
+    int result = critterSetRawStat(critter, stat, value.asInt(), bonus);
+    if (result != 0) {
+        programPrintError("%s: could not set stat %d", opcode, stat);
+    }
+}
+
+static void getScriptStat(Program* program, const char* opcode, bool pc, bool bonus)
+{
+    const ProgramValue statArg = programStackPopValue(program);
+    Object* critter = pc ? gDude : programStackPopValue(program).asObject();
+    int value = 0;
+    if (validateScriptStatArguments(opcode, critter, statArg)) {
+        Stat stat = static_cast<Stat>(statArg.asInt());
+        value = bonus ? critterGetBonusStat(critter, stat) : critterGetBaseStat(critter, stat);
+    }
+    programStackPushInteger(program, value);
+}
+
 static void op_set_pc_base_stat(Program* program)
 {
-    // CE: Implementation is different. Sfall changes value directly on the
-    // dude's proto, without calling |critterSetBaseStat|. This function has
-    // important call to update derived stats, which is not present in Sfall.
-    int value = programStackPopInteger(program);
-    Stat stat = programStackPopEnum<Stat>(program);
-    critterSetBaseStat(gDude, stat, value);
+    setScriptStat(program, "set_pc_base_stat", true, false);
 }
 
 static void op_set_critter_base_stat(Program* program)
 {
-    // CE: Implementation is different. Sfall changes value directly on the
-    // dude's proto, without calling |critterSetBaseStat|. This function has
-    // important call to update derived stats, which is not present in Sfall.
-    int value = programStackPopInteger(program);
-    Stat stat = programStackPopEnum<Stat>(program);
-    Object* obj = static_cast<Object*>(programStackPopPointer(program));
-    critterSetBaseStat(obj, stat, value);
+    setScriptStat(program, "set_critter_base_stat", false, false);
 }
 
-// set_pc_extra_stat
 static void op_set_pc_bonus_stat(Program* program)
 {
-    // CE: Implementation is different. Sfall changes value directly on the
-    // dude's proto, without calling |critterSetBonusStat|. This function has
-    // important call to update derived stats, which is not present in Sfall.
-    int value = programStackPopInteger(program);
-    Stat stat = programStackPopEnum<Stat>(program);
-    critterSetBonusStat(gDude, stat, value);
+    setScriptStat(program, "set_pc_extra_stat", true, true);
 }
 
 static void op_set_critter_extra_stat(Program* program)
 {
-    // CE: Implementation is different. Sfall changes value directly on the
-    // dude's proto, without calling |critterSetBonusStat|. This function has
-    // important call to update derived stats, which is not present in Sfall.
-    int value = programStackPopInteger(program);
-    Stat stat = programStackPopEnum<Stat>(program);
-    Object* obj = static_cast<Object*>(programStackPopPointer(program));
-    critterSetBonusStat(obj, stat, value);
+    setScriptStat(program, "set_critter_extra_stat", false, true);
 }
 
 static void op_set_skill_max(Program* program)
 {
     skillSetMaximum(programStackPopInteger(program));
+}
+
+static void op_set_critter_skill_mod(Program* program)
+{
+    int maximum = programStackPopInteger(program);
+    Object* critter = static_cast<Object*>(programStackPopPointer(program));
+    if (critter == nullptr || ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
+        programPrintError("set_critter_skill_mod: expected critter object");
+        return;
+    }
+
+    skillSetCritterMaximum(critter, maximum);
+}
+
+static void op_set_critter_pickpocket_mod(Program* program)
+{
+    int modifier = programStackPopInteger(program);
+    int maximum = programStackPopInteger(program);
+    Object* critter = static_cast<Object*>(programStackPopPointer(program));
+    if (critter == nullptr || ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
+        programPrintError("set_critter_pickpocket_mod: expected critter object");
+        return;
+    }
+
+    skillSetCritterPickpocketModifier(critter, maximum, modifier);
+}
+
+static void op_set_base_pickpocket_mod(Program* program)
+{
+    int modifier = programStackPopInteger(program);
+    int maximum = programStackPopInteger(program);
+    skillSetBasePickpocketModifier(maximum, modifier);
+}
+
+static void op_set_pickpocket_max(Program* program)
+{
+    skillSetPickpocketMaximum(programStackPopInteger(program));
 }
 
 // eax_available
@@ -223,40 +300,24 @@ static void op_set_npc_stat_min(Program* program)
     statSetNpcMinimum(stat, minimum);
 }
 
-// get_pc_base_stat
 static void op_get_pc_base_stat(Program* program)
 {
-    // CE: Implementation is different. Sfall obtains value directly from
-    // dude's proto. This can have unforeseen consequences when dealing with
-    // current stats.
-    Stat stat = programStackPopEnum<Stat>(program);
-    programStackPushInteger(program, critterGetBaseStat(gDude, stat));
+    getScriptStat(program, "get_pc_base_stat", true, false);
 }
 
 static void op_get_critter_base_stat(Program* program)
 {
-    // CE: Implementation is different. Sfall obtains value directly from
-    // dude's proto. This can have unforeseen consequences when dealing with
-    // current stats.
-    Stat stat = programStackPopEnum<Stat>(program);
-    Object* obj = static_cast<Object*>(programStackPopPointer(program));
-    programStackPushInteger(program, critterGetBaseStat(obj, stat));
+    getScriptStat(program, "get_critter_base_stat", false, false);
 }
 
-// get_pc_extra_stat
 static void op_get_pc_bonus_stat(Program* program)
 {
-    Stat stat = programStackPopEnum<Stat>(program);
-    int value = critterGetBonusStat(gDude, stat);
-    programStackPushInteger(program, value);
+    getScriptStat(program, "get_pc_extra_stat", true, true);
 }
 
 static void op_get_critter_extra_stat(Program* program)
 {
-    Stat stat = programStackPopEnum<Stat>(program);
-    Object* obj = static_cast<Object*>(programStackPopPointer(program));
-    int value = critterGetBonusStat(obj, stat);
-    programStackPushInteger(program, value);
+    getScriptStat(program, "get_critter_extra_stat", false, true);
 }
 
 // tap_key
@@ -1061,6 +1122,15 @@ static void op_set_proto_data(Program* program)
     }
 
     *reinterpret_cast<int*>(reinterpret_cast<unsigned char*>(proto) + offset) = value;
+
+    constexpr size_t baseStatsOffset = offsetof(CritterProto, data) + offsetof(CritterProtoData, baseStats);
+    constexpr size_t bonusStatsOffset = offsetof(CritterProto, data) + offsetof(CritterProtoData, bonusStats);
+    if (protoId.objectType() == OBJ_TYPE_CRITTER && offset >= baseStatsOffset
+        && offset < bonusStatsOffset + sizeof(CritterProtoData::bonusStats)) {
+        bool bonus = offset >= bonusStatsOffset;
+        Stat stat = static_cast<Stat>((offset - (bonus ? bonusStatsOffset : baseStatsOffset)) / sizeof(int));
+        critterUpdateInheritedStat(protoId, stat, value, bonus);
+    }
 }
 
 // set_self
@@ -1247,6 +1317,16 @@ static void op_get_screen_height(Program* program)
     programStackPushInteger(program, screenGetHeight());
 }
 
+static void op_stop_game(Program* program)
+{
+    isoDisable();
+}
+
+static void op_resume_game(Program* program)
+{
+    isoEnable();
+}
+
 // get_light_level
 static void op_get_light_level(Program* program)
 {
@@ -1322,7 +1402,7 @@ static void op_create_message_window(Program* program)
         COLOR_AMBER,
         nullptr,
         COLOR_AMBER,
-        DIALOG_BOX_LARGE);
+        DialogBoxOptions::Large);
     showing = false;
 
     internal_free(copy);
@@ -2063,6 +2143,44 @@ static void op_charcode(Program* program)
     }
 }
 
+static void op_set_fake_perk(Program* program)
+{
+    char* desc = programStackPopString(program);
+    int image = programStackPopInteger(program);
+    int level = programStackPopInteger(program);
+    char* name = programStackPopString(program);
+
+    sfallPerksSetFakePerk(name, level, image, desc);
+}
+
+static void op_has_fake_perk(Program* program)
+{
+    ProgramValue value = programStackPopValue(program);
+    if (value.isString()) {
+        programStackPushInteger(program, sfallPerksGetFakePerkRank(value.asString(program)));
+    } else {
+        // Integer extra-perk IDs require the extended Perks.ini subsystem.
+        programStackPushInteger(program, 0);
+    }
+}
+
+static void op_set_selectable_perk(Program* program)
+{
+    const char* description = programStackPopString(program);
+    int image = programStackPopInteger(program);
+    int active = programStackPopInteger(program);
+    const char* name = programStackPopString(program);
+    sfallPerksSetSelectablePerk(name, active, image, description);
+}
+
+static void op_perk_add_mode(Program* program)
+{
+    int mode = programStackPopInteger(program);
+    if (mode != 2) {
+        programPrintError("perk_add_mode: only mode 2 is supported");
+    }
+}
+
 static void op_set_fake_trait(Program* program)
 {
     char* desc = programStackPopString(program);
@@ -2244,6 +2362,10 @@ static void op_set_sfall_return(Program* program)
 
     const auto hookCall = hookOpcodeGetCurrentCall(opcodeName);
     if (hookCall == nullptr) return;
+
+    if (hookCall->hookType() == HOOK_SETGLOBALVAR && !value.isInt()) {
+        return;
+    }
 
     if (hookCall->numScriptReturnValues() >= hookCall->maxReturnValues()) {
         programPrintError("%s: trying to add next return value while only %d is expected", opcodeName, hookCall->maxReturnValues());
@@ -2464,6 +2586,7 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8247, op_set_perk_freq);
 
     // 0x818b - void set_pipboy_available(int available)
+    interpreterRegisterOpcode(0x818B, op_set_pipboy_available);
 
     // 0x818c - int get_kill_counter(int critterType)
     // 0x818d - void mod_kill_counter(int critterType, int amount)
@@ -2525,6 +2648,7 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8257, op_arrayexpr);
 
     // 0x81a0 - void set_pickpocket_max(int percentage)
+    interpreterRegisterOpcode(0x81A0, op_set_pickpocket_max);
     // 0x81a1 - void set_hit_chance_max(int percentage)
     // 0x81a2 - void set_skill_max(int value)
     interpreterRegisterOpcode(0x81A2, op_set_skill_max);
@@ -2534,9 +2658,12 @@ void sfallOpcodesInit()
     // 0x81c5 - void set_critter_hit_chance_mod(object, int max, int mod)
     // 0x81c6 - void set_base_hit_chance_mod(int max, int mod)
     // 0x81c7 - void set_critter_skill_mod(object, int max)
+    interpreterRegisterOpcode(0x81C7, op_set_critter_skill_mod);
     // 0x81c8 - void set_base_skill_mod(int max)
     // 0x81c9 - void set_critter_pickpocket_mod(object, int max, int mod)
+    interpreterRegisterOpcode(0x81C9, op_set_critter_pickpocket_mod);
     // 0x81ca - void set_base_pickpocket_mod(int max, int mod)
+    interpreterRegisterOpcode(0x81CA, op_set_base_pickpocket_mod);
 
     // 0x81a3 - int eax_available()
     // NOTE: Deprecated in sfall (EAX is not supported); always returns 0.
@@ -2570,15 +2697,19 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x81B6, op_set_car_current_town);
 
     // 0x81bb - void set_fake_perk(string name, int level, int image, string desc)
+    interpreterRegisterOpcode(0x81BB, op_set_fake_perk);
     // 0x81bc - void set_fake_trait(string name, int active, int image, string desc)
     interpreterRegisterOpcode(0x81BC, op_set_fake_trait);
     // 0x81bd - void set_selectable_perk(string name, int active, int image, string desc)
+    interpreterRegisterOpcode(0x81BD, op_set_selectable_perk);
     // 0x81be - void set_perkbox_title(string title)
     // 0x81bf - void hide_real_perks()
     // 0x81c0 - void show_real_perks()
     // 0x81c1 - int has_fake_perk(string name/int extraPerkID)
+    interpreterRegisterOpcode(0x81C1, op_has_fake_perk);
     // 0x81c2 - int has_fake_trait(string name)
     // 0x81c3 - void perk_add_mode(int type)
+    interpreterRegisterOpcode(0x81C3, op_perk_add_mode);
     // 0x81c4 - void clear_selectable_perks()
     // 0x8225 - void remove_trait(Trait trait)
 
@@ -2655,6 +2786,7 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x827F, op_div);
 
     // 0x81f2 - void set_palette(string path)
+    interpreterRegisterOpcode(0x81F2, op_set_palette);
 
     // 0x81f3 - void remove_script(object)
     interpreterRegisterOpcode(0x81F3, op_remove_script);
@@ -2738,7 +2870,9 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8221, op_get_screen_height);
 
     // 0x8222 - void stop_game()
+    interpreterRegisterOpcode(0x8222, op_stop_game);
     // 0x8223 - void resume_game()
+    interpreterRegisterOpcode(0x8223, op_resume_game);
     // 0x8224 - void create_message_window(string message)
     interpreterRegisterOpcode(0x8224, op_create_message_window);
 

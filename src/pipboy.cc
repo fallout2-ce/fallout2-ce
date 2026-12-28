@@ -255,7 +255,6 @@ static void pipboyRestOptionsReset();
 static int pipboyRenderScreensaver();
 static int questInit();
 static void questFree();
-static int questDescriptionCompare(const void* a1, const void* a2);
 static int holodiskInit();
 static void holodiskFree();
 
@@ -468,7 +467,14 @@ static int totalPages; // for tracking between pipboyWindowHandleAutomaps and _P
 
 static int gPipboyWindowQuestsCurrentPageCount; // kludge for tracking number of buttons for 'status' page entries
 
-static bool pipboy_available_at_game_start = false;
+enum class PipboyAvailability {
+    Default,
+    Disabled,
+    Enabled,
+};
+
+static PipboyAvailability pipboyAvailability = PipboyAvailability::Default;
+static bool vaultSuitAvailable = false;
 
 static FrmImage _pipboyFrmImages[PIPBOY_FRM_COUNT];
 
@@ -523,10 +529,10 @@ static void renderNavigationButtons(int _view_page, int totalPages, bool isSubPa
 // 0x497004
 int pipboyOpen(PipboyOpenIntent intent)
 {
-    if (!wmMapPipboyActive() && !pipboy_available_at_game_start) {
+    if (!pipboyIsAvailable()) {
         // You aren't wearing the pipboy!
         const char* text = getmsg(&gMiscMessageList, &gPipboyMessageListItem, 7000);
-        showDialogBox(text, nullptr, 0, 192, 135, COLOR_AMBER, nullptr, COLOR_AMBER, 1);
+        showDialogBox(text, nullptr, 0, 192, 135, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
         return 0;
     }
 
@@ -792,7 +798,7 @@ static PipboyOpenIntent pipboyWindowInit(PipboyOpenIntent intent)
             soundPlayFile("iisxxxx1");
 
             const char* text = getmsg(&gPipboyMessageList, &gPipboyMessageListItem, 215);
-            showDialogBox(text, nullptr, 0, 192, 135, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+            showDialogBox(text, nullptr, 0, 192, 135, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
 
             intent = PipboyOpenIntent::Unspecified;
         }
@@ -886,18 +892,48 @@ static void pipboyWindowFree()
 // 0x497918
 static void _pip_init_()
 {
-    // SFALL: Make the pipboy available at the start of the game.
-    // CE: The implementation is slightly different. SFALL has two values for
-    // making the pipboy available at the start of the game. When the option is
-    // set to (1), the `MOVIE_VSUIT` is automatically marked as viewed (the suit
-    // grants the pipboy, see `wmMapPipboyActive`). Doing so exposes that movie
-    // in the "Video Archives" section of the pipboy, which is likely an
-    // undesired side effect. When the option is set to (2), the check is simply
-    // bypassed. CE implements only the latter approach, as it does not have any
-    // side effects.
+    pipboyAvailability = PipboyAvailability::Default;
+    vaultSuitAvailable = false;
+
     int value = 0;
     configGetInt(&gContentConfig, CONTENT_CONFIG_START_SECTION, "pipboy", &value, 0);
-    pipboy_available_at_game_start = value == 1 || value == 2;
+    if (value == 1 || value == 2) {
+        pipboySetAvailable(value);
+    }
+}
+
+bool pipboyIsAvailable()
+{
+    switch (pipboyAvailability) {
+    case PipboyAvailability::Disabled:
+        return false;
+    case PipboyAvailability::Enabled:
+        return true;
+    default:
+        return wmMapPipboyActive();
+    }
+}
+
+bool pipboyIsVaultSuitAvailable()
+{
+    return vaultSuitAvailable;
+}
+
+void pipboySetAvailable(int value)
+{
+    switch (value) {
+    case 0:
+        pipboyAvailability = PipboyAvailability::Disabled;
+        break;
+    case 1:
+        // Like sfall, keep the appearance override until reset, even if a later
+        // call disables the Pip-Boy or enables it with value 2.
+        vaultSuitAvailable = true;
+        [[fallthrough]];
+    case 2:
+        pipboyAvailability = PipboyAvailability::Enabled;
+        break;
+    }
 }
 
 // NOTE: Uncollapsed 0x497918.
@@ -1096,12 +1132,6 @@ static void pipboyWindowHandleStatus(int userInput)
         }
 
         pipboyWindowRenderQuestLocationList(-1);
-
-        if (gPipboyQuestLocationsCount == 0) {
-            const char* text = getmsg(&gPipboyMessageList, &gPipboyMessageListItem, 203);
-            pipboyDrawText(text, PipboyTextOptions::None, COLOR_GREEN);
-        }
-
         gPipboyWindowHolodisksCount = pipboyWindowRenderHolodiskList(-1);
 
         windowRefreshRect(gPipboyWindow, &gPipboyWindowContentRect);
@@ -1456,6 +1486,8 @@ static void pipboyWindowRenderQuestLocationList(int selectedQuestLocation)
     totalPages = (gPipboyQuestLocationsCount + maxEntriesPerPage - 1) / maxEntriesPerPage;
     if (gPipboyQuestLocationsCount == 0) {
         gPipboyWindowQuestsCurrentPageCount = 0;
+        const char* text = getmsg(&gPipboyMessageList, &gPipboyMessageListItem, 203);
+        pipboyDrawText(text, PipboyTextOptions::None, COLOR_GREEN);
         renderPagination(_view_page_quest, totalPages);
         renderNavigationButtons(_view_page_quest, totalPages, false);
         return;
@@ -2106,7 +2138,7 @@ static void pipboyHandleAlarmClock(int eventCode)
 
             // You cannot rest at this location!
             const char* text = getmsg(&gPipboyMessageList, &gPipboyMessageListItem, 215);
-            showDialogBox(text, nullptr, 0, 192, 135, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+            showDialogBox(text, nullptr, 0, 192, 135, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
 
             // CE: Restore previous tab to make sure clicks are processed by
             // appropriate handler (not the alarm clock).
@@ -2503,7 +2535,8 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
         }
     }
 
-    if (gameTimeGetTime() > queueGetNextEventTime()) {
+    const unsigned int nextEventTime = queueGetNextEventTime();
+    if (nextEventTime != 0 && gameTimeGetTime() >= nextEventTime) {
         if (queueProcessEvents()) {
             debugPrint("PIPBOY: Returning from Queue trigger...\n");
             _proc_bail_flag = 1;
@@ -2830,6 +2863,9 @@ static int questInit()
         }
 
         entry.location = atoi(tok);
+        if (entry.location == 0) {
+            continue;
+        }
 
         tok = strtok(nullptr, delim);
         if (tok == nullptr) {
@@ -2870,7 +2906,11 @@ static int questInit()
         gQuestsCount++;
     }
 
-    qsort(gQuestDescriptions, gQuestsCount, sizeof(*gQuestDescriptions), questDescriptionCompare);
+    if (gQuestsCount > 1) {
+        std::stable_sort(gQuestDescriptions, gQuestDescriptions + gQuestsCount, [](const QuestDescription& lhs, const QuestDescription& rhs) {
+            return lhs.location < rhs.location;
+        });
+    }
 
     fileClose(stream);
     messageListRepositorySetStandardMessageList(STANDARD_MESSAGE_LIST_QUESTS, &gQuestsMessageList);
@@ -2897,14 +2937,6 @@ static void questFree()
 
     messageListRepositorySetStandardMessageList(STANDARD_MESSAGE_LIST_QUESTS, nullptr);
     messageListFree(&gQuestsMessageList);
-}
-
-// 0x49A818
-static int questDescriptionCompare(const void* a1, const void* a2)
-{
-    QuestDescription* v1 = (QuestDescription*)a1;
-    QuestDescription* v2 = (QuestDescription*)a2;
-    return v1->location - v2->location;
 }
 
 // 0x49A824

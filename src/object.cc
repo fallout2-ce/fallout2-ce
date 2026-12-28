@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <limits>
 #include <vector>
 
@@ -28,6 +29,7 @@
 #include "proto_instance.h"
 #include "scripts.h"
 #include "settings.h"
+#include "stat.h"
 #include "svga.h"
 #include "text_object.h"
 #include "tile.h"
@@ -83,11 +85,30 @@ static int* _orderTable[2] = {
     nullptr,
 };
 
+// CE: Hexes are stored by column and row. The update area can be larger than
+// the map, and tile numbers wrap to the next row outside the grid.
+struct HexOffset {
+    int column;
+    int row;
+};
+
 // 0x519610 offsetTable
-static int* _offsetTable[2] = {
+static HexOffset* _offsetTable[2] = {
     nullptr,
     nullptr,
 };
+
+// Returns the tile at `offset` from `origin`, or -1 if it's outside the grid.
+static int objectTileAtOffset(const HexOffset& origin, const HexOffset& offset)
+{
+    int column = origin.column + offset.column;
+    int row = origin.row + offset.row;
+    if (column < 0 || column >= HEX_GRID_WIDTH || row < 0 || row >= HEX_GRID_HEIGHT) {
+        return -1;
+    }
+
+    return HEX_GRID_WIDTH * row + column;
+}
 
 // 0x519618 offsetDivTable
 static int* _offsetDivTable = nullptr;
@@ -622,6 +643,9 @@ static int objectLoadAllInternal(File* stream)
                     InventoryItem* inventoryItem = &(inventory->items[inventoryItemIndex]);
                     if (fileReadInt32(stream, &(inventoryItem->quantity)) != 0) {
                         debugPrint("Error loading inventory\n");
+                        // Keep only the slots that were fully loaded so later
+                        // cleanup never touches an uninitialized item pointer.
+                        inventory->length = inventoryItemIndex;
                         return -1;
                     }
 
@@ -637,7 +661,11 @@ static int objectLoadAllInternal(File* stream)
                             return -1;
                         }
                     } else {
-                        if (_obj_load_obj(stream, &(inventoryItem->item), elevation, objectListNode->obj) == -1) {
+                        // _obj_load_obj returns -2 (not -1) for an invalid art fid
+                        // and leaves inventoryItem->item unset, so treat any
+                        // non-zero result as failure.
+                        if (_obj_load_obj(stream, &(inventoryItem->item), elevation, objectListNode->obj) != 0) {
+                            inventory->length = inventoryItemIndex;
                             return -1;
                         }
                     }
@@ -650,8 +678,26 @@ static int objectLoadAllInternal(File* stream)
     }
 
     if (gObjectFidsLength != objectCount) {
-        debugPrint("\nError loading objects: expected %d objects, read %d.\n", objectCount, gObjectFidsLength);
-        return -1;
+        // The elevation counts bound the reads. A stale total is recoverable
+        // when the parsed object lists account for the rest of the map file.
+        bool atEndOfFile;
+        if (stream->type == XFileType::GZFile) {
+            // The gzip backend cannot report the uncompressed file size.
+            atEndOfFile = fileReadChar(stream) == EOF && fileEof(stream);
+        } else {
+            long endOfObjects = fileTell(stream);
+            atEndOfFile = endOfObjects >= 0 && endOfObjects == fileGetSize(stream);
+        }
+        if (!atEndOfFile) {
+            debugPrint("\nError loading objects: expected %d objects, read %d before the end of the file.\n", objectCount, gObjectFidsLength);
+            return -1;
+        }
+
+        debugPrint("\nWarning loading objects: declared %d objects, read %d at end of file.\n", objectCount, gObjectFidsLength);
+        if (gObjectFidsLength == 0) {
+            internal_free(gObjectFids);
+            gObjectFids = nullptr;
+        }
     }
 
     _obj_rebuild_all_light();
@@ -832,7 +878,8 @@ void _obj_render_pre_roof(Rect* rect, MapElevation elevation)
     int minY = updatedRect.top - 240;
     int maxX = updatedRect.right + 320;
     int maxY = updatedRect.bottom + 240;
-    int upperLeftTile = tileFromScreenXY(minX, minY, true);
+    HexOffset upperLeft;
+    tileHexFromScreenXY(minX, minY, &(upperLeft.column), &(upperLeft.row));
     int updateAreaHexWidth = (maxX - minX + 1) / 32;
     int updateAreaHexHeight = (maxY - minY + 1) / 12;
     int parity = gCenterTile & 1;
@@ -843,7 +890,7 @@ void _obj_render_pre_roof(Rect* rect, MapElevation elevation)
     for (int i = 0; i < gObjectsUpdateAreaHexSize; i++) {
         int offsetIndex = _orderTable[parity][i];
         if (updateAreaHexHeight > _offsetDivTable[offsetIndex] && updateAreaHexWidth > _offsetModTable[offsetIndex]) {
-            int tile = upperLeftTile + _offsetTable[parity][offsetIndex];
+            int tile = objectTileAtOffset(upperLeft, _offsetTable[parity][offsetIndex]);
             ObjectListNode* objectListNode = hexGridTileIsValid(tile)
                 ? gObjectListHeadByTile[tile]
                 : nullptr;
@@ -3090,7 +3137,8 @@ ObjectFlags _obj_intersects_with(Object* object, int x, int y)
 // 0x48C5C4 obj_create_intersect_list
 int _obj_create_intersect_list(int x, int y, MapElevation elevation, ObjectType objectType, ObjectWithFlags** entriesPtr)
 {
-    int upperLeftTile = tileFromScreenXY(x - 320, y - 240, true);
+    HexOffset upperLeft;
+    tileHexFromScreenXY(x - 320, y - 240, &(upperLeft.column), &(upperLeft.row));
     *entriesPtr = nullptr;
 
     if (gObjectsUpdateAreaHexSize <= 0) {
@@ -3103,7 +3151,7 @@ int _obj_create_intersect_list(int x, int y, MapElevation elevation, ObjectType 
     for (int index = 0; index < gObjectsUpdateAreaHexSize; index++) {
         int offsetIndex = _orderTable[parity][index];
         if (_offsetDivTable[offsetIndex] < 30 && _offsetModTable[offsetIndex] < 20) {
-            int tile = _offsetTable[parity][offsetIndex] + upperLeftTile;
+            int tile = objectTileAtOffset(upperLeft, _offsetTable[parity][offsetIndex]);
             ObjectListNode* objectListNode = hexGridTileIsValid(tile)
                 ? gObjectListHeadByTile[tile]
                 : nullptr;
@@ -3348,47 +3396,45 @@ static int _obj_offset_table_init()
         return -1;
     }
 
-    _offsetTable[0] = (int*)internal_malloc(sizeof(int) * gObjectsUpdateAreaHexSize);
+    _offsetTable[0] = (HexOffset*)internal_malloc(sizeof(HexOffset) * gObjectsUpdateAreaHexSize);
     if (_offsetTable[0] == nullptr) {
         goto err;
     }
 
-    _offsetTable[1] = (int*)internal_malloc(sizeof(int) * gObjectsUpdateAreaHexSize);
+    _offsetTable[1] = (HexOffset*)internal_malloc(sizeof(HexOffset) * gObjectsUpdateAreaHexSize);
     if (_offsetTable[1] == nullptr) {
         goto err;
     }
 
     for (int parity = 0; parity < 2; parity++) {
-        int originTile = tileFromScreenXY(gObjectsUpdateAreaPixelBounds.left, gObjectsUpdateAreaPixelBounds.top);
-        if (originTile != -1) {
-            int* offsets = _offsetTable[gCenterTile & 1];
-            int originTileX;
-            int originTileY;
-            tileToScreenXY(originTile, &originTileX, &originTileY);
+        HexOffset origin;
+        tileHexFromScreenXY(gObjectsUpdateAreaPixelBounds.left, gObjectsUpdateAreaPixelBounds.top, &(origin.column), &(origin.row));
 
-            int parityShift = 16;
-            originTileX += 16;
-            originTileY += 8;
-            if (originTileX > gObjectsUpdateAreaPixelBounds.left) {
-                parityShift = -parityShift;
+        HexOffset* offsets = _offsetTable[gCenterTile & 1];
+        int originTileX;
+        int originTileY;
+        tileHexToScreenXY(origin.column, origin.row, &originTileX, &originTileY);
+
+        int parityShift = 16;
+        originTileX += 16;
+        originTileY += 8;
+        if (originTileX > gObjectsUpdateAreaPixelBounds.left) {
+            parityShift = -parityShift;
+        }
+
+        int tileX = originTileX;
+        for (int y = 0; y < gObjectsUpdateAreaHexHeight; y++) {
+            for (int x = 0; x < gObjectsUpdateAreaHexWidth; x++) {
+                HexOffset hex;
+                tileHexFromScreenXY(tileX, originTileY, &(hex.column), &(hex.row));
+
+                tileX += 32;
+                *offsets++ = { hex.column - origin.column, hex.row - origin.row };
             }
 
-            int tileX = originTileX;
-            for (int y = 0; y < gObjectsUpdateAreaHexHeight; y++) {
-                for (int x = 0; x < gObjectsUpdateAreaHexWidth; x++) {
-                    int tile = tileFromScreenXY(tileX, originTileY);
-                    if (tile == -1) {
-                        goto err;
-                    }
-
-                    tileX += 32;
-                    *offsets++ = tile - originTile;
-                }
-
-                tileX = parityShift + originTileX;
-                originTileY += 12;
-                parityShift = -parityShift;
-            }
+            tileX = parityShift + originTileX;
+            originTileY += 12;
+            parityShift = -parityShift;
         }
 
         if (tileSetCenter(gCenterTile + 1, TILE_SET_CENTER_FLAG_IGNORE_SCROLL_RESTRICTIONS) == -1) {
@@ -3481,12 +3527,18 @@ err:
     return -1;
 }
 
+// Tile number order: by row, then by column.
+static int objectCompareOffsets(const HexOffset& a, const HexOffset& b)
+{
+    return a.row != b.row ? a.row - b.row : a.column - b.column;
+}
+
 // 0x48CF20 obj_order_comp_func_even
 static int _obj_order_comp_func_even(const void* a1, const void* a2)
 {
     int v1 = *(int*)a1;
     int v2 = *(int*)a2;
-    return _offsetTable[0][v1] - _offsetTable[0][v2];
+    return objectCompareOffsets(_offsetTable[0][v1], _offsetTable[0][v2]);
 }
 
 // 0x48CF38 obj_order_comp_func_odd
@@ -3494,7 +3546,7 @@ static int _obj_order_comp_func_odd(const void* a1, const void* a2)
 {
     int v1 = *(int*)a1;
     int v2 = *(int*)a2;
-    return _offsetTable[1][v1] - _offsetTable[1][v2];
+    return objectCompareOffsets(_offsetTable[1][v1], _offsetTable[1][v2]);
 }
 
 // NOTE: Inlined.
@@ -3670,6 +3722,7 @@ static int _obj_load_obj(File* stream, Object** objectPtr, MapElevation elevatio
         debugPrint("\nError: invalid object art fid: %u\n", obj->fid);
         // NOTE: Uninline.
         objectDeallocate(&obj);
+        *objectPtr = nullptr;
         return -2;
     }
 
@@ -3697,10 +3750,14 @@ static int _obj_load_obj(File* stream, Object** objectPtr, MapElevation elevatio
     for (int inventoryItemIndex = 0; inventoryItemIndex < inventory->length; inventoryItemIndex++) {
         InventoryItem* inventoryItem = &(inventoryItems[inventoryItemIndex]);
         if (fileReadInt32(stream, &(inventoryItem->quantity)) != 0) {
+            inventory->length = inventoryItemIndex;
+            *objectPtr = nullptr;
             return -1;
         }
 
         if (_obj_load_obj(stream, &(inventoryItem->item), elevation, obj) != 0) {
+            inventory->length = inventoryItemIndex;
+            *objectPtr = nullptr;
             return -1;
         }
     }
@@ -3854,6 +3911,7 @@ static void objectDeallocate(Object** objectPtr)
     }
 
     gameMouseRemoveObjectOutline(*objectPtr);
+    critterRemoveStatOverride(*objectPtr);
 
     internal_free(*objectPtr);
 
@@ -3953,40 +4011,48 @@ static void _obj_insert(ObjectListNode* objectListNode)
         return;
     }
 
-    if (objectListNode->obj->tile == -1) {
+    const Object* inserted = objectListNode->obj;
+    if (inserted->tile == -1) {
         objectListNodePtr = &gObjectListHead;
     } else {
-        Art* art = nullptr;
-        CacheEntry* cacheHandle = nullptr;
+        const Art* insertedArt = nullptr;
+        CacheEntry* insertedArtHandle = nullptr;
 
-        objectListNodePtr = &(gObjectListHeadByTile[objectListNode->obj->tile]);
+        objectListNodePtr = &(gObjectListHeadByTile[inserted->tile]);
 
         while (*objectListNodePtr != nullptr) {
-            Object* obj = (*objectListNodePtr)->obj;
-            if (obj->elevation > objectListNode->obj->elevation) {
+            const Object* existing = (*objectListNodePtr)->obj;
+            if (existing->elevation > inserted->elevation) {
                 break;
             }
 
-            if (obj->elevation == objectListNode->obj->elevation) {
-                if ((obj->flags & OBJECT_FLAT) == OBJECT_NONE && (objectListNode->obj->flags & OBJECT_FLAT) != OBJECT_NONE) {
+            if (existing->elevation == inserted->elevation) {
+                const bool existingFlat = (existing->flags & OBJECT_FLAT) != OBJECT_NONE;
+                const bool insertedFlat = (inserted->flags & OBJECT_FLAT) != OBJECT_NONE;
+                if (!existingFlat && insertedFlat) {
                     break;
                 }
 
-                if ((obj->flags & OBJECT_FLAT) == (objectListNode->obj->flags & OBJECT_FLAT)) {
-                    bool v11 = false;
-                    CacheEntry* a2;
-                    Art* v12 = artLock(FrmId(obj), &a2);
-                    if (v12 != nullptr) {
-
-                        if (art == nullptr) {
-                            art = artLock(FrmId(objectListNode->obj), &cacheHandle);
+                if (existingFlat == insertedFlat && rotationIsValid(existing->rotation) && rotationIsValid(inserted->rotation)) {
+                    CacheEntry* existingArtHandle;
+                    const Art* existingArt = artLock(FrmId(existing->fid), &existingArtHandle);
+                    if (existingArt != nullptr) {
+                        if (insertedArt == nullptr) {
+                            insertedArt = artLock(FrmId(inserted->fid), &insertedArtHandle);
                         }
 
-                        // TODO: Incomplete.
+                        bool insertBefore = false;
+                        if (insertedArt != nullptr) {
+                            // Same-hex objects draw in ascending order of their offset sprite anchors.
+                            const std::int64_t insertedY = static_cast<std::int64_t>(inserted->y) + insertedArt->yOffsets[inserted->rotation];
+                            const std::int64_t existingY = static_cast<std::int64_t>(existing->y) + existingArt->yOffsets[existing->rotation];
+                            const std::int64_t insertedX = static_cast<std::int64_t>(inserted->x) + insertedArt->xOffsets[inserted->rotation];
+                            const std::int64_t existingX = static_cast<std::int64_t>(existing->x) + existingArt->xOffsets[existing->rotation];
+                            insertBefore = insertedY < existingY || (insertedY == existingY && insertedX < existingX);
+                        }
 
-                        artUnlock(a2);
-
-                        if (v11) {
+                        artUnlock(existingArtHandle);
+                        if (insertBefore) {
                             break;
                         }
                     }
@@ -3996,8 +4062,8 @@ static void _obj_insert(ObjectListNode* objectListNode)
             objectListNodePtr = &((*objectListNodePtr)->next);
         }
 
-        if (art != nullptr) {
-            artUnlock(cacheHandle);
+        if (insertedArt != nullptr) {
+            artUnlock(insertedArtHandle);
         }
     }
 

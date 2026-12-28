@@ -1,8 +1,15 @@
 #include "define_lite.h"
+#include "define_extra.h"
+#include "dik.h"
 #include "sfall.h"
 #include "test_utils.h"
 
-procedure start begin
+#define EDITOR_MODE 0x200
+
+variable stage := 0;
+variable next_action := 0;
+
+procedure test_stats begin
     variable original_extra;
     variable original_value;
     variable original_pc_max;
@@ -13,6 +20,22 @@ procedure start begin
     variable test_npc;
     variable test_npc_extra;
     variable test_npc_luck;
+    variable other_npc;
+    variable other_max_hp;
+    variable original_hp;
+    variable original_endurance;
+    variable original_strength;
+    variable proto_id;
+    variable companion;
+    variable companion_proto;
+    variable companion_max_hp;
+    variable companion_armor;
+    variable companion_unarmored_ac;
+    variable companion_armored_ac;
+    variable other_agility;
+    variable other_ap;
+    variable original_bonus_agility;
+    variable starting_level;
 
     if (not game_loaded) then return;
 
@@ -55,6 +78,13 @@ procedure start begin
     call assertEquals("PC minimum unchanged by NPC setter", get_pc_stat_min(STAT_rad_resist), -5);
 
     test_npc := create_object_sid(0x01000001, 0, 0, -1);
+    other_npc := create_object_sid(0x01000001, 0, 0, -1);
+    if (test_npc == 0 or other_npc == 0) then begin
+        call assertTrue("test critters created", false);
+        call report_test_results("stat min/max");
+        signal_close_game;
+        return;
+    end
     test_npc_extra := get_critter_extra_stat(test_npc, STAT_rad_resist);
     set_critter_extra_stat(test_npc, STAT_rad_resist, 200);
     call assertEquals("NPC radiation resistance uses NPC maximum", get_critter_stat(test_npc, STAT_rad_resist), 99);
@@ -64,9 +94,94 @@ procedure start begin
     original_npc_luck_max := get_npc_stat_max(STAT_lu);
     set_npc_stat_max(STAT_lu, test_npc_luck - 1);
     set_critter_base_stat(test_npc, STAT_lu, test_npc_luck + 1);
-    call assertEquals("NPC base stat rejects value above configured maximum", get_critter_base_stat(test_npc, STAT_lu), test_npc_luck);
+    call assertEquals("NPC base stat stores raw value", get_critter_base_stat(test_npc, STAT_lu), test_npc_luck + 1);
+    call assertEquals("NPC effective stat uses configured maximum", get_critter_stat(test_npc, STAT_lu), test_npc_luck - 1);
     set_npc_stat_max(STAT_lu, original_npc_luck_max);
+
+    other_max_hp := get_critter_stat(other_npc, STAT_max_hp);
+    set_critter_base_stat(test_npc, STAT_max_hp, 20);
+    critter_heal(test_npc, 20 - get_critter_stat(test_npc, STAT_current_hp));
+    call assertEquals("derived max HP stores raw value", get_critter_base_stat(test_npc, STAT_max_hp), 20);
+    call assertEquals("heal reaches the new max HP", get_critter_stat(test_npc, STAT_current_hp), 20);
+    critter_heal(test_npc, 10);
+    call assertEquals("heal uses the new max HP cap", get_critter_stat(test_npc, STAT_current_hp), 20);
+    call assertEquals("same-PID NPC keeps its original max HP", get_critter_stat(other_npc, STAT_max_hp), other_max_hp);
+
+    set_critter_base_stat(test_npc, STAT_current_hp, 1);
+    set_critter_extra_stat(test_npc, STAT_current_hp, -1);
+    call assertEquals("prototype setters reject current HP", get_critter_stat(test_npc, STAT_current_hp), 20);
+    call assertEquals("prototype getter rejects current HP", get_critter_base_stat(test_npc, STAT_current_hp), 0);
+    set_critter_base_stat(0, STAT_st, 5);
+    call assertEquals("extra getter rejects null", get_critter_extra_stat(0, STAT_max_hp), 0);
+
+    proto_id := obj_pid(test_npc);
+    original_strength := get_critter_base_stat(other_npc, STAT_st);
+    set_proto_data(proto_id, PROTO_CR_BASE_STATS + 4 * STAT_st, original_strength + 1);
+    call assertEquals("prototype strength write reaches overridden NPC", get_critter_base_stat(test_npc, STAT_st), original_strength + 1);
+    call assertEquals("prototype strength write reaches other NPC", get_critter_base_stat(other_npc, STAT_st), original_strength + 1);
+    call assertEquals("unrelated max HP override survives prototype write", get_critter_base_stat(test_npc, STAT_max_hp), 20);
+    set_proto_data(proto_id, PROTO_CR_BASE_STATS + 4 * STAT_st, original_strength);
+
+    other_agility := get_critter_stat(other_npc, STAT_ag);
+    other_ap := get_critter_base_stat(other_npc, STAT_max_move_points);
+    original_bonus_agility := get_critter_extra_stat(other_npc, STAT_ag);
+    set_critter_extra_stat(test_npc, STAT_ag, 9 - get_critter_base_stat(test_npc, STAT_ag));
+    call assertEquals("extra agility changes the target", get_critter_stat(test_npc, STAT_ag), 9);
+    call assertEquals("target AP uses its private extra agility", get_critter_base_stat(test_npc, STAT_max_move_points), 9);
+    call assertEquals("same-PID NPC keeps its original agility", get_critter_stat(other_npc, STAT_ag), other_agility);
+    call assertEquals("same-PID NPC keeps its original base AP", get_critter_base_stat(other_npc, STAT_max_move_points), other_ap);
+    set_proto_data(proto_id, PROTO_CR_BONUS_STATS + 4 * STAT_ag, original_bonus_agility + 1);
+    call assertEquals("prototype bonus write reaches the private copy", get_critter_extra_stat(test_npc, STAT_ag), original_bonus_agility + 1);
+    call assertEquals("prototype bonus write reaches the other NPC", get_critter_extra_stat(other_npc, STAT_ag), original_bonus_agility + 1);
+    set_proto_data(proto_id, PROTO_CR_BONUS_STATS + 4 * STAT_ag, original_bonus_agility);
+
+    set_critter_base_stat(test_npc, STAT_en, 2147483647);
+    call assertEquals("extreme endurance remains available as a raw value", get_critter_base_stat(test_npc, STAT_en), 2147483647);
+    call assertEquals("derived base HP saturates at the integer maximum", get_critter_base_stat(test_npc, STAT_max_hp), 2147483647);
+    call assertEquals("effective HP uses the configured cap", get_critter_stat(test_npc, STAT_max_hp), get_npc_stat_max(STAT_max_hp));
+    set_critter_base_stat(test_npc, STAT_en, -2147483647 - 1);
+    call assertEquals("derived base HP saturates at the integer minimum", get_critter_base_stat(test_npc, STAT_max_hp), -2147483647 - 1);
+
+    // Stock Fallout 2 Marcus is listed in party.txt.
+    companion := create_object_sid(0x010000A1, 0, 0, -1);
+    call assertTrue("companion prototype available", companion != 0);
+    if (companion != 0) then begin
+        companion_proto := obj_pid(companion);
+        companion_max_hp := get_critter_base_stat(companion, STAT_max_hp);
+        companion_unarmored_ac := get_critter_extra_stat(companion, STAT_ac);
+        companion_armor := create_object_sid(1, 0, 0, -1);
+        add_obj_to_inven(companion, companion_armor);
+        wield_obj_critter(companion, companion_armor);
+        companion_armored_ac := get_critter_extra_stat(companion, STAT_ac);
+        call assertTrue("unrecruited companion gains armor AC", companion_armored_ac > companion_unarmored_ac);
+        set_critter_extra_stat(companion, STAT_ac, companion_armored_ac + 5);
+        set_critter_base_stat(companion, STAT_max_hp, companion_max_hp + 1);
+        call assertEquals("unrecruited companion has an individual override", get_critter_base_stat(companion, STAT_max_hp), companion_max_hp + 1);
+        party_add(companion);
+        call assertEquals("recruitment restores the party prototype", get_critter_base_stat(companion, STAT_max_hp), companion_max_hp);
+        call assertEquals("recruitment keeps armor AC and clears the temporary override", get_critter_extra_stat(companion, STAT_ac), companion_armored_ac);
+        rm_obj_from_inven(companion, companion_armor);
+        call assertEquals("removing armor after recruitment restores unarmored AC", get_critter_extra_stat(companion, STAT_ac), companion_unarmored_ac);
+        destroy_object(companion_armor);
+        set_critter_base_stat(companion, STAT_max_hp, companion_max_hp + 2);
+        call assertEquals("recruited companion writes the party prototype", get_proto_data(companion_proto, PROTO_CR_BASE_STATS + 4 * STAT_max_hp), companion_max_hp + 2);
+        set_proto_data(companion_proto, PROTO_CR_BASE_STATS + 4 * STAT_max_hp, companion_max_hp);
+        party_remove(companion);
+        destroy_object(companion);
+    end
+
+    original_hp := get_pc_base_stat(STAT_max_hp);
+    set_pc_base_stat(STAT_max_hp, original_hp + 1);
+    call assertEquals("PC base setter accepts derived stats", get_pc_base_stat(STAT_max_hp), original_hp + 1);
+    original_endurance := get_pc_base_stat(STAT_en);
+    set_pc_base_stat(STAT_en, 2147483647);
+    call assertEquals("extreme PC endurance remains an exact raw value", get_pc_base_stat(STAT_en), 2147483647);
+    call assertEquals("PC derived base HP saturates", get_pc_base_stat(STAT_max_hp), 2147483647);
+    set_pc_base_stat(STAT_en, original_endurance);
+    set_pc_base_stat(STAT_max_hp, original_hp);
+
     destroy_object(test_npc);
+    destroy_object(other_npc);
 
     set_pc_stat_max(STAT_rad_resist, original_pc_max);
     set_pc_stat_min(STAT_rad_resist, original_pc_min);
@@ -75,6 +190,49 @@ procedure start begin
     set_pc_extra_stat(STAT_rad_resist, original_extra);
     call assertEquals("original radiation resistance restored", get_critter_stat(dude_obj, STAT_rad_resist), original_value);
 
-    call report_test_results("stat min/max");
+    set_perk_freq(99);
+    set_perk_owed(0);
+    starting_level := get_pc_stat(PCSTAT_level);
+    set_available_skill_points(0);
+    set_pc_base_stat(STAT_iq, 2147483647);
+    set_pc_base_stat(STAT_en, 2147483647);
+    give_exp_points(15000);
+    call assertTrue("test gained at least two levels", get_pc_stat(PCSTAT_level) >= starting_level + 2);
+    call assertEquals("level-up bonus HP saturates", get_pc_extra_stat(STAT_max_hp), 2147483647);
+    call assertTrue("current HP stays within the effective maximum", get_critter_stat(dude_obj, STAT_current_hp) <= get_critter_stat(dude_obj, STAT_max_hp));
+    set_global_script_type(3);
+    set_global_script_repeat(1);
+    stage := 1;
+    next_action := get_uptime + 1500;
+end
+
+// Exits without saving. The character screen applies the deferred skill points.
+procedure start begin
+    if (stage == 0) then begin
+        call test_stats;
+        return;
+    end
+    if (get_uptime < next_action) then return;
+
+    if (stage == 1) then begin
+        game_ui_disable;
+        game_ui_enable;
+        tap_key(DIK_C);
+        set_global_script_type(1);
+        stage := 2;
+        next_action := get_uptime + 1000;
+        return;
+    end
+
+    if (stage == 2 and (get_game_mode bwand EDITOR_MODE)) then begin
+        call assertEquals("level-up skill points cap at 99 with extreme Intelligence", get_pc_stat(PCSTAT_unspent_skill_points), 99);
+        tap_key(DIK_RETURN);
+        stage := 3;
+        next_action := get_uptime + 1000;
+        return;
+    end
+
+    call assertTrue("character screen exercised and closed", stage == 3 and not (get_game_mode bwand EDITOR_MODE));
+    call report_test_results("stat parity");
     signal_close_game;
 end

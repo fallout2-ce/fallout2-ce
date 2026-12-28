@@ -18,6 +18,8 @@ public:
     // Pace an authored sequence that presents one frame per update.
     void finishDiscreteUpdate();
     void presentNow();
+    // Progress callbacks redraw only when the next presentation is due.
+    void presentIfDue(const std::function<void()>& draw = {});
 
     // Keep presenting during a real-time hold without advancing the update deadline.
     void presentFor(std::chrono::milliseconds duration);

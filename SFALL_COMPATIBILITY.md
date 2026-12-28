@@ -16,6 +16,18 @@ CE supports the `.edg` file format from the HRP (High Resolution Patch), which d
 - v2 EDG files also contain a `SquareRect` that defines "Angled edges", or square-grid stencil. This is also supported.
 
 
+## Custom elevators
+
+CE reads the file selected by `[Misc] ElevatorsFile` in `ddraw.ini`. Elevator sections are zero-based: `0`–`23` are the original definitions and `24`–`49` are custom definitions.
+
+`Image` selects the artwork, button count, and keyboard shortcuts defined in the indicated section. A reference resolves in one step. Destinations (`IDn`, `Elevationn`, and `Tilen`) always belong to the requested elevator. An omitted `Image` defaults to the definition's own index for original elevators and to `0` for custom elevators.
+
+To use a custom definition's `MainFrm`, `ButtonsFrm`, and `ButtonCount`, set `Image` to its own section number. A new presentation defaults to two buttons; specifying `ButtonCount` permits two to four. When `Image` selects another presentation, that presentation's count takes precedence over the requested elevator's `ButtonCount`.
+
+Like `ButtonCount`, `ButtonKeys` is available on custom elevator sections (24–49). Set `Image` to the section's own number to use its shortcuts, or point `Image` at an existing definition to share its shortcuts and artwork. A three-button definition with `ButtonKeys=G,1,2` assigns those shortcuts from top to bottom. Supply one distinct printable ASCII character per button, separated by commas. CE logs a warning and discards the list if it is invalid. Sfall versions without `ButtonKeys` support ignore the setting.
+
+Letter shortcuts are case-insensitive in CE, including built-in shortcuts such as `G` for ground. For example, `g` and `G` activate the same shortcut and count as a duplicate if both appear in a `ButtonKeys` list.
+
 ## Settings (ddraw.ini → fallout2.cfg / game.cfg)
 
 Settings previously read from `ddraw.ini` have been moved into standard CE config files.
@@ -32,6 +44,7 @@ The following settings were moved into [`fallout2.cfg`](files/fallout2.cfg) inst
 | `Misc` | `NumbersInDialogue` | `ui` | `numbers_in_dialogue` |
 | `Misc` | `PartyMemberExtraInfo` | `ui` | `party_member_extra_info` |
 | `Misc` | `AutoQuickSave` | `ui` | `auto_quick_save` |
+| `Interface` | `ExpandWorldMap` | `ui` | `expand_world_map` |
 | `Main` | `EnableHighResolutionStencil` | `ui` | `enable_high_resolution_stencil` |
 | `Misc` | `ConsoleOutputPath` | `debug` | `console_output_path` |
 | `Misc` | `GaplessMusic` | `sound` | `gapless_music` |
@@ -63,6 +76,8 @@ The following settings were moved into [`<DAT>/config/game.cfg`](files/ce.dat/co
 | `Misc` | `StartGDialogFix` | `dialog` | `start_gdialog_fix` |
 | `Misc` | `XPTable` | `stats` | `xp_table` |
 | `Misc` | `DisableSpecialMapIDs` | `maps` | `disable_special_map_ids` |
+| `Misc` | `DisableArroyoEvents` | `misc` | `disable_arroyo_events` |
+| `Misc` | `DisableSpecialAreas` | `worldmap` | `disable_special_areas` |
 | `Misc` | `CanSellUsedGeiger` | `items` | `can_sell_used_geiger` |
 | `Misc` | `Movie1` - `Movie32` | `movies` | `movie1` - `movie32` |
 | `Misc` | `Fallout1Behavior` movie behavior | `movies` | `endgame_play_after_slideshow`, `endgame_movie_male`, `endgame_movie_female` |
@@ -74,6 +89,8 @@ The following settings were moved into [`<DAT>/config/game.cfg`](files/ce.dat/co
 | `Sound` | `MapLoadingSound` | `sound` | `map_loading_sound` |
 | `Interface` | `WorldMapTerrainInfo` | `worldmap` | `terrain_info` |
 | `Misc` | `WorldMapFPSPatch` + `WorldMapDelay2` | `worldmap` | `travel_delay` |
+| `Misc` | `WorldMapEncounterFix` | `worldmap` | `encounter_fix` |
+| `Misc` | `WorldMapEncounterRate` | `worldmap` | `encounter_rate` |
 
 Unlike sfall, `travel_delay` throttles only world-map travel simulation. Input,
 rendering, and world-map scripts continue at the normal frame rate.
@@ -94,15 +111,16 @@ See [`https://sfall-team.github.io/sfall/`](https://sfall-team.github.io/sfall/)
 | Group | Opcodes In Group | Compatibility | Notes |
 | --- | --- | --- | --- |
 | Direct memory access| read_byte,short,int,string<br>write_byte,short,int,string<br>call_offset_vX | 🚫 | Not possible.  Open an issue if you need functionality not covered by other opcodes. |
-| Stats | get/set_pc_base_stat<br>get/set_pc_extra_stat<br>get/set_critter_base_stat<br>get/set_critter_extra_stat | ✅ | CE uses engine stat helpers here instead of sfall's direct proto-field behavior, so derived-stat update behavior can differ. |
+| Stats | get/set_pc_base_stat<br>get/set_pc_extra_stat<br>get/set_critter_base_stat<br>get/set_critter_extra_stat | ✅ | CE requires the reserved party ID for shared companion stats and keeps engine stat adjustments separate from temporary script overrides. It rebuilds derived stats when restoring persistent SPECIAL changes. Derived results saturate at the signed 32-bit storage limits. |
+| Stats / Engine adjustment | set_critter_stat | Partial | The NPC poison exception still requires NPC poison handling. |
 | Stats / Alter min/max | get/set_stat_min/max<br>set_pc_stat_min/max<br>set_npc_stat_min/max | ✅ | - |
-| Skills | set_skill_max<br>get/set_critter_skill_points<br>get/set_available_skill_points<br>set_critter_skill_mod<br>set_base_skill_mod<br>mod_skill_points_per_level | ✅, except set_critter_skill_mod | `set_base_skill_mod` is an old sfall alias for `set_skill_max` and will not be implemented. |
-| Graphics | graphics_funcs_available<br>force_graphics_refresh<br>get_screen_width<br>get_screen_height<br>set_palette | implemented: only get_screen_width, get_screen_height | - |
+| Skills | set_skill_max<br>get/set_critter_skill_points<br>get/set_available_skill_points<br>set_critter_skill_mod<br>set_base_skill_mod<br>mod_skill_points_per_level | ✅ | `set_base_skill_mod` is an old sfall alias for `set_skill_max` and will not be implemented. |
+| Graphics | graphics_funcs_available<br>force_graphics_refresh<br>get_screen_width<br>get_screen_height<br>set_palette | implemented: get_screen_width, get_screen_height, set_palette | `set_palette` loads the color table and immediately applies the palette, as in sfall. |
 | Shaders | load_shader<br>free_shader<br>activate_shader<br>deactivate_shader<br>set/get_shader_* | 🚫 | likely will not implement direct compatibility
-| Perks and traits | get/set_perk_owed<br>set_perk_freq<br>set_perk_image<br>set_perk_*<br>set_pyromaniac_mod<br>apply_heaveho_fix<br>set_swiftlearner_mod<br>has/set_fake_perk<br>has/set_fake_trait<br>set_selectable_perk<br>set_perkbox_title<br>show/hide_real_perks<br>perk_add_mode<br>clear_selectable_perks<br>add/remove_trait<br>seq_perk_freq | implemented: get/set_perk_owed, set_perk_freq, set_perk_image, set_perk_* | `ddraw.ini` `PerksFile` supports sfall `Perks.ini` tweaks and existing perk overrides. New perks with IDs 119..255 are not yet supported. |
+| Perks and traits | get/set_perk_owed<br>set_perk_freq<br>set_perk_image<br>set_perk_*<br>set_pyromaniac_mod<br>apply_heaveho_fix<br>set_swiftlearner_mod<br>has/set_fake_perk<br>has/set_fake_trait<br>set_selectable_perk<br>set_perkbox_title<br>show/hide_real_perks<br>perk_add_mode<br>clear_selectable_perks<br>add/remove_trait<br>seq_perk_freq | implemented: get/set_perk_owed, set_perk_freq, set_perk_image, set_perk_*, set_fake_perk, has_fake_perk (name), set_selectable_perk, perk_add_mode (2) | `ddraw.ini` `PerksFile` supports sfall `Perks.ini` tweaks and existing perk overrides. New perks with IDs 119..255 are not yet supported. `has_fake_perk` supports player perks by name; integer extra-perk IDs return 0. `perk_add_mode` supports only mode 2 (add as a fake perk). `set_fake_trait` is accepted but does nothing. |
 | Virtual file system | fs_create<br>fs_copy<br>fs_find<br>fs_read/write_*<br>fs_delete<br>fs_size<br>fs_pos<br>fs_seek<br>fs_resize | implemented: fs_copy, fs_find, fs_delete | Only supports `fs_copy` aliases for asset lookup. `sound\sfx\` redirects are excluded because SFX metadata is cached before scripts run. Virtual file contents, reads/writes, resize, and savegame persistence are not implemented. |
 | Combat / Knockback | set_weapon_knockback<br>set_target_knockback<br>set_attacker_knockback<br>remove_weapon_knockback<br>remove_target_knockback<br>remove_attacker_knockback | not implemented | - |
-| Maps and encounters | in_world_map<br>force_encounter{_with_flags}<br>set_map_time_multi<br>get/set_map_enter_position<br>exec_map_update_scripts<br>get/set_terrain_name<br>set_town_title<br>remove_wm_town_names<br>encounter_detection<br>get/set_can_rest_on_map<br>set_rest_heal_time<br>set_rest_mode<br>set_worldmap_heal_time | implemented: in_world_map, force_encounter, force_encounter_with_flags, set_map_time_multi, get_terrain_name, set_terrain_name, set_town_title, remove_wm_town_names, encounter_detection, set_rest_heal_time, set_rest_mode | - |
+| Maps and encounters | in_world_map<br>force_encounter{_with_flags}<br>set_map_time_multi<br>get/set_map_enter_position<br>exec_map_update_scripts<br>get/set_terrain_name<br>set_town_title<br>remove_wm_town_names<br>encounter_detection<br>get/set_can_rest_on_map<br>set_rest_heal_time<br>set_rest_mode<br>set_worldmap_heal_time | ✅, except: get/set_map_enter_position, set_worldmap_heal_time | - |
 | Maps and encounters / Worldmap | get_world_map_x/y_pos<br>set_world_map_pos | ✅ | - |
 | Audio | play_sfall_sound<br>stop_sfall_sound | ✅ | `play_sfall_sound` currently supports `.acm`, `.wav`, `.ogg` formats, and can load from `.dat` archives. `.mp3` is not yet supported. |
 | Audio / Deprecated EAX | eax_available<br>set_eax_environment | stub: `eax_available` | Both are deprecated in sfall (EAX is long gone). `eax_available` is stubbed and always returns 0; `set_eax_environment` will not be implemented. |
@@ -123,6 +141,7 @@ See [`https://sfall-team.github.io/sfall/`](https://sfall-team.github.io/sfall/)
 | Arrays / Array functions | create_array<br>temp_array<br>fix_array<br>get/set_array<br>resize_array<br>free_array<br>scan_array<br>len_array<br>save/load_array<br>array_key<br>arrayexpr | ✅ | - |
 | Perks and traits / NPC perks | set_fake_perk_npc<br>set_fake_trait_npc<br>set_selectable_perk_npc<br>has_fake_perk_npc<br>has_fake_trait_npc | not implemented | - |
 | Global scripts / Global script functions | set_global_script_repeat<br>set_global_script_type<br>available_global_script_types | ✅ except available_global_script_types | - |
+| Global scripts / Rolls | roll_vs_skill<br>do_check<br>how_much | ✅ | CE stores the last roll margin per global script. sfall shares the margin across detached scripts. |
 | Combat | attack_is_aimed<br>block_combat<br>force_aimed_shots<br>disable_aimed_shots<br>get_attack_type<br>get/set_bodypart_hit_modifier<br>combat_data<br>get/set/reset_critical_table<br>get_last_target<br>get_last_attacker<br>set_critter_burst_disable<br>get/set_critter_current_ap<br>set_spray_settings<br>get/set_combat_free_move<br>set_fo1_hit_chance | ✅ except block_combat, get_last_target, get_last_attacker, set_spray_settings | - |
 | Car | set_car_current_town<br>car_gas_amount<br>set_car_intface_art | ✅ | - |
 | Interface / Windows and images | interface_art_draw<br>interface_print<br>draw_image{_scaled}<br>get_window_under_mouse<br>create_win<br>get_window_attribute<br>message_box<br>set_window_flag<br>win_fill_color<br>interface_overlay<br>dialog_message<br>get_text_width<br>hide_window<br>show_window<br>create_message_window | ✅ except interface_print, interface_overlay | - |
@@ -133,8 +152,8 @@ See [`https://sfall-team.github.io/sfall/`](https://sfall-team.github.io/sfall/)
 | Locks | lock_is_jammed<br>unjam_lock<br>set_unjam_locks_time | not implemented | - |
 | INI settings | get_ini_setting<br>get_ini_string<br>get_ini_section<br>get_ini_sections<br>get_ini_config<br>get_ini_config_db<br>set_ini_setting | ✅ | `modified_ini` is intentionally omitted as deprecated. |
 | Objects and scripts | set_self<br>set_dude_obj<br>real_dude_obj<br>remove_script<br>get/set_script<br>obj_is_carrying_obj<br>loot_obj<br>dialog_obj<br>obj_under_cursor<br>get/set_object_data<br>get/set_flags<br>set_unique_id<br>set_scr_name<br>obj_is_openable<br>get/set_proto_data<br>get_object_ai_data | ✅ except set_dude_obj | `get/set_object_data` maps supported object and `C_ATTACK_*` offsets instead of exposing arbitrary raw memory offsets. |
-| Other / Game management | set_movie_path<br>stop/resume_game<br>mark_movie_played<br>game_loaded<br>get_game_mode<br>get_uptime<br>signal_close_game | ✅ except stop/resume_game | - |
-| Gameplay tweaks | set_pickpocket_max<br>set_hit_chance_max<br>set_xp_mod<br>set_critter_hit_chance_mod<br>set_base_hit_chance_mod<br>set_hp_per_level_mod<br>set_reaction_thresholds<br>gdialog_get_barter_mod<br>get/set_unspent_ap_bonus<br>get/set_unspent_ap_perk_bonus<br>set_base_pickpocket_mod<br>set_critter_pickpocket_mod<br>get/set_inven_ap_cost<br>set_drugs_data<br>get_kill_counter<br>mod_kill_counter<br>set_pipboy_available | implemented: set_reaction_thresholds, gdialog_get_barter_mod, get/set_unspent_ap{_perk}_bonus, get/set_inven_ap_cost | - |
+| Other / Game management | set_movie_path<br>stop/resume_game<br>mark_movie_played<br>game_loaded<br>get_game_mode<br>get_uptime<br>signal_close_game | ✅ | - |
+| Gameplay tweaks | set_pickpocket_max<br>set_hit_chance_max<br>set_xp_mod<br>set_critter_hit_chance_mod<br>set_base_hit_chance_mod<br>set_hp_per_level_mod<br>set_reaction_thresholds<br>gdialog_get_barter_mod<br>get/set_unspent_ap_bonus<br>get/set_unspent_ap_perk_bonus<br>set_base_pickpocket_mod<br>set_critter_pickpocket_mod<br>get/set_inven_ap_cost<br>set_drugs_data<br>get_kill_counter<br>mod_kill_counter<br>set_pipboy_available | implemented: set_reaction_thresholds, gdialog_get_barter_mod, get/set_unspent_ap{_perk}_bonus, get/set_inven_ap_cost, set_critter_pickpocket_mod, set_base_pickpocket_mod, set_pickpocket_max, set_pipboy_available | - |
 | NPCs | inc_npc_level<br>get_npc_level<br>npc_engine_level_up | ✅ | - |
 | Hero Appearance | set_dm/df_model<br>hero_select_win<br>set_hero_race<br>set_hero_style | not implemented | - |
 | Events | add_g_timer_event<br>remove_timer_event<br>create_spatial<br>spatial_radius | ✅ | `add_g_timer_event`/`remove_timer_event` also work for regular scripts by using CE's normal script timer queue; sfall documents these as global-script functions. |
@@ -167,7 +186,7 @@ CE defines several metarules that are not supported in Sfall.  Include [ce.h](fi
 | RemoveInvenObj | `HOOK_REMOVEINVENOBJ` | ✅ | - |
 | BarterPrice | `HOOK_BARTERPRICE` | ✅ | - |
 | ItemDamage | `HOOK_ITEMDAMAGE` | ✅ | - |
-| MoveCost | `HOOK_MOVECOST` | ✅ | - |
+| MoveCost | `HOOK_MOVECOST` | ✅ | Melee approach previews and step checks pass the proposed destination tile as an optional fourth argument. Object queries see the current map state. |
 | AmmoCost | `HOOK_AMMOCOST` | ✅ | Requires `check_weapon_ammo_cost=1` if you want pre-attack ammo validation to respect per-shot/per-round overrides. |
 | KeyPress | `HOOK_KEYPRESS` | ✅ | Third hook arg is currently `0`; CE doesn't use VK codes. |
 | MouseClick | `HOOK_MOUSECLICK` | ✅ | - |
@@ -181,7 +200,7 @@ CE defines several metarules that are not supported in Sfall.  Include [ce.h](fi
 | StdProcedure | `HOOK_STDPROCEDURE` | ✅ | - |
 | StdProcedureEnd | `HOOK_STDPROCEDURE_END` | ✅ | - |
 | CarTravel | `HOOK_CARTRAVEL` | 🚫 | - |
-| SetGlobalVar | `HOOK_SETGLOBALVAR` | 🚫 | - |
+| SetGlobalVar | `HOOK_SETGLOBALVAR` | ✅ | Storing an object pointer with `set_global_var` bypasses the hook. |
 | RestTimer | `HOOK_RESTTIMER` | ✅ | CE is slightly more strict: only `ret0 == 1` interrupts. Ticks wrap every 6.8y; do not rely on them for absolute game time. |
 | GameModeChange | `HOOK_GAMEMODECHANGE` | ✅ | - |
 | UseAnimObj | `HOOK_USEANIMOBJ` | ✅ | - |
@@ -200,3 +219,4 @@ CE defines several metarules that are not supported in Sfall.  Include [ce.h](fi
 | BestWeapon | `HOOK_BESTWEAPON` | 🚫 | - |
 | CanUseWeapon | `HOOK_CANUSEWEAPON` | ✅ | - |
 | BuildSfxWeapon | `HOOK_BUILDSFXWEAPON` | 🚫 | - |
+

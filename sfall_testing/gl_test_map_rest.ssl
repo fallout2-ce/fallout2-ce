@@ -1,0 +1,36 @@
+#include "sfall.h"
+#include "test_utils.h"
+
+// Automatic test: install as scripts/gl_test_map_rest.int, then launch with
+// --dev-load-game=1. Exits without saving after reporting the results.
+procedure start begin
+    variable map := 2147483647;
+    if (not game_loaded) then return;
+
+    call assertEquals("setter registered", metarule_exist("set_can_rest_on_map"), 1);
+    call assertEquals("getter registered", metarule_exist("get_can_rest_on_map"), 1);
+    call assertEquals("unset map", get_can_rest_on_map(map, 0), -1);
+    set_can_rest_on_map(map, 0, 0);
+    call assertEquals("disable first elevation", get_can_rest_on_map(map, 0), 0);
+    call assertEquals("other elevation remains unset", get_can_rest_on_map(map, 1), -1);
+    set_can_rest_on_map(map, 2, 7);
+    call assertEquals("nonzero value enables", get_can_rest_on_map(map, 2), 1);
+    set_can_rest_on_map(map, -1, 1);
+    call assertEquals("all elevations 0", get_can_rest_on_map(map, 0), 1);
+    call assertEquals("all elevations 1", get_can_rest_on_map(map, 1), 1);
+    call assertEquals("all elevations 2", get_can_rest_on_map(map, 2), 1);
+    set_can_rest_on_map(map, 1, 0);
+    call assertEquals("update single elevation", get_can_rest_on_map(map, 1), 0);
+    call assertEquals("retain adjacent elevation", get_can_rest_on_map(map, 2), 1);
+    set_can_rest_on_map(map, -1, 0);
+    call assertEquals("disable all 0", get_can_rest_on_map(map, 0), 0);
+    call assertEquals("disable all 1", get_can_rest_on_map(map, 1), 0);
+    call assertEquals("disable all 2", get_can_rest_on_map(map, 2), 0);
+    call assertEquals("invalid map", sfall_func3("set_can_rest_on_map", -1, 0, 1), -1);
+    call assertEquals("invalid low elevation", sfall_func3("set_can_rest_on_map", map, -2, 1), -1);
+    call assertEquals("invalid high elevation", sfall_func3("set_can_rest_on_map", map, 3, 1), -1);
+    call assertEquals("invalid getter elevation", get_can_rest_on_map(map, -1), -1);
+    call assertEquals("invalid writes leave state intact", get_can_rest_on_map(map, 0), 0);
+    call report_test_results("map rest overrides");
+    signal_close_game;
+end

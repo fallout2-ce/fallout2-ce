@@ -655,6 +655,7 @@ void _mouse_simulate_input(int delta_x, int delta_y, MouseButtonEvent buttons)
     }
 
     _mouse_idling = 0;
+    const bool leftWasDown = (last_buttons & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None;
     last_buttons = buttons;
     previousEvent = gMouseEvent;
     gMouseEvent = MouseButtonEvent::None;
@@ -670,11 +671,9 @@ void _mouse_simulate_input(int delta_x, int delta_y, MouseButtonEvent buttons)
         } else {
             gMouseEvent |= MouseButtonEvent::LeftButtonUp;
         }
-    } else {
-        if ((buttons & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
-            gMouseEvent |= MouseButtonEvent::LeftButtonDown;
-            previousLeftButtonTimestamp = getTicks();
-        }
+    } else if (!leftWasDown && (buttons & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
+        gMouseEvent |= MouseButtonEvent::LeftButtonDown;
+        previousLeftButtonTimestamp = getTicks();
     }
 
     if ((previousEvent & MouseButtonEvent::RightButtonDownRepeat) != MouseButtonEvent::None) {
@@ -757,6 +756,15 @@ static void _mouse_clip()
 MouseButtonEvent mouseGetEvent()
 {
     return gMouseEvent;
+}
+
+void mouseCancelLeftClick()
+{
+    // Keep the physical button state so a held button cannot start a new click.
+    constexpr auto leftEvents = MouseButtonEvent::LeftButtonDownRepeat | MouseButtonEvent::LeftButtonUp;
+    constexpr auto otherEvents = static_cast<MouseButtonEvent>(~static_cast<unsigned int>(leftEvents));
+    gMouseEvent &= otherEvents;
+    _raw_buttons &= otherEvents;
 }
 
 // 0x4CAAA8

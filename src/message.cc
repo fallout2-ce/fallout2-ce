@@ -180,6 +180,7 @@ bool messageListInit(MessageList* messageList)
 
     messageList->entries_num = 0;
     messageList->entries = nullptr;
+    messageList->sourcePath.clear();
 
     return true;
 }
@@ -206,6 +207,7 @@ bool messageListFree(MessageList* messageList)
     }
 
     messageList->entries_num = 0;
+    messageList->sourcePath.clear();
 
     if (messageList->entries != nullptr) {
         internal_free(messageList->entries);
@@ -245,6 +247,7 @@ bool messageListLoad(MessageList* messageList, const char* path)
         return false;
     }
 
+    messageList->sourcePath = localized_path;
     if (!messageListLoadFile(messageList, file_ptr, localized_path)) {
         return false;
     }
@@ -576,7 +579,12 @@ char* getmsg(MessageList* msg, MessageListItem* entry, int num)
 
     if (!messageListGetItem(msg, entry)) {
         entry->text = _message_error_str;
-        debugPrint("\n ** String not found @ getmsg(), MESSAGE.C **\n");
+        if (msg == nullptr) {
+            debugPrint("\ngetmsg(): String %d not found (message list unavailable).\n", num);
+        } else {
+            const char* sourcePath = msg->sourcePath.empty() ? "<unknown message file>" : msg->sourcePath.c_str();
+            debugPrint("\ngetmsg(): String %d not found in %s.\n", num, sourcePath);
+        }
     }
 
     return entry->text;
@@ -823,6 +831,11 @@ char* messageListRepositoryGetMsg(int messageListId, int messageId)
         if (it != _messageListRepositoryState->temporaryMessageLists.end()) {
             messageList = it->second;
         }
+    }
+
+    if (messageList == nullptr) {
+        debugPrint("\ngetmsg(): String %d not found (message list %d unavailable).\n", messageId, messageListId);
+        return _message_error_str;
     }
 
     MessageListItem messageListItem;

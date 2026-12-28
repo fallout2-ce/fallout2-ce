@@ -13,6 +13,7 @@
 #include "scripts.h"
 #include "sfall_arrays.h"
 #include "sfall_global_vars.h"
+#include "sfall_perks.h"
 
 namespace fallout {
 
@@ -114,7 +115,7 @@ void sfallLoadMods()
 
 // SFALL: sfall writes the drug pids with raw 4-byte writes, so they are
 // little-endian (unlike `fileWriteInt32`).
-static bool sfallWriteInt32LE(File* stream, int32_t value)
+bool sfallWriteInt32LE(File* stream, int32_t value)
 {
     uint32_t bits = static_cast<uint32_t>(value);
     unsigned char bytes[4] = {
@@ -126,7 +127,7 @@ static bool sfallWriteInt32LE(File* stream, int32_t value)
     return fileWrite(bytes, sizeof(bytes), 1, stream) == 1;
 }
 
-static bool sfallReadInt32LE(File* stream, int32_t* valuePtr)
+bool sfallReadInt32LE(File* stream, int32_t* valuePtr)
 {
     unsigned char bytes[4];
     if (fileRead(bytes, sizeof(bytes), 1, stream) != 1) {
@@ -140,11 +141,38 @@ static bool sfallReadInt32LE(File* stream, int32_t* valuePtr)
     return true;
 }
 
+void sfallReserveSavedObjectIds(File* stream, SfallObjectIdCounterFormat format)
+{
+    // The global-variable collection is a count followed by 16-byte records.
+    int32_t count;
+    const long size = fileGetSize(stream);
+    if (size < 8 || !sfallReadInt32LE(stream, &count) || count < 0 || count > (size - 8) / 16
+        || fileSeek(stream, 4 + static_cast<long>(count) * 16, SEEK_SET) != 0) {
+        return;
+    }
+
+    const auto counterOffset = fileTell(stream);
+    int32_t counter = OBJECT_ID_UNIQUE_START;
+    int32_t savedCounter;
+    if (format != SfallObjectIdCounterFormat::BigEndian && sfallReadInt32LE(stream, &savedCounter)) {
+        counter = std::max(counter, savedCounter);
+    }
+    // Unmarked saves can come from either engine. Reserve through both
+    // interpretations so the allocator cannot reuse an ID from either format.
+    if (format != SfallObjectIdCounterFormat::LittleEndian
+        && fileSeek(stream, counterOffset, SEEK_SET) == 0
+        && fileReadInt32(stream, &savedCounter) == 0) {
+        counter = std::max(counter, savedCounter);
+    }
+    if (counter > scriptsGetUniqueObjectIdCounter()) {
+        scriptsRestoreUniqueObjectIdCounter(counter);
+    }
+}
+
 // Binary layout of sfallgv.sav (must match sfall's SaveGame2 / LoadGame_Before order):
-//   global vars | nextObjectId(4) | addedYears(4) | fakeTraitsCount(4) |
-//   fakePerksCount(4) | fakeSelectablePerksCount(4) | arrays | drugPidsCount(4)
-//
-// Sections that CE doesn't implement are written/read as zero.
+//   global vars | nextObjectId(4) | addedYears(4) |
+//   fake traits | fake perks | selectable perks | arrays | drugPidsCount(4)
+// Each perk collection is a little-endian count followed by 1096-byte records.
 
 bool sfallSaveGameData(File* stream)
 {
@@ -153,19 +181,15 @@ bool sfallSaveGameData(File* stream)
         return false;
     }
 
-    if (fileWriteInt32(stream, scriptsGetUniqueObjectIdCounter()) == -1) {
+    if (!sfallWriteInt32LE(stream, scriptsGetUniqueObjectIdCounter())) {
         debugPrint("LOADSAVE (SFALL): ** Error saving next object id **\n");
         return false;
     }
 
-    // Write zeros for CE-unimplemented fields: addedYears, fakeTraitsCount,
-    // fakePerksCount, fakeSelectablePerksCount
-    int32_t zero = 0;
-    for (int32_t i = 0; i < 4; i++) {
-        if (fileWrite(&zero, sizeof(zero), 1, stream) != 1) {
-            debugPrint("LOADSAVE (SFALL): ** Error saving stub fields **\n");
-            return false;
-        }
+    // addedYears is not implemented in CE.
+    if (!sfallWriteInt32LE(stream, 0) || !sfallPerksSave(stream)) {
+        debugPrint("LOADSAVE (SFALL): ** Error saving fake perks **\n");
+        return false;
     }
 
     if (!sfallArraysSave(stream)) {
@@ -193,25 +217,32 @@ bool sfallSaveGameData(File* stream)
 
 bool sfallLoadGameData(File* stream)
 {
+    sfallPerksReset();
     if (!sfall_gl_vars_load(stream)) {
         debugPrint("LOADSAVE (SFALL): ** Error loading global vars **\n");
         return false;
     }
 
-    int32_t nextObjectId;
-    if (fileReadInt32(stream, &nextObjectId) == -1) {
-        scriptsRestoreUniqueObjectIdCounter(OBJECT_ID_UNIQUE_START);
+    // The object ID reservation was already restored before map scripts ran.
+    int32_t ignoredCounter;
+    if (!sfallReadInt32LE(stream, &ignoredCounter)) {
         return true; // old save, stop gracefully
     }
 
-    // Skip sections CE doesn't implement: addedYears, fakeTraitsCount,
-    // fakePerksCount, fakeSelectablePerksCount
-    int32_t ignored;
-    for (int32_t i = 0; i < 4; i++) {
-        if (fileRead(&ignored, sizeof(ignored), 1, stream) != 1) {
-            scriptsRestoreUniqueObjectIdCounter(nextObjectId);
-            return true; // old save, stop gracefully
-        }
+    // Older saves can end before addedYears or the perk collections.
+    if (fileTell(stream) == fileGetSize(stream)) {
+        return true;
+    }
+    int32_t addedYears;
+    if (!sfallReadInt32LE(stream, &addedYears)) {
+        return false;
+    }
+    if (fileTell(stream) == fileGetSize(stream)) {
+        return true;
+    }
+    if (!sfallPerksLoad(stream)) {
+        debugPrint("LOADSAVE (SFALL): ** Error loading fake perks **\n");
+        return false;
     }
 
     if (!sfallArraysLoad(stream)) {
@@ -219,8 +250,6 @@ bool sfallLoadGameData(File* stream)
         debugPrint("LOADSAVE (SFALL): ** Error loading arrays **\n");
         return false;
     }
-
-    scriptsRestoreUniqueObjectIdCounter(nextObjectId);
 
     // SFALL: The drug pids of the drug effect events (see
     // `drugEffectEventsRestorePids`). Older saves don't have them. A list

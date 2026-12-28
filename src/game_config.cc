@@ -161,6 +161,11 @@ bool gameConfigInit(bool isMapper, int argc, char** argv)
         configWriteEx(&gGameConfig, gGameConfigFilePath, ConfigFlags::RetainAll);
     }
 
+    if (!isMapper && gameConfigMigrateFromSfall(&gSfallConfig, &gGameConfig)) {
+        debugPrint("Migrated settings from ddraw.ini.\n");
+        configWriteEx(&gGameConfig, gGameConfigFilePath, ConfigFlags::RetainAll);
+    }
+
     // Add key-values from command line, which overrides both defaults and
     // whatever was loaded from `fallout2.cfg`.
     configParseCommandLineArguments(&gGameConfig, argc, argv, gameConfigRecordCommandLineOverride);

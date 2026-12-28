@@ -1,5 +1,6 @@
 #include "mainmenu.h"
 
+#include <algorithm>
 #include <assert.h>
 #include <ctype.h>
 #include <string.h>
@@ -730,7 +731,7 @@ void mainMenuBeginSubscreen()
     mainMenuWindowHide(true);
     if (mainMenuSubscreenBackdrop == -1) {
         // Palette index 0 in the root window is grey, so cover it around 640x480 dialogs.
-        mainMenuSubscreenBackdrop = windowCreate(0, 0, screenGetWidth(), screenGetHeight(), COLOR_BLACK, WINDOW_NONE);
+        mainMenuSubscreenBackdrop = windowCreate(0, 0, screenGetWidth(), screenGetHeight(), COLOR_BLACK, WINDOW_DONT_MOVE_TOP);
         if (mainMenuSubscreenBackdrop != -1) {
             windowRefresh(mainMenuSubscreenBackdrop);
         }

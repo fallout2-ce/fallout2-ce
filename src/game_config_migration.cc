@@ -204,6 +204,21 @@ bool gameConfigMigrateFromF2Res(const char* gameConfigFilePath, Config* gameConf
     return migrated;
 }
 
+bool gameConfigMigrateFromSfall(Config* legacyConfig, Config* gameConfig)
+{
+    assert(legacyConfig != nullptr && gameConfig != nullptr);
+
+    if (gameConfigHasKey(gameConfig, GAME_CONFIG_UI_KEY, "expand_world_map")) {
+        return false;
+    }
+
+    int mode = 0;
+    if (!configGetInt(legacyConfig, "Interface", "ExpandWorldMap", &mode)) {
+        return false;
+    }
+    return configSetInt(gameConfig, GAME_CONFIG_UI_KEY, "expand_world_map", std::clamp(mode, 0, 1));
+}
+
 namespace {
 
     constexpr char kSfallMisc[] = "Misc";
@@ -243,6 +258,8 @@ namespace {
         { kSfallMisc, "DialogueFix", CONTENT_CONFIG_DIALOG_SECTION, "no_exit_hotkey", "1" },
         { kSfallMisc, "DialogGenderWords", CONTENT_CONFIG_DIALOG_SECTION, "gender_words", "0" },
         { kSfallMisc, "StartGDialogFix", CONTENT_CONFIG_DIALOG_SECTION, "start_gdialog_fix", "0" },
+        // [misc]
+        { kSfallMisc, "DisableArroyoEvents", CONTENT_CONFIG_MISC_SECTION, "disable_arroyo_events", "0" },
         // [main_menu]
         { kSfallMisc, "VersionString", CONTENT_CONFIG_MAIN_MENU_SECTION, "version_string" },
         { kSfallMisc, "MainMenuFontColour", CONTENT_CONFIG_MAIN_MENU_SECTION, "font_color", "0" },
@@ -293,6 +310,9 @@ namespace {
         // [worldmap]
         { kSfallMisc, "TownMapHotkeysFix", CONTENT_CONFIG_WORLDMAP_SECTION, "town_map_hotkeys_fix", "1" },
         { kSfallMisc, "DisableHorrigan", CONTENT_CONFIG_WORLDMAP_SECTION, "disable_horrigan", "0" },
+        { kSfallMisc, "WorldMapEncounterFix", CONTENT_CONFIG_WORLDMAP_SECTION, "encounter_fix", "0" },
+        { kSfallMisc, "WorldMapEncounterRate", CONTENT_CONFIG_WORLDMAP_SECTION, "encounter_rate", "5" },
+        { kSfallMisc, "DisableSpecialAreas", CONTENT_CONFIG_WORLDMAP_SECTION, "disable_special_areas", "0" },
         { kSfallMisc, "CityRepsList", CONTENT_CONFIG_WORLDMAP_SECTION, "city_reputation_list" },
         { kSfallInterface, "WorldMapTravelMarkers", CONTENT_CONFIG_WORLDMAP_SECTION, "trail_markers", "0" },
         { kSfallInterface, "WorldMapTerrainInfo", CONTENT_CONFIG_WORLDMAP_SECTION, "terrain_info", "0" },

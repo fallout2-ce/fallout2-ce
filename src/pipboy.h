@@ -34,6 +34,9 @@ enum PipboyRestDuration : int {
 
 int pipboyOpen(PipboyOpenIntent intent);
 void pipboyInit();
+bool pipboyIsAvailable();
+bool pipboyIsVaultSuitAvailable();
+void pipboySetAvailable(int value);
 void pipboyReset();
 void pipboySetRestHealTime(int minutes);
 int pipboySave(File* stream);

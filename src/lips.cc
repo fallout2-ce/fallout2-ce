@@ -348,7 +348,7 @@ int lipsLoad(const char* audioFileName, const char* headFileName)
         return -1;
     }
 
-    if (stream->type == XFILE_TYPE_GZFILE) {
+    if (stream->type == XFileType::GZFile) {
         // Gzip streams have no reported size. Check that the decompressed
         // arrays exist before allocating, then return to their start.
         long arrayOffset = fileTell(stream);

@@ -150,6 +150,9 @@ struct UISettings {
     // Expands barter/trade window vertically, adding a 4th item slot per side.
     bool expand_barter_window = false;
 
+    // 0 original, 1 expanded with corrected town entrance positions.
+    int expand_world_map = 0;
+
     // Scales the splash screen to fit the screen
     int splash_screen_size = 1;
 
@@ -161,6 +164,9 @@ struct UISettings {
 
     // Whether to scale movies to fit the screen while preserving aspect ratio.
     bool movie_aspect_fit = true;
+
+    // Use bilinear filtering when scaling fullscreen movies.
+    bool movie_filter = false;
 
     // Whether to load EDG files (HRP format) when loading maps. If loaded, they override default edge clipping and scroll blocking behavior.
     bool edg_support = true;
@@ -303,6 +309,7 @@ struct QolSettings {
     bool party_loot_and_barter = false;
     bool fast_ammo_load = true;
     bool move_landing_marker = true;
+    bool melee_move_and_attack = true;
 };
 
 struct MapperSettings {

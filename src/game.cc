@@ -85,9 +85,6 @@
 
 namespace fallout {
 
-#define HELP_SCREEN_WIDTH (640)
-#define HELP_SCREEN_HEIGHT (480)
-
 #define SPLASH_WIDTH (640)
 #define SPLASH_HEIGHT (480)
 #define SPLASH_COUNT (10)
@@ -288,6 +285,9 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
 
     debugPrint(">gmouse_init\t");
 
+    pipboyInit();
+    debugPrint(">pip_init\t\t");
+
     if (protoInit() != 0) {
         debugPrint("Failed on proto_init\n");
         return -1;
@@ -328,9 +328,6 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
 
     characterEditorInit();
     debugPrint(">CharEditInit\t");
-
-    pipboyInit();
-    debugPrint(">pip_init\t\t");
 
     _InitLoadSave();
     lsgInit();
@@ -463,6 +460,8 @@ void gameReset()
     gameMoviesReset();
     isoReset();
     gameMouseReset();
+    // Restore Pip-Boy/appearance overrides before rebuilding the player proto.
+    pipboyReset();
     protoReset();
     _scr_reset();
     gameFreeGlobalVars();
@@ -471,7 +470,6 @@ void gameReset()
     wmWorldMap_reset();
     partyMembersReset();
     characterEditorInit();
-    pipboyReset();
     _ResetLoadSave();
     gameDialogReset();
     combatReset();
@@ -729,7 +727,7 @@ int gameHandleKey(int eventCode, bool isInCombatMode)
                 MessageListItem messageListItem;
                 char title[128];
                 stringCopy(title, getmsg(&gMiscMessageList, &messageListItem, 7));
-                showDialogBox(title, nullptr, 0, 192, 116, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+                showDialogBox(title, nullptr, 0, 192, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
             } else {
                 soundPlayFile("ib1p1xx1");
                 pipboyOpen(PipboyOpenIntent::Unspecified);
@@ -759,7 +757,7 @@ int gameHandleKey(int eventCode, bool isInCombatMode)
                 MessageListItem messageListItem;
                 char title[128];
                 stringCopy(title, getmsg(&gMiscMessageList, &messageListItem, 7));
-                showDialogBox(title, nullptr, 0, 192, 116, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+                showDialogBox(title, nullptr, 0, 192, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
             } else {
                 soundPlayFile("ib1p1xx1");
                 pipboyOpen(PipboyOpenIntent::Rest);
@@ -1250,34 +1248,25 @@ void showHelp()
     bool colorCycleWasEnabled = colorCycleEnabled();
     colorCycleDisable();
 
-    // CE: Help screen uses separate color palette which is incompatible with
-    // colors in other windows. Setup overlay to hide everything.
-    int overlay = windowCreate(0, 0, screenGetWidth(), screenGetHeight(), COLOR_FIRST, WINDOW_HIDDEN | WINDOW_MOVE_ON_TOP);
-
-    int helpWindowX = (screenGetWidth() - HELP_SCREEN_WIDTH) / 2;
-    int helpWindowY = (screenGetHeight() - HELP_SCREEN_HEIGHT) / 2;
-    int win = windowCreate(helpWindowX, helpWindowY, HELP_SCREEN_WIDTH, HELP_SCREEN_HEIGHT, COLOR_FIRST, WINDOW_HIDDEN | WINDOW_MOVE_ON_TOP);
+    // Cover other windows because Help uses its own palette. Modded Help art
+    // can be larger than 640x480; keep its native size unless it needs to fit.
+    int helpWidth = screenGetWidth();
+    int helpHeight = screenGetHeight();
+    int win = windowCreate(0, 0, helpWidth, helpHeight, COLOR_FIRST, WINDOW_HIDDEN | WINDOW_MOVE_ON_TOP);
     if (win != -1) {
         unsigned char* windowBuffer = windowGetBuffer(win);
         if (windowBuffer != nullptr) {
             FrmImage backgroundFrmImage;
             if (backgroundFrmImage.lock(InterfaceFrameId::HelpBackground)) {
                 paletteSetEntries(gPaletteBlack);
-                blitBufferToBuffer(backgroundFrmImage.getData(), HELP_SCREEN_WIDTH, HELP_SCREEN_HEIGHT, HELP_SCREEN_WIDTH, windowBuffer, HELP_SCREEN_WIDTH);
-
                 colorPaletteLoad("art\\intrface\\helpscrn.pal");
-                paletteSetEntries(_cmap);
+                blitBuffer2DCenteredAspectFit(backgroundFrmImage.getBuffer(),
+                    Buffer2D(windowBuffer, helpWidth, helpHeight),
+                    intensityColorTable[COLOR_BLACK][0],
+                    false);
 
-                // CE: Fill overlay with darkest color in the palette. It might
-                // not be completely black, but at least it's uniform.
-                bufferFill(windowGetBuffer(overlay),
-                    screenGetWidth(),
-                    screenGetHeight(),
-                    screenGetWidth(),
-                    intensityColorTable[COLOR_BLACK][0]);
-
-                windowShow(overlay);
                 windowShow(win);
+                paletteSetEntries(_cmap);
 
                 while (inputGetInput() == -1 && _game_user_wants_to_quit == GAME_QUIT_REQUEST_NONE) {
                     scheduler.finishUpdate();
@@ -1293,7 +1282,6 @@ void showHelp()
             }
         }
 
-        windowDestroy(overlay);
         windowDestroy(win);
         colorPaletteLoad("color.pal");
         paletteSetEntries(_cmap);
@@ -1342,7 +1330,7 @@ int showQuitConfirmationDialog()
     MessageListItem messageListItem;
     messageListItem.num = 0;
     if (messageListGetItem(&gMiscMessageList, &messageListItem)) {
-        rc = showDialogBox(messageListItem.text, nullptr, 0, 169, 117, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_YES_NO);
+        rc = showDialogBox(messageListItem.text, nullptr, 0, 169, 117, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::YesNoButtons);
         if (rc != 0) {
             _game_user_wants_to_quit = GAME_QUIT_REQUEST_MAIN_MENU;
         }
@@ -1558,18 +1546,18 @@ static void showSplash()
     fileRead(data, 1, width * height, stream);
     fileClose(stream);
 
-    // Fix of wrong Palette, without it this makes background bright
-    // Basically just swapping first and last colors, this problem presented ONLY in F2, F1 has right palette in every splash
-    memcpy(palette + (255 * 3), palette, 3);
-    memset(palette, 0, 3);
-
-    for (int i = 0; i < width * height; i++) {
-        if (data[i] == 0) {
-            data[i] = 255;
-        } else if (data[i] == 255) {
-            data[i] = 0;
+    // Use the darkest palette color for the border without changing the artwork.
+    int darkestIndex = 0;
+    int darkestBrightness = palette[0] + palette[1] + palette[2];
+    for (int index = 1; index < 256; index++) {
+        int brightness = palette[index * 3] + palette[index * 3 + 1] + palette[index * 3 + 2];
+        if (brightness < darkestBrightness) {
+            darkestIndex = index;
+            darkestBrightness = brightness;
         }
     }
+
+    screenClear(darkestIndex);
 
     int size = settings.ui.splash_screen_size;
 
@@ -1643,7 +1631,7 @@ int gameShowDeathDialog(const char* message)
     GameQuitRequest oldUserWantsToQuit = _game_user_wants_to_quit;
     _game_user_wants_to_quit = GAME_QUIT_REQUEST_NONE;
 
-    int rc = showDialogBox(message, nullptr, 0, 169, 117, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+    int rc = showDialogBox(message, nullptr, 0, 169, 117, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
 
     _game_user_wants_to_quit = oldUserWantsToQuit;
 

@@ -1,9 +1,11 @@
 #include "sfall_global_scripts.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
-#include <list>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "animation.h"
@@ -31,21 +33,24 @@ struct GlobalScript {
     int count = 0;
     int mode = 0;
     bool once = true;
-    struct Timer {
-        unsigned int id = 0;
-        unsigned int dueTime = 0;
-        int fixedParam = 0;
-        bool isActive = true;
-        bool isExecuting = false;
-    };
-    std::list<Timer> timers;
-    unsigned int nextTimerId = 1;
-    int timerProcessingDepth = 0;
 };
+
+struct GlobalScriptTimer {
+    Program* program;
+    int proc;
+    int fixedParam;
+};
+
+// The sequence number preserves insertion order when deadlines match.
+using GlobalScriptTimers = std::map<std::pair<unsigned int, std::uint64_t>, GlobalScriptTimer>;
 
 struct GlobalScriptsState {
     std::vector<std::string> paths;
     std::vector<GlobalScript> globalScripts;
+    GlobalScriptTimers timers;
+    GlobalScriptTimers deferredTimers;
+    std::uint64_t nextTimerSequence = 0;
+    int timerDispatchDepth = 0;
 };
 
 static GlobalScriptsState* state = nullptr;
@@ -147,6 +152,9 @@ void sfall_gl_scr_remove_all()
     }
 
     state->globalScripts.clear();
+    state->timers.clear();
+    state->deferredTimers.clear();
+    state->nextTimerSequence = 0;
 }
 
 static bool sfall_gl_scr_can_execute_proc(Program* program, int proc)
@@ -166,74 +174,55 @@ static bool sfall_gl_scr_execute_proc_if_ready(Program* program, int proc)
     return true;
 }
 
-static void sfall_gl_scr_cleanup_timers(GlobalScript& scr)
+std::optional<unsigned int> sfall_gl_scr_next_timer_time()
 {
-    if (scr.timerProcessingDepth != 0) {
+    if (state == nullptr) {
+        return std::nullopt;
+    }
+
+    for (const auto& [deadline, timer] : state->timers) {
+        if (sfall_gl_scr_can_execute_proc(timer.program, timer.proc)) {
+            return deadline.first;
+        }
+    }
+    return std::nullopt;
+}
+
+void sfall_gl_scr_execute_due_timers(unsigned int now)
+{
+    if (state == nullptr) {
         return;
     }
 
-    scr.timers.remove_if([](const GlobalScript::Timer& timer) {
-        return !timer.isActive && !timer.isExecuting;
-    });
-}
-
-static GlobalScript::Timer* sfall_gl_scr_find_timer(GlobalScript& scr, unsigned int timerId)
-{
-    for (auto& timer : scr.timers) {
-        if (timer.id == timerId) {
-            return &timer;
-        }
-    }
-
-    return nullptr;
-}
-
-static GlobalScript::Timer* sfall_gl_scr_find_due_timer(GlobalScript& scr, unsigned int now)
-{
-    for (auto& timer : scr.timers) {
-        if (!timer.isActive) {
+    auto& timers = state->timers;
+    auto& deferredTimers = state->deferredTimers;
+    state->timerDispatchDepth++;
+    while (!timers.empty() && timers.begin()->first.first <= now) {
+        auto timer = timers.extract(timers.begin());
+        const GlobalScriptTimer& event = timer.mapped();
+        if (!sfall_gl_scr_can_execute_proc(event.program, event.proc)) {
+            // Leave busy scripts for the next queue pass, including during
+            // nested queue processing triggered by another callback.
+            deferredTimers.insert(std::move(timer));
             continue;
         }
 
-        if (now < timer.dueTime) {
-            return nullptr;
+        ScriptContextRef context;
+        int previousFixedParam = 0;
+        if (scriptContextResolve(event.program, &context) && context.detached != nullptr) {
+            previousFixedParam = context.detached->fixedParam;
         }
 
-        return &timer;
-    }
-
-    return nullptr;
-}
-
-static void sfall_gl_scr_execute_due_timers(GlobalScript& scr)
-{
-    unsigned int now = gameTimeGetTime();
-    scr.timerProcessingDepth++;
-
-    while (GlobalScript::Timer* timer = sfall_gl_scr_find_due_timer(scr, now)) {
-        if (!sfall_gl_scr_can_execute_proc(scr.program, scr.procs[SCRIPT_PROC_TIMED])) {
-            break;
-        }
-
-        unsigned int timerId = timer->id;
-        int fixedParam = timer->fixedParam;
-        timer->isActive = false;
-        timer->isExecuting = true;
-
-        scriptDetachedContextSetFixedParam(scr.program, fixedParam);
-        programExecuteProcedure(scr.program, scr.procs[SCRIPT_PROC_TIMED]);
+        scriptDetachedContextSetFixedParam(event.program, event.fixedParam);
+        programExecuteProcedure(event.program, event.proc);
         // TODO: If the timed procedure starts a child script or other suspended
         // flow, keep fixedParam until the procedure actually completes.
-        scriptDetachedContextSetFixedParam(scr.program, 0);
-
-        timer = sfall_gl_scr_find_timer(scr, timerId);
-        if (timer != nullptr) {
-            timer->isExecuting = false;
-        }
+        scriptDetachedContextSetFixedParam(event.program, previousFixedParam);
     }
 
-    scr.timerProcessingDepth--;
-    sfall_gl_scr_cleanup_timers(scr);
+    if (--state->timerDispatchDepth == 0) {
+        timers.merge(deferredTimers);
+    }
 }
 
 void sfall_gl_scr_exec_map_update_scripts(ScriptProc proc)
@@ -248,8 +237,6 @@ void sfall_gl_scr_exec_map_update_scripts(ScriptProc proc)
 static void sfall_gl_scr_process_simple(int mode1, int mode2)
 {
     for (auto& scr : state->globalScripts) {
-        sfall_gl_scr_execute_due_timers(scr);
-
         if (scr.repeat != 0 && (scr.mode == mode1 || scr.mode == mode2)) {
             scr.count++;
             if (scr.count >= scr.repeat) {
@@ -301,52 +288,42 @@ bool sfall_gl_scr_add_timer_event(Program* program, int delay, int fixedParam)
         return false;
     }
 
-    GlobalScript::Timer timer;
-    timer.id = scr->nextTimerId++;
-    if (scr->nextTimerId == 0) {
-        scr->nextTimerId = 1;
+    const int proc = scr->procs[SCRIPT_PROC_TIMED];
+    if (proc != -1) {
+        const unsigned int dueTime = gameTimeGetTime() + static_cast<unsigned int>(delay);
+        state->timers.emplace(std::make_pair(dueTime, state->nextTimerSequence++),
+            GlobalScriptTimer { program, proc, fixedParam });
     }
-    timer.dueTime = gameTimeGetTime() + static_cast<unsigned int>(delay);
-    timer.fixedParam = fixedParam;
-    scr->timers.push_back(timer);
-    // TODO: Insert into the ordered position instead of sorting the whole list
-    // after every timer add.
-    scr->timers.sort([](const GlobalScript::Timer& a, const GlobalScript::Timer& b) {
-        return a.dueTime < b.dueTime;
-    });
+    return true;
+}
+
+static bool sfall_gl_scr_cancel_timers(Program* program, std::optional<int> fixedParam)
+{
+    if (sfall_gl_scr_map_program_to_scr(program) == nullptr) {
+        return false;
+    }
+
+    for (auto* timers : { &state->timers, &state->deferredTimers }) {
+        for (auto it = timers->begin(); it != timers->end();) {
+            const auto& timer = it->second;
+            if (timer.program == program && (!fixedParam || timer.fixedParam == *fixedParam)) {
+                it = timers->erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
     return true;
 }
 
 bool sfall_gl_scr_remove_timer_events(Program* program, int fixedParam)
 {
-    GlobalScript* scr = sfall_gl_scr_map_program_to_scr(program);
-    if (scr == nullptr) {
-        return false;
-    }
-
-    for (auto& timer : scr->timers) {
-        if (timer.fixedParam == fixedParam) {
-            timer.isActive = false;
-        }
-    }
-
-    sfall_gl_scr_cleanup_timers(*scr);
-    return true;
+    return sfall_gl_scr_cancel_timers(program, fixedParam);
 }
 
 bool sfall_gl_scr_remove_all_timer_events(Program* program)
 {
-    GlobalScript* scr = sfall_gl_scr_map_program_to_scr(program);
-    if (scr == nullptr) {
-        return false;
-    }
-
-    for (auto& timer : scr->timers) {
-        timer.isActive = false;
-    }
-
-    sfall_gl_scr_cleanup_timers(*scr);
-    return true;
+    return sfall_gl_scr_cancel_timers(program, std::nullopt);
 }
 
 bool sfall_gl_scr_is_global_script(Program* program)

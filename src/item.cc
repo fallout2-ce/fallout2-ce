@@ -2856,8 +2856,6 @@ static void _perform_drug_effect(Object* critter, Stat* stats, int* mods, bool i
     }
 
     for (int index = startIndex; index < 3; index++) {
-        int oldStatBonus;
-        int statBonus;
         Stat stat = stats[index];
         if (stat == STAT_INVALID) {
             continue;
@@ -2867,22 +2865,19 @@ static void _perform_drug_effect(Object* critter, Stat* stats, int* mods, bool i
             critter->data.critter.combat.maneuver &= ~CRITTER_MANUEVER_FLEEING;
         }
 
-        oldStatBonus = critterGetBonusStat(critter, stat);
-
         int before = (critter == gDude)
             ? critterGetStat(gDude, stat)
             : 0;
 
+        int delta = mods[index];
         if (firstStatIsMinimum) {
-            statBonus = randomBetween(mods[index - 1], mods[index]) + oldStatBonus;
+            delta = randomBetween(mods[index - 1], mods[index]);
             firstStatIsMinimum = false;
-        } else {
-            statBonus = mods[index] + oldStatBonus;
         }
 
         if (stat == STAT_CURRENT_HIT_POINTS) {
             int currentHp = critterGetBaseStatWithTraitModifier(critter, STAT_CURRENT_HIT_POINTS);
-            if (statBonus + currentHp <= 0 && critter != gDude) {
+            if (std::int64_t { currentHp } + delta <= 0 && critter != gDude) {
                 name = critterGetName(critter);
                 // %s succumbs to the adverse effects of chems.
                 text = getmsg(&gItemsMessageList, &messageListItem, 600);
@@ -2891,7 +2886,7 @@ static void _perform_drug_effect(Object* critter, Stat* stats, int* mods, bool i
             }
         }
 
-        critterSetBonusStat(critter, stat, statBonus);
+        critterAdjustBonusStat(critter, stat, delta);
 
         if (critter == gDude) {
             if (stat == STAT_CURRENT_HIT_POINTS) {

@@ -492,13 +492,18 @@ void _GNW95_ShowRect(unsigned char* src, int srcPitch, int unused, int srcX, int
 // 0x4CBBC8 GNW95_zero_vid_mem
 void _GNW95_zero_vid_mem()
 {
-    if (!gProgramIsActive) {
+    screenClear(0);
+}
+
+void screenClear(unsigned char color)
+{
+    if (!gProgramIsActive || gSdlSurface == nullptr) {
         return;
     }
 
     unsigned char* surface = (unsigned char*)gSdlSurface->pixels;
     for (int y = 0; y < gSdlSurface->h; y++) {
-        memset(surface, 0, gSdlSurface->w);
+        memset(surface, color, gSdlSurface->w);
         surface += gSdlSurface->pitch;
     }
     damageScene({ 0, 0, gSdlSurface->w, gSdlSurface->h });

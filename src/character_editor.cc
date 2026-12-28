@@ -42,6 +42,7 @@
 #include "scheduler.h"
 #include "scripts.h"
 #include "settings.h"
+#include "sfall_perks.h"
 #include "skill.h"
 #include "stat.h"
 #include "string_utils.h"
@@ -307,6 +308,7 @@ static void characterEditorToggleOptionalTrait(Trait trait);
 static void characterEditorDrawKarmaFolder();
 static int characterEditorUpdateLevel();
 static void perkDialogRefreshPerks();
+static void perkDialogDrawSelectedPerk();
 static int perkDialogShow();
 static int perkDialogHandleInput(int count, void (*refreshProc)());
 static int perkDialogDrawPerks();
@@ -622,6 +624,9 @@ static MessageList gCharacterEditorMessageList;
 
 // 0x56FCB0 name_sort_list
 static PerkDialogOption gPerkDialogOptionList[DIALOG_PICKER_NUM_OPTIONS];
+static constexpr int firstFakePerkChoice = 256;
+// Snapshot metadata while the dialog is open: scripts can edit the live list.
+static std::vector<SfallFakePerk> perkDialogFakePerks;
 
 // buttons for selecting traits
 //
@@ -638,10 +643,10 @@ static void characterEditorMessageListReset()
 }
 
 // 0x5700F8 old_str1
-static char gCharacterEditorCardTitle[48];
+static char gCharacterEditorCardTitle[64];
 
 // 0x570128 old_str2
-static char gPerkDialogCardTitle[48];
+static char gPerkDialogCardTitle[64];
 
 // buttons for tagging skills
 //
@@ -879,6 +884,7 @@ int characterEditorShow(bool isCreationMode)
         return -1;
     }
 
+    sfallPerksBeginSelection();
     touch_set_touchscreen_mode(true);
 
     if (!gCharacterEditorIsCreationMode) {
@@ -922,7 +928,7 @@ int characterEditorShow(bool isCreationMode)
                     messageListItemText = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 119);
                     stringCopy(line2, messageListItemText);
 
-                    showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+                    showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
                     windowRefresh(gCharacterEditorWindow);
 
                     rc = -1;
@@ -940,7 +946,7 @@ int characterEditorShow(bool isCreationMode)
                     messageListItemText = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 143);
                     stringCopy(line2, messageListItemText);
 
-                    showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+                    showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
                     windowRefresh(gCharacterEditorWindow);
 
                     rc = -1;
@@ -958,7 +964,7 @@ int characterEditorShow(bool isCreationMode)
                     messageListItemText = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 158);
                     stringCopy(line2, messageListItemText);
 
-                    showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+                    showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
                     windowRefresh(gCharacterEditorWindow);
 
                     rc = -1;
@@ -976,7 +982,7 @@ int characterEditorShow(bool isCreationMode)
                     messageListItemText = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 161);
                     stringCopy(line2, messageListItemText);
 
-                    if (showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_YES_NO) == 0) {
+                    if (showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::YesNoButtons) == 0) {
                         windowRefresh(gCharacterEditorWindow);
 
                         rc = -1;
@@ -1261,6 +1267,7 @@ int characterEditorShow(bool isCreationMode)
     if (rc == 1) {
         characterEditorRestorePlayer();
     }
+    sfallPerksEndSelection(rc == 0);
 
     if (dudeHasState(DUDE_STATE_LEVEL_UP_AVAILABLE)) {
         dudeDisableState(DUDE_STATE_LEVEL_UP_AVAILABLE);
@@ -2080,6 +2087,8 @@ static void characterEditorDrawFolders()
 // 0x434238 list_perks
 static void characterEditorDrawPerksFolder()
 {
+    static char fakePerkCardName[64];
+    static char fakePerkCardDescription[512];
     const char* string;
     char perkName[80];
     int perkLevel;
@@ -2131,7 +2140,11 @@ static void characterEditorDrawPerksFolder()
         }
     }
 
-    if (perk != PERK_COUNT) {
+    const auto& fakePerks = sfallPerksGetFakePerks();
+    bool hasFakePerks = std::any_of(fakePerks.begin(), fakePerks.end(), [](const SfallFakePerk& fakePerk) {
+        return fakePerk.ownerId == 0 && fakePerk.rank != 0;
+    });
+    if (perk != PERK_COUNT || hasFakePerks) {
         // PERKS
         string = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 109);
         characterEditorFolderViewDrawHeading(string);
@@ -2172,6 +2185,26 @@ static void characterEditorDrawPerksFolder()
                 characterEditorDrawPerkProgressBar(
                     currentY, perkLevel, maxRank, isHighlighted ? COLOR_LIGHT_YELLOW : COLOR_GREEN);
             }
+        }
+    }
+
+    for (const auto& fakePerk : fakePerks) {
+        if (fakePerk.ownerId != 0 || fakePerk.rank == 0) {
+            continue;
+        }
+        if (fakePerk.rank == 1) {
+            snprintf(perkName, sizeof(perkName), "%s", fakePerk.name.data());
+        } else {
+            snprintf(perkName, sizeof(perkName), "%s (%d)", fakePerk.name.data(), fakePerk.rank);
+        }
+        if (characterEditorFolderViewDrawString(perkName)) {
+            memcpy(fakePerkCardName, fakePerk.name.data(), sizeof(fakePerkCardName));
+            memcpy(fakePerkCardDescription, fakePerk.description.data(), sizeof(fakePerkCardDescription));
+            gCharacterEditorFolderCardFrmId = static_cast<SkillDexFrameId>(fakePerk.image);
+            gCharacterEditorFolderCardTitle = fakePerkCardName;
+            gCharacterEditorFolderCardSubtitle = nullptr;
+            gCharacterEditorFolderCardDescription = fakePerkCardDescription;
+            hasContent = true;
         }
     }
 
@@ -3776,7 +3809,7 @@ static int characterEditorShowOptions()
                 stringCopy(string5, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 605));
                 stringCopy(string2, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 606));
 
-                if (showDialogBox(nullptr, dialogBody, 2, 169, 126, COLOR_GREEN, nullptr, COLOR_GREEN, DIALOG_BOX_YES_NO) != 0) {
+                if (showDialogBox(nullptr, dialogBody, 2, 169, 126, COLOR_GREEN, nullptr, COLOR_GREEN, DialogBoxOptions::YesNoButtons) != 0) {
                     _ResetPlayer();
                     skillsGetTagged(gCharacterEditorTempTaggedSkills, NUM_TAGGED_SKILLS);
 
@@ -3824,7 +3857,7 @@ static int characterEditorShowOptions()
                     // PRINT TO FILE
                     stringCopy(string4, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 602));
 
-                    if (showSaveFileDialog(string4, fileList, string1, fileListLength, 168, 80, 0) == 0) {
+                    if (showSaveFileDialog(string4, fileList, string1, fileListLength, 168, 80) == 0) {
                         stringAppend(string1, ".");
                         stringAppend(string1, "TXT");
 
@@ -3840,7 +3873,7 @@ static int characterEditorShowOptions()
 
                             stringCopy(string5, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 610));
 
-                            if (showDialogBox(string4, dialogBody, 1, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0x10) != 0) {
+                            if (showDialogBox(string4, dialogBody, 1, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::YesNoButtons) != 0) {
                                 rc = 1;
                             } else {
                                 rc = 0;
@@ -3858,7 +3891,7 @@ static int characterEditorShowOptions()
                                     "%s%s",
                                     compat_strupr(string1),
                                     getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 607));
-                                showDialogBox(string4, nullptr, 0, 169, 126, COLOR_GREEN, nullptr, COLOR_GREEN, 0);
+                                showDialogBox(string4, nullptr, 0, 169, 126, COLOR_GREEN, nullptr, COLOR_GREEN, DialogBoxOptions::None);
                             } else {
                                 soundPlayFile("iisxxxx1");
 
@@ -3867,7 +3900,7 @@ static int characterEditorShowOptions()
                                     getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 611),
                                     compat_strupr(string1),
                                     "!");
-                                showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_GREEN, 0x01);
+                                showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_GREEN, DialogBoxOptions::Large);
                             }
                         }
                     }
@@ -3877,7 +3910,7 @@ static int characterEditorShowOptions()
                     soundPlayFile("iisxxxx1");
 
                     stringCopy(string4, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 615));
-                    showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+                    showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
 
                     rc = 0;
                 }
@@ -3892,7 +3925,7 @@ static int characterEditorShowOptions()
                 if (fileNameListLength != -1) {
                     // NOTE: This value is not copied as in save dialog.
                     char* title = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 601);
-                    int loadFileDialogRc = showLoadFileDialog(title, fileNameList, string3, fileNameListLength, 168, 80, 0);
+                    int loadFileDialogRc = showLoadFileDialog(title, fileNameList, string3, fileNameListLength, 168, 80);
                     if (loadFileDialogRc == -1) {
                         fileNameListFree(&fileNameList, 0);
                         // FIXME: This branch ignores cleanup at the end of the loop.
@@ -3958,7 +3991,7 @@ static int characterEditorShowOptions()
                             stringAppend(string4, string3);
                             stringAppend(string4, "!");
 
-                            showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+                            showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
                         }
 
                         characterEditorResetScreen();
@@ -3972,7 +4005,7 @@ static int characterEditorShowOptions()
                     stringCopy(string4, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 615));
                     rc = 0;
 
-                    showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+                    showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
                 }
             } else if (keyCode == 500 || keyCode == KEY_UPPERCASE_S || keyCode == KEY_LOWERCASE_S) {
                 // SAVE
@@ -3986,7 +4019,7 @@ static int characterEditorShowOptions()
                     stringCopy(string1, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 617));
                     stringCopy(string4, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 600));
 
-                    if (showSaveFileDialog(string4, fileNameList, string1, fileNameListLength, 168, 80, 0) == 0) {
+                    if (showSaveFileDialog(string4, fileNameList, string1, fileNameListLength, 168, 80) == 0) {
                         stringAppend(string1, ".");
                         stringAppend(string1, "GCD");
 
@@ -4000,7 +4033,7 @@ static int characterEditorShowOptions()
                                 getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 609));
                             stringCopy(string5, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 610));
 
-                            if (showDialogBox(string4, dialogBody, 1, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_YES_NO) != 0) {
+                            if (showDialogBox(string4, dialogBody, 1, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::YesNoButtons) != 0) {
                                 shouldSave = true;
                             } else {
                                 shouldSave = false;
@@ -4021,13 +4054,13 @@ static int characterEditorShowOptions()
                                 snprintf(string4, sizeof(string4), "%s%s!",
                                     compat_strupr(string1),
                                     getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 611));
-                                showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                                showDialogBox(string4, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                                 rc = 0;
                             } else {
                                 snprintf(string4, sizeof(string4), "%s%s",
                                     compat_strupr(string1),
                                     getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 607));
-                                showDialogBox(string4, nullptr, 0, 169, 126, COLOR_GREEN, nullptr, COLOR_GREEN, DIALOG_BOX_LARGE);
+                                showDialogBox(string4, nullptr, 0, 169, 126, COLOR_GREEN, nullptr, COLOR_GREEN, DialogBoxOptions::Large);
                                 rc = 1;
                             }
                         }
@@ -4039,7 +4072,7 @@ static int characterEditorShowOptions()
 
                     // Error reading file list!
                     char* msg = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 615);
-                    showDialogBox(msg, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+                    showDialogBox(msg, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
 
                     rc = 0;
                 }
@@ -4073,7 +4106,7 @@ static int characterEditorShowOptions()
 
         // Error reading file list!
         stringCopy(pattern, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 615));
-        showDialogBox(pattern, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+        showDialogBox(pattern, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
         return 0;
     }
 
@@ -4084,7 +4117,7 @@ static int characterEditorShowOptions()
     char title[512];
     stringCopy(title, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 602));
 
-    if (showSaveFileDialog(title, fileNames, fileName, filesCount, 168, 80, 0) == 0) {
+    if (showSaveFileDialog(title, fileNames, fileName, filesCount, 168, 80) == 0) {
         stringAppend(fileName, ".TXT");
 
         title[0] = '\0';
@@ -4101,7 +4134,7 @@ static int characterEditorShowOptions()
             stringCopy(line2, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 610));
 
             const char* lines[] = { line2 };
-            v42 = showDialogBox(title, lines, 1, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0x10);
+            v42 = showDialogBox(title, lines, 1, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::YesNoButtons);
             if (v42) {
                 v42 = 1;
             }
@@ -4121,7 +4154,7 @@ static int characterEditorShowOptions()
                     getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 611),
                     compat_strupr(fileName),
                     "!");
-                showDialogBox(title, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 1);
+                showDialogBox(title, nullptr, 0, 169, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
             }
         }
     }
@@ -4835,14 +4868,20 @@ static int characterEditorDrawCardWithOptions(const SkillDexFrmId& frmId, const 
 
     fontSetCurrent(102);
 
-    fontDrawText(gCharacterEditorWindowBuffer + 640 * 272 + 348, name, 640, 640, COLOR_BLACK);
+    Buffer2D editorBuffer(gCharacterEditorWindowBuffer, EDITOR_WINDOW_WIDTH, EDITOR_WINDOW_HEIGHT);
+    constexpr int cardTextWidth = 265;
+    fontDrawText2D(editorBuffer, 348, 272, name, cardTextWidth, COLOR_BLACK);
     int nameFontLineHeight = fontGetLineHeight();
     if (attributes != nullptr) {
         int nameWidth = fontGetStringWidth(name);
 
         fontSetCurrent(101);
         int attributesFontLineHeight = fontGetLineHeight();
-        fontDrawText(gCharacterEditorWindowBuffer + 640 * (268 + nameFontLineHeight - attributesFontLineHeight) + 348 + nameWidth + 8, attributes, 640, 640, COLOR_BLACK);
+        int attributesX = 348 + nameWidth + 8;
+        int attributesWidth = cardTextWidth - nameWidth - 8;
+        if (attributesWidth > 0) {
+            fontDrawText2D(editorBuffer, attributesX, 268 + nameFontLineHeight - attributesFontLineHeight, attributes, attributesWidth, COLOR_BLACK);
+        }
     }
 
     windowDrawLine(gCharacterEditorWindow, 348, nameFontLineHeight + 272, 613, nameFontLineHeight + 272, COLOR_BLACK);
@@ -4854,18 +4893,20 @@ static int characterEditorDrawCardWithOptions(const SkillDexFrmId& frmId, const 
 
     short beginnings[WORD_WRAP_MAX_COUNT];
     short beginningsCount;
-    if (wordWrap(description, extraDescriptionWidth + 136, beginnings, &beginningsCount) != 0) {
+    if (wordWrap(description, std::min(extraDescriptionWidth + 136, cardTextWidth), beginnings, &beginningsCount) != 0) {
         // TODO: Leaking graphic handle.
         return -1;
     }
 
+    int descriptionLength = static_cast<int>(strlen(description));
     int y = 315;
-    for (short i = 0; i < beginningsCount - 1; i++) {
+    for (short i = 0; i < beginningsCount - 1 && y + descriptionFontLineHeight <= editorBuffer.height; i++) {
         short beginning = beginnings[i];
-        short ending = beginnings[i + 1];
+        // wordWrap can return strlen + 1 for the final breakpoint.
+        int ending = std::min<int>(beginnings[i + 1], descriptionLength);
         char c = description[ending];
         description[ending] = '\0';
-        fontDrawText(gCharacterEditorWindowBuffer + 640 * y + 348, description + beginning, 640, 640, COLOR_BLACK);
+        fontDrawText2D(editorBuffer, 348, y, description + beginning, cardTextWidth, COLOR_BLACK);
         description[ending] = c;
         y += descriptionFontLineHeight;
     }
@@ -4876,7 +4917,7 @@ static int characterEditorDrawCardWithOptions(const SkillDexFrmId& frmId, const 
         }
     }
 
-    strcpy(gCharacterEditorCardTitle, name);
+    snprintf(gCharacterEditorCardTitle, sizeof(gCharacterEditorCardTitle), "%s", name);
     gCharacterEditorCardFrmId = frmId;
     gCharacterEditorCardDrawn = true;
 
@@ -5091,7 +5132,7 @@ static void characterEditorHandleAdjustSkillButtonPressed(int keyCode)
                         stringCopy(body1, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 132));
                         // Unable to increment it.
                         stringCopy(body2, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 133));
-                        showDialogBox(title, body, 2, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                        showDialogBox(title, body, 2, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                         rc = -1;
                     }
                 } else {
@@ -5099,7 +5140,7 @@ static void characterEditorHandleAdjustSkillButtonPressed(int keyCode)
 
                     // Not enough skill points available.
                     stringCopy(title, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 136));
-                    showDialogBox(title, nullptr, 0, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                    showDialogBox(title, nullptr, 0, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                     rc = -1;
                 }
             } else if (keyCode == 523) {
@@ -5124,7 +5165,7 @@ static void characterEditorHandleAdjustSkillButtonPressed(int keyCode)
                     stringCopy(body1, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 134));
                     // Unable to decrement it.
                     stringCopy(body2, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 135));
-                    showDialogBox(title, body, 2, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                    showDialogBox(title, body, 2, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                     rc = -1;
                 }
             }
@@ -5213,7 +5254,7 @@ static void characterEditorToggleTaggedSkill(Skill skill)
             stringCopy(line2, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 141));
 
             const char* lines[] = { line2 };
-            showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+            showDialogBox(line1, lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
         }
     }
 
@@ -5337,7 +5378,7 @@ static void characterEditorToggleOptionalTrait(Trait trait)
             stringCopy(line2, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 149));
 
             const char* lines = { line2 };
-            showDialogBox(line1, &lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, 0);
+            showDialogBox(line1, &lines, 1, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::None);
         } else {
             for (int index = 0; index < 2; index++) {
                 if (gCharacterEditorTempTraits[index] == -1) {
@@ -5724,6 +5765,7 @@ static void characterEditorConsumeOwedPerk()
 // 0x43C20C editor_reset
 void characterEditorReset()
 {
+    perkDialogFakePerks.clear();
     gCharacterEditorRemainingCharacterPoints = 5;
     gCharacterEditorLastLevel = 1;
     gCharacterEditorHasFreePerk = 0;
@@ -5824,17 +5866,15 @@ static int characterEditorUpdateLevel()
         bool shouldReplayPerkGrants = characterEditorGetPerkOwed() == 0;
 
         for (int nextLevel = gCharacterEditorLastLevel + 1; nextLevel <= level; nextLevel++) {
-            int sp = pcGetStat(PC_STAT_UNSPENT_SKILL_POINTS);
+            std::int64_t sp = pcGetStat(PC_STAT_UNSPENT_SKILL_POINTS);
             sp += 5 + skillPointsPerLevelModifier;
-            sp += critterGetBaseStatWithTraitModifier(gDude, STAT_INTELLIGENCE) * 2;
+            sp += critterGetAdjustedBaseStat(gDude, STAT_INTELLIGENCE) * 2;
             sp += perkGetRank(gDude, PERK_EDUCATED) * perkGetEducatedBonus();
             sp += traitIsSelectedAndActive(TRAIT_SKILLED) * 5;
             if (traitIsSelectedAndActive(TRAIT_GIFTED)) {
                 sp -= 5;
             }
-            sp = std::clamp(sp, 0, 99);
-
-            pcSetStat(PC_STAT_UNSPENT_SKILL_POINTS, sp);
+            pcSetStat(PC_STAT_UNSPENT_SKILL_POINTS, static_cast<int>(std::clamp<std::int64_t>(sp, 0, 99)));
 
             if (shouldReplayPerkGrants) {
                 characterEditorGrantPerkAtLevel(nextLevel);
@@ -5864,6 +5904,40 @@ static int characterEditorUpdateLevel()
     return 1;
 }
 
+static SfallFakePerk* perkDialogGetFakePerk(int choice)
+{
+    if (choice < firstFakePerkChoice || static_cast<size_t>(choice - firstFakePerkChoice) >= perkDialogFakePerks.size()) {
+        return nullptr;
+    }
+    return &perkDialogFakePerks[choice - firstFakePerkChoice];
+}
+
+static void perkDialogDrawSelectedPerk()
+{
+    int choice = gPerkDialogOptionList[gPerkDialogTopLine + gPerkDialogCurrentLine].value;
+    SfallFakePerk* fakePerk = perkDialogGetFakePerk(choice);
+    SkillDexFrmId frmId;
+    char* name;
+    char* description;
+    int rank;
+    if (fakePerk != nullptr) {
+        frmId = static_cast<SkillDexFrameId>(fakePerk->image);
+        name = fakePerk->name.data();
+        description = fakePerk->description.data();
+        rank = sfallPerksGetFakePerkRank(name);
+    } else {
+        Perk perk = static_cast<Perk>(choice);
+        frmId = perkGetFrmId(perk);
+        name = perkGetName(perk);
+        description = perkGetDescription(perk);
+        rank = perkGetRank(gDude, perk);
+    }
+
+    char rankString[32];
+    snprintf(rankString, sizeof(rankString), "(%d)", rank);
+    perkDialogDrawCard(frmId, name, rank != 0 ? rankString : nullptr, description);
+}
+
 // 0x43C398 RedrwDPrks
 static void perkDialogRefreshPerks()
 {
@@ -5877,21 +5951,7 @@ static void perkDialogRefreshPerks()
 
     perkDialogDrawPerks();
 
-    // NOTE: Original code is slightly different, but basically does the same thing.
-    Perk perk = static_cast<Perk>(gPerkDialogOptionList[gPerkDialogTopLine + gPerkDialogCurrentLine].value);
-    const SkillDexFrmId perkFrmId = perkGetFrmId(perk);
-    char* perkName = perkGetName(perk);
-    char* perkDescription = perkGetDescription(perk);
-    char* perkRank = nullptr;
-    char perkRankBuffer[32];
-
-    int rank = perkGetRank(gDude, perk);
-    if (rank != 0) {
-        snprintf(perkRankBuffer, sizeof(perkRankBuffer), "(%d)", rank);
-        perkRank = perkRankBuffer;
-    }
-
-    perkDialogDrawCard(perkFrmId, perkName, perkRank, perkDescription);
+    perkDialogDrawSelectedPerk();
 
     windowRefresh(gPerkDialogWindow);
 }
@@ -5899,6 +5959,7 @@ static void perkDialogRefreshPerks()
 // 0x43C4F0 perks_dialog
 static int perkDialogShow()
 {
+    perkDialogFakePerks = sfallPerksGetSelectablePerks();
     gPerkDialogTopLine = 0;
     gPerkDialogCurrentLine = 0;
     gPerkDialogCardFrmId = SkillDexFrameId::Invalid;
@@ -6039,28 +6100,19 @@ static int perkDialogShow()
         return -1;
     }
 
-    // NOTE: Original code is slightly different, but does the same thing.
-    Perk perk = static_cast<Perk>(gPerkDialogOptionList[gPerkDialogTopLine + gPerkDialogCurrentLine].value);
-    const SkillDexFrmId perkFrmId = perkGetFrmId(perk);
-    char* perkName = perkGetName(perk);
-    char* perkDescription = perkGetDescription(perk);
-    char* perkRank = nullptr;
-    char perkRankBuffer[32];
-
-    int rank = perkGetRank(gDude, perk);
-    if (rank != 0) {
-        snprintf(perkRankBuffer, sizeof(perkRankBuffer), "(%d)", rank);
-        perkRank = perkRankBuffer;
-    }
-
-    perkDialogDrawCard(perkFrmId, perkName, perkRank, perkDescription);
+    perkDialogDrawSelectedPerk();
     windowRefresh(gPerkDialogWindow);
 
     int rc = perkDialogHandleInput(count, perkDialogRefreshPerks);
     int selectionLevel = characterEditorGetPerkSelectionLevel();
 
     if (rc == 1) {
-        if (perkAddAtLevel(gDude, static_cast<Perk>(gPerkDialogOptionList[gPerkDialogTopLine + gPerkDialogCurrentLine].value), selectionLevel) == -1) {
+        int choice = gPerkDialogOptionList[gPerkDialogTopLine + gPerkDialogCurrentLine].value;
+        SfallFakePerk* fakePerk = perkDialogGetFakePerk(choice);
+        bool added = fakePerk != nullptr
+            ? sfallPerksSelectPerk(*fakePerk)
+            : perkAddAtLevel(gDude, static_cast<Perk>(choice), selectionLevel) != -1;
+        if (!added) {
             debugPrint("\n*** Unable to add perk! ***\n");
             rc = 2;
         }
@@ -6395,18 +6447,19 @@ static int perkDialogDrawPerks()
 
     Perk perks[PERK_COUNT];
     int count = perkGetAvailablePerks(gDude, characterEditorGetPerkSelectionLevel(), perks);
-    if (count == 0) {
-        return 0;
-    }
-
-    for (Perk perk = PERK_FIRST; perk < PERK_COUNT; perk++) {
-        gPerkDialogOptionList[perk].value = 0;
-        gPerkDialogOptionList[perk].name = nullptr;
-    }
 
     for (int index = 0; index < count; index++) {
         gPerkDialogOptionList[index].value = perks[index];
         gPerkDialogOptionList[index].name = perkGetName(perks[index]);
+    }
+
+    for (size_t index = 0; index < perkDialogFakePerks.size() && count < DIALOG_PICKER_NUM_OPTIONS; index++) {
+        auto& fakePerk = perkDialogFakePerks[index];
+        if (fakePerk.ownerId == 0) {
+            gPerkDialogOptionList[count].value = firstFakePerkChoice + static_cast<int>(index);
+            gPerkDialogOptionList[count].name = fakePerk.name.data();
+            count++;
+        }
     }
 
     qsort(gPerkDialogOptionList, count, sizeof(*gPerkDialogOptionList), perkDialogOptionCompare);
@@ -6430,11 +6483,13 @@ static int perkDialogDrawPerks()
 
         PerkDialogOption option = gPerkDialogOptionList[index];
 
-        fontDrawText(gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * y + 45, option.name, PERK_WINDOW_WIDTH, PERK_WINDOW_WIDTH, color);
+        fontDrawText2D(Buffer2D(gPerkDialogWindowBuffer, PERK_WINDOW_WIDTH, PERK_WINDOW_HEIGHT),
+            45, y, option.name, 154, color);
 
         Perk perk = static_cast<Perk>(option.value);
+        SfallFakePerk* fakePerk = perkDialogGetFakePerk(option.value);
 
-        int maxRank = perkGetMaxRank(perk);
+        int maxRank = fakePerk != nullptr ? 0 : perkGetMaxRank(perk);
         bool useProgressBar = settings.ui.perks_progress_bar && (maxRank > 1);
 
         if (useProgressBar) {
@@ -6442,9 +6497,10 @@ static int perkDialogDrawPerks()
             if (currentRank > maxRank) currentRank = maxRank;
             perkDialogDrawProgressBar(y, currentRank, maxRank, color);
         } else {
-            if (perkGetRank(gDude, perk) != 0) {
+            int rank = fakePerk != nullptr ? sfallPerksGetFakePerkRank(fakePerk->name.data()) : perkGetRank(gDude, perk);
+            if (rank != 0) {
                 char rankString[256];
-                snprintf(rankString, sizeof(rankString), "(%d)", perkGetRank(gDude, perk));
+                snprintf(rankString, sizeof(rankString), "(%d)", rank);
                 fontDrawText(gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * y + 207, rankString, PERK_WINDOW_WIDTH, PERK_WINDOW_WIDTH, color);
             }
         }
@@ -6772,12 +6828,8 @@ static int perkDialogDrawCard(const SkillDexFrmId& frmId, const char* name, cons
         return -1;
     }
 
-    blitBufferToBuffer(frmImage.getData(),
-        frmImage.getWidth(),
-        frmImage.getHeight(),
-        frmImage.getWidth(),
-        gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * 64 + 413,
-        PERK_WINDOW_WIDTH);
+    Buffer2D dialogBuffer(gPerkDialogWindowBuffer, PERK_WINDOW_WIDTH, PERK_WINDOW_HEIGHT);
+    blitBuffer2D(ConstBuffer2D(frmImage.getData(), frmImage.getWidth(), frmImage.getHeight()), dialogBuffer, 413, 64);
 
     // Calculate width of transparent pixels on the left side of the image. This
     // space will be occupied by description (in addition to fixed width).
@@ -6803,14 +6855,18 @@ static int perkDialogDrawCard(const SkillDexFrmId& frmId, const char* name, cons
     fontSetCurrent(102);
     int nameHeight = fontGetLineHeight();
 
-    fontDrawText(gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * 27 + 280, name, PERK_WINDOW_WIDTH, PERK_WINDOW_WIDTH, COLOR_BLACK);
+    constexpr int cardTextWidth = 265;
+    fontDrawText2D(dialogBuffer, 280, 27, name, cardTextWidth, COLOR_BLACK);
 
     if (rank != nullptr) {
         int rankX = fontGetStringWidth(name) + 280 + 8;
         fontSetCurrent(101);
 
         int rankHeight = fontGetLineHeight();
-        fontDrawText(gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * (23 + nameHeight - rankHeight) + rankX, rank, PERK_WINDOW_WIDTH, PERK_WINDOW_WIDTH, COLOR_BLACK);
+        int rankWidth = 280 + cardTextWidth - rankX;
+        if (rankWidth > 0) {
+            fontDrawText2D(dialogBuffer, rankX, 23 + nameHeight - rankHeight, rank, rankWidth, COLOR_BLACK);
+        }
     }
 
     windowDrawLine(gPerkDialogWindow, 280, 27 + nameHeight, 545, 27 + nameHeight, COLOR_BLACK);
@@ -6818,24 +6874,26 @@ static int perkDialogDrawCard(const SkillDexFrmId& frmId, const char* name, cons
 
     fontSetCurrent(101);
 
-    int yStep = fontGetLineHeight() + 1;
+    int lineHeight = fontGetLineHeight();
+    int yStep = lineHeight + 1;
     int y = 70;
 
     short beginnings[WORD_WRAP_MAX_COUNT];
     short count;
-    if (wordWrap(description, 133 + extraDescriptionWidth, beginnings, &count) != 0) {
+    if (wordWrap(description, std::min(133 + extraDescriptionWidth, cardTextWidth), beginnings, &count) != 0) {
         // FIXME: Leaks handle.
         return -1;
     }
 
-    for (int index = 0; index < count - 1; index++) {
+    int descriptionLength = static_cast<int>(strlen(description));
+    for (int index = 0; index < count - 1 && y + lineHeight <= dialogBuffer.height; index++) {
         char* beginning = description + beginnings[index];
-        char* ending = description + beginnings[index + 1];
+        char* ending = description + std::min<int>(beginnings[index + 1], descriptionLength);
 
         char ch = *ending;
         *ending = '\0';
 
-        fontDrawText(gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * y + 280, beginning, PERK_WINDOW_WIDTH, PERK_WINDOW_WIDTH, COLOR_BLACK);
+        fontDrawText2D(dialogBuffer, 280, y, beginning, cardTextWidth, COLOR_BLACK);
 
         *ending = ch;
 
@@ -6848,7 +6906,7 @@ static int perkDialogDrawCard(const SkillDexFrmId& frmId, const char* name, cons
         }
     }
 
-    strcpy(gPerkDialogCardTitle, name);
+    snprintf(gPerkDialogCardTitle, sizeof(gPerkDialogCardTitle), "%s", name);
     gPerkDialogCardFrmId = frmId;
     gPerkDialogCardDrawn = true;
 
@@ -7073,7 +7131,8 @@ static bool characterEditorFolderViewDrawString(const char* string)
                 color = COLOR_GREEN;
             }
 
-            fontDrawText(gCharacterEditorWindowBuffer + 640 * gCharacterEditorFolderViewNextY + 34, string, 640, 640, color);
+            fontDrawText2D(Buffer2D(gCharacterEditorWindowBuffer, EDITOR_WINDOW_WIDTH, EDITOR_WINDOW_HEIGHT),
+                34, gCharacterEditorFolderViewNextY, string, 280, color);
             gCharacterEditorFolderViewNextY += gCharacterEditorFolderViewOffsetY;
         }
 

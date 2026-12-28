@@ -324,9 +324,9 @@ static void traitsLoadSfallPairBonuses(Config* config, const char* sectionKey, c
 // Returns stat modifier depending on selected traits.
 //
 // 0x4B3C7C trait_adjust_stat
-int traitGetStatModifier(Stat stat)
+std::int64_t traitGetStatModifier(Stat stat)
 {
-    int modifier = 0;
+    std::int64_t modifier = 0;
 
     if (traitOverridesEnabled && statIsValid(stat)) {
         for (int index = 0; index < TRAITS_MAX_SELECTED_COUNT; index++) {
@@ -396,7 +396,7 @@ int traitGetStatModifier(Stat stat)
         break;
     case STAT_CARRY_WEIGHT:
         if (traitIsSelectedAndActive(TRAIT_SMALL_FRAME)) {
-            modifier -= 10 * critterGetBaseStat(gDude, STAT_STRENGTH);
+            modifier -= std::int64_t { 10 } * critterGetBaseStat(gDude, STAT_STRENGTH);
         }
         break;
     case STAT_SEQUENCE:

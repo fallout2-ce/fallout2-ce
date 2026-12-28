@@ -1,0 +1,27 @@
+#include "sfall.h"
+#include "test_utils.h"
+
+variable finished := false;
+
+procedure start begin
+    if (finished or not game_loaded) then return;
+    finished := true;
+
+    set_fake_perk("CE test perk", 0, 154, "");
+    call assertEquals("missing perk", has_fake_perk("CE test perk"), 0);
+    set_fake_perk("CE test perk", 1, 154, "Test description.");
+    call assertEquals("create perk", has_fake_perk("CE test perk"), 1);
+    call assertEquals("case sensitive", has_fake_perk("ce test perk"), 0);
+    set_fake_perk("CE test perk", 3, 155, "Updated description.");
+    call assertEquals("update rank", has_fake_perk("CE test perk"), 3);
+    set_fake_perk("CE test perk", -1, 155, "Ignored.");
+    call assertEquals("negative ignored", has_fake_perk("CE test perk"), 3);
+    set_fake_perk("CE test perk", 101, 155, "Clamped.");
+    call assertEquals("clamp rank", has_fake_perk("CE test perk"), 100);
+    call assertEquals("empty name query", has_fake_perk(""), 0);
+    set_fake_perk("CE test perk", 0, 155, "");
+    call assertEquals("remove perk", has_fake_perk("CE test perk"), 0);
+
+    call report_test_results("fake perks");
+    signal_close_game;
+end

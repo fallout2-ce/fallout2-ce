@@ -2909,7 +2909,7 @@ static HitLocation _ai_called_shot(Object* attacker, Object* defender, HitMode h
                 }
 
                 if (critterGetStat(attacker, STAT_INTELLIGENCE) >= intelligenceRequired) {
-                    hitLocation = static_cast<HitLocation>(randomBetween(HIT_LOCATION_FIRST, HIT_LOCATION_SPECIFIC_COUNT));
+                    hitLocation = static_cast<HitLocation>(randomBetween(HIT_LOCATION_FIRST, HIT_LOCATION_GROIN));
                     int chanceToHit = _determine_to_hit(attacker, defender, hitLocation, hitMode);
                     if (chanceToHit < ai->min_to_hit) {
                         hitLocation = HIT_LOCATION_TORSO;
@@ -3675,12 +3675,14 @@ int _combatai_msg(Object* critter, Attack* attack, AiMessageType type, int delay
         string = _target_str;
         audio = _target_audio;
         break;
-    case AI_MESSAGE_TYPE_HIT:
-        start = ai->hit[attack->defenderHitLocation].start;
-        end = ai->hit[attack->defenderHitLocation].end;
+    case AI_MESSAGE_TYPE_HIT: {
+        HitLocation hitLocation = attack->defenderHitLocation == HIT_LOCATION_UNCALLED ? HIT_LOCATION_TORSO : attack->defenderHitLocation;
+        start = ai->hit[hitLocation].start;
+        end = ai->hit[hitLocation].end;
         string = _target_str;
         audio = _target_audio;
         break;
+    }
     default:
         return -1;
     }

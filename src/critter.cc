@@ -4,6 +4,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <algorithm>
+#include <limits>
+
 #include "animation.h"
 #include "animation_defs.h"
 #include "art.h"
@@ -275,17 +278,17 @@ int critterGetHitPoints(Object* critter)
 }
 
 // 0x42D1A4 critter_adjust_hits
-int critterAdjustHitPoints(Object* critter, int hp)
+int critterAdjustHitPoints(Object* critter, std::int64_t hp)
 {
     if (ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
         return 0;
     }
 
     int maximumHp = critterGetStat(critter, STAT_MAXIMUM_HIT_POINTS);
-    int newHp = critter->data.critter.hp + hp;
+    std::int64_t newHp = critter->data.critter.hp + hp;
 
-    critter->data.critter.hp = newHp;
     if (maximumHp >= newHp) {
+        critter->data.critter.hp = static_cast<int>(std::max<std::int64_t>(newHp, std::numeric_limits<int>::min()));
         if (newHp <= 0 && (critter->data.critter.combat.results & DAM_DEAD) == DAM_NONE) {
             critterKill(critter, ANIM_INVALID, true);
         }
@@ -577,9 +580,8 @@ void radiationProcess(Object* obj, RadiationLevel radiationLevel, bool isHealing
     }
 
     for (int effect = 0; effect < RADIATION_EFFECT_COUNT; effect++) {
-        int value = critterGetBonusStat(obj, gRadiationEffectStats[effect]);
-        value += modifier * gRadiationEffectPenalties[radiationLevelIndex][effect];
-        critterSetBonusStat(obj, gRadiationEffectStats[effect], value);
+        critterAdjustBonusStat(obj, gRadiationEffectStats[effect],
+            std::int64_t { modifier } * gRadiationEffectPenalties[radiationLevelIndex][effect]);
     }
 
     // SFALL: Prevent death when removing radiation effects.
@@ -1447,7 +1449,7 @@ bool critterCanDudeRest()
 }
 
 // 0x42E62C critter_compute_ap_from_distance
-int critterGetMovementPointCostAdjustedForCrippledLegs(Object* critter, int distance)
+int critterGetMovementPointCostAdjustedForCrippledLegs(Object* critter, int distance, int destination)
 {
     if (ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
         return 0;
@@ -1463,7 +1465,7 @@ int critterGetMovementPointCostAdjustedForCrippledLegs(Object* critter, int dist
         actionPoints = distance;
     }
 
-    return scriptHooks_MoveCost(critter, distance, actionPoints);
+    return scriptHooks_MoveCost(critter, distance, actionPoints, destination);
 }
 
 // 0x42E66C critterIsOverloaded

@@ -46,6 +46,8 @@ void tile_toggle_roof(bool refresh);
 int tileRoofIsVisible();
 int tileToScreenXY(int tile, int* x, int* y);
 int tileFromScreenXY(int x, int y, bool ignoreBounds = false);
+void tileHexFromScreenXY(int screenX, int screenY, int* column, int* row);
+void tileHexToScreenXY(int column, int row, int* screenX, int* screenY);
 int squareTileFromTile(int tile);
 int tileDistanceBetween(int tile1, int tile2);
 bool tileIsInFrontOf(int tile1, int tile2);

@@ -1,0 +1,59 @@
+#include "sfall.h"
+#include "define_extra.h"
+#include "test_utils.h"
+
+// Automatic opcode/art integration smoke test. Run in a disposable session:
+// the suit override remains active until reload. No save is written.
+// Install in scripts/, load a save, and inspect debug.log for the results.
+// Pip-Boy opening/disable UI and reset/config combinations are also covered by
+// tests/pipboy_availability_test.cc at the availability decision boundary.
+variable finished := false;
+
+procedure start begin
+    variable originalGender;
+    variable originalFid;
+    variable suitFid;
+
+    if (finished or not game_loaded) then return;
+    finished := true;
+    originalGender := get_critter_stat(dude_obj, STAT_gender);
+    originalFid := get_proto_data(obj_pid(dude_obj), PROTO_FID);
+
+    set_pipboy_available(0);
+    set_pipboy_available(2);
+    refresh_pc_art;
+    call assertEquals("mode 2 preserves default appearance",
+        get_proto_data(obj_pid(dude_obj), PROTO_FID), originalFid);
+
+    set_pipboy_available(1);
+    refresh_pc_art;
+    suitFid := get_proto_data(obj_pid(dude_obj), PROTO_FID);
+    if (not critter_inven_obj(dude_obj, INVEN_TYPE_WORN)) then begin
+        call assertEquals("mode 1 refreshes unarmored art",
+            obj_art_fid(dude_obj) bwand 0xFFF, suitFid bwand 0xFFF);
+    end
+
+    set_pc_base_stat(STAT_gender, 1 - originalGender);
+    refresh_pc_art;
+    call assertNotEquals("suit override respects gender",
+        get_proto_data(obj_pid(dude_obj), PROTO_FID), suitFid);
+    set_pc_base_stat(STAT_gender, originalGender);
+    refresh_pc_art;
+    call assertEquals("restoring gender restores suit art",
+        get_proto_data(obj_pid(dude_obj), PROTO_FID), suitFid);
+
+    set_pipboy_available(2);
+    refresh_pc_art;
+    call assertEquals("mode 2 retains prior suit override",
+        get_proto_data(obj_pid(dude_obj), PROTO_FID), suitFid);
+    set_pipboy_available(0);
+    refresh_pc_art;
+    call assertEquals("disabling Pip-Boy retains prior suit override",
+        get_proto_data(obj_pid(dude_obj), PROTO_FID), suitFid);
+    set_pipboy_available(-1);
+    set_pipboy_available(3);
+    set_pipboy_available(2);
+
+    call report_test_results("pipboy_available");
+    signal_close_game;
+end

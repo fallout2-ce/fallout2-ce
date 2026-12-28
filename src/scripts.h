@@ -180,6 +180,7 @@ struct DetachedScriptContext {
     DetachedScriptOwnerKind ownerKind = DetachedScriptOwnerKind::GlobalScript;
     int returnValue = 0;
     int fixedParam = 0;
+    int howMuch = 0;
 };
 
 typedef struct Script {

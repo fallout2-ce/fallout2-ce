@@ -44,6 +44,7 @@ unsigned char* directDrawGetPalette();
 void _GNW95_ShowRect(unsigned char* src, int src_pitch, int unused, int src_x, int src_y, int src_width, int src_height, int dest_x, int dest_y);
 void _GNW95_zero_vid_mem();
 
+void screenClear(unsigned char color);
 int screenGetWidth();
 int screenGetHeight();
 int screenGetVisibleHeight();
