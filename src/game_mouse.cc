@@ -425,9 +425,9 @@ static void gameMouseHighlightItem(Object* object)
 static void gameMouseHighlightCritter(Object* object, bool obscured)
 {
     if (gameMouseShouldHighlightCritter(obscured)) {
-         if (object == gGameMouseHighlightedObject && objectHasOutline(object) && !objectHasVisibleOutline(object)) {
-             objectClearOutline(object, nullptr);
-         }
+        if (object == gGameMouseHighlightedObject && objectHasOutline(object) && !objectHasVisibleOutline(object)) {
+            objectClearOutline(object, nullptr);
+        }
         gameMouseSetObjectOutline(object, OUTLINE_TYPE_BODY);
     }
 }
