@@ -1305,6 +1305,21 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
     if ((mouseEvent & MouseButtonEvent::LeftButtonDownRepeat) == MouseButtonEvent::LeftButtonDownRepeat && gGameMouseMode == GAME_MOUSE_MODE_ARROW) {
         Object* targetObj = gameMouseGetObjectUnderCursor(OBJ_TYPE_INVALID, true, gElevation);
         if (targetObj != nullptr) {
+            ObjectType objectType = FrmId(targetObj).objectType();
+            // if the targetObj is OBJ_TYPE_SCENERY/OBJ_TYPE_WALL/OBJ_TYPE_MISC object then it allows interaction with outlined items or lootable corpses behind it
+            // this must be in sync with gameMouseResolveObscuredObject
+            if (objectType == OBJ_TYPE_SCENERY || objectType == OBJ_TYPE_WALL || objectType == OBJ_TYPE_MISC) {
+                Object* itemObj = gameMouseGetObjectUnderCursor(OBJ_TYPE_ITEM, true, gElevation);
+                if (objectHasVisibleOutline(itemObj)) {
+                    targetObj = itemObj;
+                } else if (gameMouseShouldHighlightCritter(true)) {
+                    Object* critterObj = gameMouseGetLootableCorpseUnderCursor();
+                    if (objectHasVisibleOutline(critterObj)) {
+                        targetObj = critterObj;
+                    }
+                }
+            }
+
             int actionMenuItemsCount = 0;
             GameMouseActionMenuItem actionMenuItems[GAME_MOUSE_ACTION_MENU_ITEM_COUNT - 1];
             switch (FrmId(targetObj).objectType()) {
