@@ -3507,6 +3507,17 @@ void gameDialogSetBarterModifier(int modifier)
     gameDialogBarterModifier = modifier;
 }
 
+static void gameDialogStartBarter()
+{
+    if (gameDialogLipSyncStarted && soundIsPlaying(gLipsData.sound)) {
+        gameDialogEndLips();
+    }
+
+    dialogSwitchMode = GAME_DIALOG_MODE_SWITCH_TO_BARTER;
+    dialogMode = GAME_DIALOG_MODE_BARTER;
+    gdHide();
+}
+
 // gdialog_barter
 // 0x44821C
 int gameDialogBarter(int modifier)
@@ -3516,9 +3527,8 @@ int gameDialogBarter(int modifier)
     }
 
     gameDialogBarterModifier = modifier;
-    gameDialogBarterButtonUpMouseUp(-1, -1);
-    dialogMode = GAME_DIALOG_MODE_BARTER;
-    dialogSwitchMode = GAME_DIALOG_MODE_SWITCH_TO_BARTER;
+    // Scripted barter can open even when the speaker's Barter flag is unset.
+    gameDialogStartBarter();
 
     return 0;
 }
@@ -4657,17 +4667,7 @@ void gameDialogBarterButtonUpMouseUp(int btn, int keyCode)
     Proto* proto;
     protoGetProto(speakerProtoId, &proto);
     if ((proto->critter.data.flags & CRITTER_BARTER) != CRITTER_NONE) {
-        if (gameDialogLipSyncStarted) {
-            if (soundIsPlaying(gLipsData.sound)) {
-                gameDialogEndLips();
-            }
-        }
-
-        dialogSwitchMode = GAME_DIALOG_MODE_SWITCH_TO_BARTER;
-        dialogMode = GAME_DIALOG_MODE_BARTER;
-
-        // NOTE: Uninline.
-        gdHide();
+        gameDialogStartBarter();
     } else {
         MessageListItem messageListItem;
         // This person will not barter with you.
