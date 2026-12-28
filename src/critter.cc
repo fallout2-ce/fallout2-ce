@@ -812,6 +812,7 @@ void critterKill(Object* critter, AnimationType anim, bool refreshRect)
 
     partyMemberRemove(critter);
     scriptHooks_OnDeath(critter);
+    objectClearOutline(critter, nullptr);
 
     // NOTE: Original code uses goto to jump out from nested conditions below.
     bool shouldChangeFid = false;

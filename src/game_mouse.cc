@@ -301,7 +301,7 @@ static MouseCursorType _gmouse_bk_last_cursor = MOUSE_CURSOR_INVALID;
 
 // 0x518D90 gmouse_3d_item_highlight
 static bool gGameMouseItemHighlightEnabled = true;
-static CritterHighlightMode gGameMouseCritterHighlightMode = CritterHighlightMode::Off;
+static CritterHighlightMode gGameMouseCritterHighlightMode = CritterHighlightMode::Obstructed;
 
 // 0x518D94 outlined_object
 static Object* gGameMouseHighlightedObject = nullptr;
@@ -425,6 +425,9 @@ static void gameMouseHighlightItem(Object* object)
 static void gameMouseHighlightCritter(Object* object, bool obscured)
 {
     if (gameMouseShouldHighlightCritter(obscured)) {
+         if (object == gGameMouseHighlightedObject && objectHasOutline(object) && !objectHasVisibleOutline(object)) {
+             objectClearOutline(object, nullptr);
+         }
         gameMouseSetObjectOutline(object, OUTLINE_TYPE_BODY);
     }
 }
@@ -2352,7 +2355,7 @@ static void gameMouseDrawHexLabel(unsigned char* buffer, int width, int height, 
 void gameMouseLoadHighlightSettings()
 {
     gGameMouseItemHighlightEnabled = settings.preferences.item_highlight;
-    gGameMouseCritterHighlightMode = settings.preferences.critter_highlight;
+    gGameMouseCritterHighlightMode = settings.qol.critter_highlight;
 }
 
 // 0x44D984 gmouse_3d_init

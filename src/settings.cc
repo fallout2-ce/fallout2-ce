@@ -320,7 +320,6 @@ void initSettingsRegistry(bool isMapper)
     SETTING(violence_level);
     SETTING(target_highlight);
     SETTING(item_highlight);
-    SETTING_P(critter_highlight, clamp(CritterHighlightMode::Off, CritterHighlightMode::Obstructed));
     SETTING(combat_looks);
     SETTING(combat_messages);
     SETTING(combat_taunts);
@@ -406,6 +405,7 @@ void initSettingsRegistry(bool isMapper)
     SETTING(fast_ammo_load);
     SETTING(move_landing_marker);
     SETTING(melee_move_and_attack);
+    SETTING_P(critter_highlight, clamp(CritterHighlightMode::Off, CritterHighlightMode::Obstructed));
 #undef SECT
 
     if (isMapper) {

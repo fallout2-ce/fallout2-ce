@@ -220,7 +220,6 @@ struct PreferencesSettings {
     ViolenceLevel violence_level = VIOLENCE_LEVEL_MAXIMUM_BLOOD;
     TargetHighlight target_highlight = TARGET_HIGHLIGHT_TARGETING_ONLY;
     bool item_highlight = true;
-    CritterHighlightMode critter_highlight = CritterHighlightMode::Off;
     bool combat_looks = false;
     bool combat_messages = true;
     bool combat_taunts = true;
@@ -310,6 +309,7 @@ struct QolSettings {
     bool fast_ammo_load = true;
     bool move_landing_marker = true;
     bool melee_move_and_attack = true;
+    CritterHighlightMode critter_highlight = CritterHighlightMode::Obstructed;
 };
 
 struct MapperSettings {
