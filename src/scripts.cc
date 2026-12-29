@@ -3231,6 +3231,10 @@ char* _scr_get_msg_str_speech(int messageListId, int messageId, int shouldStartS
         if (messageListItem.audio != nullptr && messageListItem.audio[0] != '\0') {
             if (messageListItem.flags & 0x01) {
                 soundPlayFile("censor");
+            } else if (gameDialogWindowActive() && speaker != nullptr && speaker != gGameDialogSpeaker) {
+                // The world keeps running behind dialogue opened from a timed
+                // event, so other NPCs can still bark. Show their text, but
+                // don't let them cut off the NPC the player is talking to.
             } else if (gameDialogWindowActive() && gGameDialogHeadFrmId.valid()) {
                 gameDialogStartLips(messageListItem.audio);
             } else if (gameDialogWindowActive()) {
