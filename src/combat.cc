@@ -5159,6 +5159,7 @@ static void _damage_object(Object* target, int damage, bool animated, int hitUni
 
         partyMemberRemove(target);
         scriptHooks_OnDeath(target);
+        objectClearOutline(target, nullptr);
     }
 }
 

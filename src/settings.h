@@ -42,6 +42,12 @@ enum class SettingApplyPolicy {
     Restart,
 };
 
+enum class CritterHighlightMode {
+    Off,
+    Always,
+    Obstructed,
+};
+
 using SettingValue = std::variant<bool, int, double, std::string>;
 
 struct SettingChoice {
@@ -303,6 +309,7 @@ struct QolSettings {
     bool fast_ammo_load = true;
     bool move_landing_marker = true;
     bool melee_move_and_attack = true;
+    CritterHighlightMode critter_highlight = CritterHighlightMode::Obstructed;
 };
 
 struct MapperSettings {

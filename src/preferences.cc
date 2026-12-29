@@ -597,7 +597,7 @@ static void _JustUpdate_()
     gPreferencesMouseSensitivity1 = std::clamp(gPreferencesMouseSensitivity1, MOUSE_SENSITIVITY_MIN, MOUSE_SENSITIVITY_MAX);
 
     textObjectsSetBaseDelay(gPreferencesTextBaseDelay1);
-    gameMouseLoadItemHighlight();
+    gameMouseLoadHighlightSettings();
 
     double textLineDelay = (gPreferencesTextBaseDelay1 + (-1.0)) * 0.2 * 2.0;
     textLineDelay = std::clamp(textLineDelay, 0.0, 2.0);

@@ -405,6 +405,7 @@ void initSettingsRegistry(bool isMapper)
     SETTING(fast_ammo_load);
     SETTING(move_landing_marker);
     SETTING(melee_move_and_attack);
+    SETTING_P(critter_highlight, clamp(CritterHighlightMode::Off, CritterHighlightMode::Obstructed));
 #undef SECT
 
     if (isMapper) {
