@@ -1,6 +1,8 @@
 #ifndef SCRIPTS_H
 #define SCRIPTS_H
 
+#include <unordered_map>
+
 #include "combat_defs.h"
 #include "db.h"
 #include "enums.h"
@@ -181,6 +183,7 @@ struct DetachedScriptContext {
     int returnValue = 0;
     int fixedParam = 0;
     int howMuch = 0;
+    std::unordered_map<int, int> localVars;
 };
 
 typedef struct Script {
