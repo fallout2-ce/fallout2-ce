@@ -896,10 +896,8 @@ bool scriptContextGetLocalVar(Program* program, int variable, ProgramValue& valu
     }
 
     Object* overrideSelf = nullptr;
-    if (scriptContextConsumeOverrideSelf(program, &overrideSelf)) {
-        if (overrideSelf != nullptr && overrideSelf->sid != -1) {
-            return scriptGetLocalVar(overrideSelf->sid, variable, value) != -1;
-        }
+    if (scriptContextConsumeOverrideSelf(program, &overrideSelf) && overrideSelf->sid != -1) {
+        return scriptGetLocalVar(overrideSelf->sid, variable, value) != -1;
     }
 
     ScriptContextRef context;
@@ -914,9 +912,17 @@ bool scriptContextGetLocalVar(Program* program, int variable, ProgramValue& valu
         return scriptGetLocalVar(sid, variable, value) != -1;
     }
 
+    if (overrideSelf != nullptr) {
+        value.opcode = VALUE_TYPE_INT;
+        value.integerValue = -1;
+        return false;
+    }
+
+    const auto& localVars = context.detached->localVars;
+    auto it = localVars.find(variable);
     value.opcode = VALUE_TYPE_INT;
-    value.integerValue = -1;
-    return false;
+    value.integerValue = it != localVars.end() ? it->second : 0;
+    return true;
 }
 
 bool scriptContextSetLocalVar(Program* program, int variable, const ProgramValue& value)
@@ -926,11 +932,9 @@ bool scriptContextSetLocalVar(Program* program, int variable, const ProgramValue
     }
 
     Object* overrideSelf = nullptr;
-    if (scriptContextConsumeOverrideSelf(program, &overrideSelf)) {
-        if (overrideSelf != nullptr && overrideSelf->sid != -1) {
-            ProgramValue mutableValue = value;
-            return scriptSetLocalVar(overrideSelf->sid, variable, mutableValue) != -1;
-        }
+    if (scriptContextConsumeOverrideSelf(program, &overrideSelf) && overrideSelf->sid != -1) {
+        ProgramValue mutableValue = value;
+        return scriptSetLocalVar(overrideSelf->sid, variable, mutableValue) != -1;
     }
 
     ScriptContextRef context;
@@ -944,7 +948,17 @@ bool scriptContextSetLocalVar(Program* program, int variable, const ProgramValue
         return scriptSetLocalVar(sid, variable, mutableValue) != -1;
     }
 
-    return false;
+    if (overrideSelf != nullptr) {
+        return false;
+    }
+
+    if (value.opcode != VALUE_TYPE_INT) {
+        debugPrint("\nScript Error: %s: op_set_local_var: expected an integer value.\n", program->name);
+        return false;
+    }
+
+    context.detached->localVars[variable] = value.integerValue;
+    return true;
 }
 
 // 0x4A3B0C scr_set_objs
