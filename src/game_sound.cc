@@ -206,6 +206,7 @@ static void gameSoundChannelPoolInit(GameSoundChannelPool* pool, AudioChannelTyp
 static void gameSoundChannelPoolStopAll(GameSoundChannelPool* pool);
 static void gameSoundChannelPoolSetVolume(GameSoundChannelPool* pool, int volume);
 static int gameSoundChannelPoolPlay(GameSoundChannelPool* pool, const char* path, int volume, Object* speaker);
+static void gameSoundChannelPoolSetSpeaker(GameSoundChannelPool* pool, unsigned int serial, Object* speaker);
 static void gameSoundChannelSlotCallback(void* userData, SoundCallbackEvent event);
 
 // Generic decoded backend: supports arbitrary script/speech paths via audio decoders.
@@ -1160,6 +1161,16 @@ int floatSoundPlay(const char* fileName, Object* speaker)
 void floatSoundStopAll()
 {
     gameSoundChannelPoolStopAll(&floatChannelPool);
+}
+
+unsigned int floatSoundNextSerial()
+{
+    return floatChannelPool.nextSerial;
+}
+
+void floatSoundSetSpeaker(unsigned int serial, Object* speaker)
+{
+    gameSoundChannelPoolSetSpeaker(&floatChannelPool, serial, speaker);
 }
 
 int pipboySoundPlay(const char* fileName)
@@ -2270,6 +2281,37 @@ static int gameSoundChannelPoolPlay(GameSoundChannelPool* pool, const char* path
     target->speaker = speaker;
 
     return 0;
+}
+
+// Moves the sound [serial] of [pool] to [speaker] if it is still playing. Any
+// other sound [speaker] has in the pool is stopped, the same rule
+// gameSoundChannelPoolPlay applies when it starts a line.
+static void gameSoundChannelPoolSetSpeaker(GameSoundChannelPool* pool, unsigned int serial, Object* speaker)
+{
+    GameSoundChannelSlot* target = nullptr;
+    for (GameSoundChannelSlot& slot : pool->slots) {
+        if (slot.sound != nullptr && slot.serial == serial) {
+            target = &slot;
+            break;
+        }
+    }
+
+    if (target == nullptr || target->speaker == speaker) {
+        return;
+    }
+
+    if (speaker != nullptr) {
+        for (GameSoundChannelSlot& slot : pool->slots) {
+            if (&slot != target && slot.sound != nullptr && slot.speaker == speaker) {
+                Sound* evicted = slot.sound;
+                slot.sound = nullptr;
+                slot.speaker = nullptr;
+                soundDelete(evicted);
+            }
+        }
+    }
+
+    target->speaker = speaker;
 }
 
 static void gameSoundChannelSlotCallback(void* userData, SoundCallbackEvent event)
