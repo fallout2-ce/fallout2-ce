@@ -5880,19 +5880,21 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
     }
 
     Object* armor = critterGetArmor(barterer);
-    if (armor != nullptr) {
-        itemRemoveWithReason(barterer, armor, 1, RemoveInventoryObjectHookReason::BarterArmor);
+    if (armor != nullptr && itemRemoveWithReason(barterer, armor, 1, RemoveInventoryObjectHookReason::BarterArmor) != 0) {
+        armor = nullptr;
     }
 
     Object* item1 = nullptr;
     Object* item2 = critterGetItem2(barterer);
     if (item2 != nullptr) {
-        itemRemoveWithReason(barterer, item2, 1, RemoveInventoryObjectHookReason::BarterWeapon);
+        if (itemRemoveWithReason(barterer, item2, 1, RemoveInventoryObjectHookReason::BarterWeapon) != 0) {
+            item2 = nullptr;
+        }
     } else {
         if (!gGameDialogSpeakerIsPartyMember) {
             item1 = inventoryFindByType(barterer, ITEM_TYPE_WEAPON, nullptr);
-            if (item1 != nullptr) {
-                itemRemoveWithReason(barterer, item1, 1, RemoveInventoryObjectHookReason::BarterWeapon);
+            if (item1 != nullptr && itemRemoveWithReason(barterer, item1, 1, RemoveInventoryObjectHookReason::BarterWeapon) != 0) {
+                item1 = nullptr;
             }
         }
     }

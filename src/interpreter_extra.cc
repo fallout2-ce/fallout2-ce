@@ -4700,6 +4700,10 @@ static void opMoveObjectInventoryToObject(Program* program)
         return;
     }
 
+    if (object1 == object2) {
+        return;
+    }
+
     Object* oldArmor = nullptr;
     Object* oldWeapon = nullptr;
     if (object1 == gDude) {

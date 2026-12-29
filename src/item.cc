@@ -508,6 +508,10 @@ static void _item_compact(int inventoryItemIndex, Inventory* inventory)
 // 0x477608
 static int _item_move_func(Object* source, Object* target, Object* item, int quantity, bool force)
 {
+    if (quantity < 1) {
+        return -1;
+    }
+
     if (itemRemoveWithReason(source, item, quantity, RemoveInventoryObjectHookReason::ItemMove, target) == -1) {
         return -1;
     }
@@ -552,32 +556,52 @@ int itemMoveForce(Object* from, Object* to, Object* item, int quantity)
     return _item_move_func(from, to, item, quantity, true);
 }
 
+static int moveInventoryStacks(Object* from, Object* to, bool hiddenOnly)
+{
+    if (from == to) {
+        return 0;
+    }
+
+    Inventory* inventory = &(from->data.inventory);
+    for (int index = 0; index < inventory->length;) {
+        const InventoryItem& entry = inventory->items[index];
+        if (hiddenOnly && !itemIsHidden(entry.item)) {
+            index++;
+            continue;
+        }
+
+        if (entry.quantity < 1) {
+            // An empty hidden stack cannot move to the temporary container.
+            // Discard it before the loot or barter pane exposes this inventory.
+            Object* item = entry.item;
+            if (hiddenOnly && itemRemoveQuietly(from, item, entry.quantity) == 0) {
+                queueRemoveEvents(item);
+                item->flags &= ~OBJECT_NO_REMOVE;
+                objectDestroy(item, nullptr);
+            } else {
+                index++;
+            }
+            continue;
+        }
+
+        if (itemMoveForce(from, to, entry.item, entry.quantity) != 0) {
+            return -1;
+        }
+        // The next entry shifts into the slot we just removed.
+    }
+    return 0;
+}
+
 // 0x4776AC item_move_all
 void itemMoveAll(Object* from, Object* to)
 {
-    Inventory* inventory = &(from->data.inventory);
-    while (inventory->length > 0) {
-        InventoryItem* inventoryItem = &(inventory->items[0]);
-        // NOTE: Uninline.
-        itemMoveForce(from, to, inventoryItem->item, inventoryItem->quantity);
-    }
+    moveInventoryStacks(from, to, false);
 }
 
 // 0x4776E0 item_move_all_hidden
 int itemMoveAllHidden(Object* from, Object* to)
 {
-    Inventory* inventory = &(from->data.inventory);
-    for (int index = 0; index < inventory->length;) {
-        InventoryItem* inventoryItem = &(inventory->items[index]);
-        // NOTE: Uninline.
-        if (itemIsHidden(inventoryItem->item)) {
-            // NOTE: Uninline.
-            itemMoveForce(from, to, inventoryItem->item, inventoryItem->quantity);
-        } else {
-            index++;
-        }
-    }
-    return 0;
+    return moveInventoryStacks(from, to, true);
 }
 
 // 0x477770 item_destroy_all_hidden
@@ -606,8 +630,13 @@ int itemDropAll(Object* critter, int tile)
     CritterFrameId frameId = FrmId(critter).frameId<CritterFrameId>();
 
     Inventory* inventory = &(critter->data.inventory);
-    while (inventory->length > 0) {
-        InventoryItem* inventoryItem = &(inventory->items[0]);
+    for (int index = 0; index < inventory->length;) {
+        InventoryItem* inventoryItem = &(inventory->items[index]);
+        if (inventoryItem->quantity < 1) {
+            index++;
+            continue;
+        }
+
         Object* item = inventoryItem->item;
         if (ProtoId(item) == ItemProtoTypeId::Money) {
             int quantity = inventoryItem->quantity;
@@ -648,8 +677,8 @@ int itemDropAll(Object* critter, int tile)
             }
 
             // This loop is a little bit tricky. `inventoryItem` is a pointer
-            // to the first entry in inventory. It's `quantity` is dynamically
-            // decremented during `itemRemove`. It's `item` is also updated with
+            // to the current entry in inventory. Its `quantity` is dynamically
+            // decremented during `itemRemove`. Its `item` is also updated with
             // a replacement (`itemRemove` creates new Object instance in
             // inventory).
             //
