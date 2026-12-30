@@ -1071,6 +1071,8 @@ int _gdialogInitFromScript(const HeadFrmId& headFrmId, HeadFidget reaction)
     gameMouseObjectsHide();
     gameMouseSetCursor(MOUSE_CURSOR_ARROW);
     textObjectsReset();
+    // The text of floats is gone, so stop their voices too.
+    floatSoundStopAll();
 
     // CE: Fix Barter button.
     _gdCreateHeadWindow();
