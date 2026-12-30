@@ -4717,6 +4717,13 @@ static void opMoveObjectInventoryToObject(Program* program)
         oldWeapon = critterGetItem2(object1);
     }
 
+    if (oldArmor != nullptr && itemGetQuantity(object1, oldArmor) < 1) {
+        oldArmor = nullptr;
+    }
+    if (oldWeapon != nullptr && itemGetQuantity(object1, oldWeapon) < 1) {
+        oldWeapon = nullptr;
+    }
+
     if (object1 == gDude) {
         if (oldWeapon != nullptr) {
             InvenSlot invenSlot = interfaceGetCurrentHand() == HAND_RIGHT
@@ -4747,7 +4754,7 @@ static void opMoveObjectInventoryToObject(Program* program)
     itemMoveAll(object1, object2);
 
     if (object1 == gDude) {
-        if (oldArmor != nullptr) {
+        if (oldArmor != nullptr && critterGetArmor(gDude) != oldArmor) {
             adjustCritterStatsOnArmorChange(gDude, oldArmor, nullptr);
         }
 

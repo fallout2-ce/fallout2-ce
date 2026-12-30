@@ -556,6 +556,19 @@ int itemMoveForce(Object* from, Object* to, Object* item, int quantity)
     return _item_move_func(from, to, item, quantity, true);
 }
 
+static bool discardEmptyInventoryStack(Object* owner, const InventoryItem& entry)
+{
+    Object* item = entry.item;
+    if (itemRemoveQuietly(owner, item, entry.quantity) != 0) {
+        return false;
+    }
+
+    queueRemoveEvents(item);
+    item->flags &= ~OBJECT_NO_REMOVE;
+    objectDestroy(item, nullptr);
+    return true;
+}
+
 static int moveInventoryStacks(Object* from, Object* to, bool hiddenOnly)
 {
     if (from == to) {
@@ -573,12 +586,7 @@ static int moveInventoryStacks(Object* from, Object* to, bool hiddenOnly)
         if (entry.quantity < 1) {
             // An empty hidden stack cannot move to the temporary container.
             // Discard it before the loot or barter pane exposes this inventory.
-            Object* item = entry.item;
-            if (hiddenOnly && itemRemoveQuietly(from, item, entry.quantity) == 0) {
-                queueRemoveEvents(item);
-                item->flags &= ~OBJECT_NO_REMOVE;
-                objectDestroy(item, nullptr);
-            } else {
+            if (!hiddenOnly || !discardEmptyInventoryStack(from, entry)) {
                 index++;
             }
             continue;
@@ -609,11 +617,15 @@ int itemDestroyAllHidden(Object* owner)
 {
     Inventory* inventory = &(owner->data.inventory);
     for (int index = 0; index < inventory->length;) {
-        InventoryItem* inventoryItem = &(inventory->items[index]);
-        Object* item = inventoryItem->item;
-        // NOTE: Uninline.
-        if (itemIsHidden(item)) {
-            itemRemoveWithReason(owner, item, 1, RemoveInventoryObjectHookReason::ItemDestroyed);
+        const InventoryItem& entry = inventory->items[index];
+        Object* item = entry.item;
+        if (!itemIsHidden(item)) {
+            index++;
+        } else if (entry.quantity < 1) {
+            if (!discardEmptyInventoryStack(owner, entry)) {
+                index++;
+            }
+        } else if (itemRemoveWithReason(owner, item, 1, RemoveInventoryObjectHookReason::ItemDestroyed) == 0) {
             objectDestroy(item);
         } else {
             index++;
