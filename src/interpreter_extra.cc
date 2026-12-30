@@ -3073,7 +3073,11 @@ static void opGetMessageString(Program* program)
 
     char* string;
     if (messageIndex >= 0) {
-        string = _scr_get_msg_str_speech(messageListIndex, messageIndex, 1, speaker);
+        // The world keeps running behind dialogue opened from a timed event,
+        // so other NPCs and global scripts can still bark. Show their text,
+        // but don't let them cut off the NPC the player is talking to.
+        bool voiced = !gameDialogWindowActive() || speaker == gGameDialogSpeaker;
+        string = _scr_get_msg_str_speech(messageListIndex, messageIndex, voiced ? 1 : 0, speaker);
         if (string == nullptr) {
             debugPrint("\nError: No message file EXISTS!: index %d, line %d", messageListIndex, messageIndex);
             string = errStr;
