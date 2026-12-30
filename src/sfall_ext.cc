@@ -223,7 +223,7 @@ bool sfallLoadGameData(File* stream)
         return false;
     }
 
-    // The object ID reservation was already restored before map scripts ran.
+    // The caller already restored the object ID reservation.
     int32_t ignoredCounter;
     if (!sfallReadInt32LE(stream, &ignoredCounter)) {
         return true; // old save, stop gracefully

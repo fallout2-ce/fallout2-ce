@@ -2095,21 +2095,8 @@ static int lsgLoadGameInSlot(int slot)
     debugPrint("LOADSAVE: Total load data read: %ld bytes.\n", fileTell(_flptr));
     fileClose(_flptr);
 
-    // SFALL: Load sfallgv.sav.
-    snprintf(_gmpath, sizeof(_gmpath), "%s\\%s%.2d\\", "SAVEGAME", "SLOT", _slot_cursor + 1);
-    strcat(_gmpath, "sfallgv.sav");
-
-    _flptr = fileOpen(_gmpath, "rb");
-    if (_flptr != nullptr) {
-        bool loaded = sfallLoadGameData(_flptr);
-        fileClose(_flptr);
-        if (!loaded) {
-            return -1;
-        }
-    }
-
     // SFALL: The drug pids of the loaded drug effects (from sfallgv.sav, else
-    // found by the effects).
+    // found by the effects) can be applied once queueLoad has run.
     drugEffectEventsRestorePids();
 
     char ceSavePath[COMPAT_MAX_PATH];
@@ -2658,8 +2645,8 @@ static int _PrepLoad(File* stream)
 {
     gameReset();
 
-    // Restore after reset and before _SlotMap2Game executes map scripts, so
-    // they see the saved overrides and their changes are not overwritten.
+    // Restore sfall data before _SlotMap2Game executes map scripts, so saved
+    // arrays are available in start and script changes survive the load.
     char path[COMPAT_MAX_PATH];
     snprintf(path, sizeof(path), "%s\\SAVEGAME\\SLOT%.2d\\ce.sav", _patches, _slot_cursor + 1);
     const auto counterFormat = ceSaveObjectIdCounterFormat(path);
@@ -2667,7 +2654,11 @@ static int _PrepLoad(File* stream)
     File* globalsStream = fileOpen(path, "rb");
     if (globalsStream != nullptr) {
         sfallReserveSavedObjectIds(globalsStream, counterFormat);
+        bool loaded = fileSeek(globalsStream, 0, SEEK_SET) == 0 && sfallLoadGameData(globalsStream);
         fileClose(globalsStream);
+        if (!loaded) {
+            return -1;
+        }
     }
 
     snprintf(path, sizeof(path), "SAVEGAME\\SLOT%.2d\\sfalldb.sav", _slot_cursor + 1);

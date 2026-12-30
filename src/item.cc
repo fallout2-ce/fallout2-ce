@@ -229,6 +229,7 @@ void itemsReset()
     // SFALL
     aimedShotOverridesReset();
     explosionsReset();
+    drugEffectEventsSetLoadedPids({});
 }
 
 // 0x477148
