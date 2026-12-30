@@ -3,10 +3,10 @@
 
 #include <cstdint>
 
+namespace fallout {
+
 struct XFile;
 typedef XFile File;
-
-namespace fallout {
 
 enum class SfallObjectIdCounterFormat {
     Unknown,
@@ -16,10 +16,9 @@ enum class SfallObjectIdCounterFormat {
 
 void sfallLoadMods();
 bool sfallSaveGameData(File* stream);
-bool sfallLoadGameData(File* stream);
+bool sfallLoadGameData(File* stream, SfallObjectIdCounterFormat counterFormat);
 bool sfallReadInt32LE(File* stream, int32_t* value);
 bool sfallWriteInt32LE(File* stream, int32_t value);
-void sfallReserveSavedObjectIds(File* stream, SfallObjectIdCounterFormat format);
 
 } // namespace fallout
 

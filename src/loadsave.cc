@@ -2653,8 +2653,7 @@ static int _PrepLoad(File* stream)
     snprintf(path, sizeof(path), "SAVEGAME\\SLOT%.2d\\sfallgv.sav", _slot_cursor + 1);
     File* globalsStream = fileOpen(path, "rb");
     if (globalsStream != nullptr) {
-        sfallReserveSavedObjectIds(globalsStream, counterFormat);
-        bool loaded = fileSeek(globalsStream, 0, SEEK_SET) == 0 && sfallLoadGameData(globalsStream);
+        bool loaded = sfallLoadGameData(globalsStream, counterFormat);
         fileClose(globalsStream);
         if (!loaded) {
             return -1;

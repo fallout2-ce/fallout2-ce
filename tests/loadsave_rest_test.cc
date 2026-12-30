@@ -17,8 +17,6 @@ static bool globalsPresent = true;
 static bool globalsValid = true;
 static bool globalsClosed = false;
 static bool globalsLoaded = false;
-static bool idsReserved = false;
-static bool globalsRewound = false;
 static bool filePresent = true;
 static bool fileValid = true;
 static bool resetCalled = false;
@@ -30,8 +28,6 @@ void gameReset()
     resetCalled = true;
     restOverride = -1;
     globalsLoaded = false;
-    idsReserved = false;
-    globalsRewound = false;
 }
 File* fileOpen(const char* path, const char* mode)
 {
@@ -48,24 +44,10 @@ SfallObjectIdCounterFormat ceSaveObjectIdCounterFormat(const char*)
 {
     return SfallObjectIdCounterFormat::LittleEndian;
 }
-void sfallReserveSavedObjectIds(File* stream, SfallObjectIdCounterFormat format)
+bool sfallLoadGameData(File* stream, SfallObjectIdCounterFormat format)
 {
     assert(stream == &globalsFile);
     assert(format == SfallObjectIdCounterFormat::LittleEndian);
-    idsReserved = true;
-}
-int fileSeek(File* stream, long offset, int origin)
-{
-    assert(stream == &globalsFile);
-    assert(idsReserved);
-    assert(offset == 0 && origin == SEEK_SET);
-    globalsRewound = true;
-    return 0;
-}
-bool sfallLoadGameData(File* stream)
-{
-    assert(stream == &globalsFile);
-    assert(globalsRewound);
     globalsLoaded = globalsValid;
     return globalsValid;
 }
