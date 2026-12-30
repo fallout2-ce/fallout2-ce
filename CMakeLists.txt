@@ -26,6 +26,7 @@ endif()
 
 option(FALLOUT_VENDORED "Use vendored third-party libraries" ON)
 option(FALLOUT_AUDIO_OGG "Enable OGG decoding with stb_vorbis when available" ON)
+option(FALLOUT_VALIDATE_SAVES "Validate and repair loaded save games" ON)
 
 set(FALLOUT_STB_VORBIS_DIR "" CACHE PATH "Directory containing stb_vorbis.c")
 
@@ -225,6 +226,8 @@ set(FALLOUT_ENGINE_SOURCES
     "src/reaction.h"
     "src/region.cc"
     "src/region.h"
+    "src/save_validator.cc"
+    "src/save_validator.h"
     "src/scripts.cc"
     "src/scripts.h"
     "src/select_file_list.cc"
@@ -370,6 +373,10 @@ if(FALLOUT_HAVE_STB_VORBIS)
     target_compile_definitions(${EXECUTABLE_NAME} PRIVATE HAVE_STB_VORBIS=1)
 else()
     target_compile_definitions(${EXECUTABLE_NAME} PRIVATE HAVE_STB_VORBIS=0)
+endif()
+
+if(FALLOUT_VALIDATE_SAVES)
+    target_compile_definitions(${EXECUTABLE_NAME} PRIVATE FALLOUT_VALIDATE_SAVES)
 endif()
 
 if(IOS)

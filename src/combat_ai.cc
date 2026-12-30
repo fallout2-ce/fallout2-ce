@@ -1,4 +1,7 @@
 #include "combat_ai.h"
+#ifdef FALLOUT_VALIDATE_SAVES
+#include "save_validator.h"
+#endif
 
 #include <assert.h>
 #include <stdio.h>
@@ -640,6 +643,34 @@ static int aiPacketRead(File* stream, AiPacket* ai)
         if (fileReadInt32(stream, &(ai->chem_primary_desire[index])) == -1) return -1;
     }
 
+#ifdef FALLOUT_VALIDATE_SAVES
+    // -1 (*_INVALID) is the normal value for keys omitted from ai.txt.
+    if (ai->area_attack_mode != AREA_ATTACK_MODE_INVALID && !areaAttackModeIsValid(ai->area_attack_mode)) {
+        gSaveValidator.warn("ai", "invalid area_attack_mode %d -> -1", static_cast<int>(ai->area_attack_mode));
+        ai->area_attack_mode = AREA_ATTACK_MODE_INVALID;
+    }
+    if (ai->best_weapon != BEST_WEAPON_INVALID && !bestWeaponIsValid(ai->best_weapon)) {
+        gSaveValidator.warn("ai", "invalid best_weapon %d -> -1", static_cast<int>(ai->best_weapon));
+        ai->best_weapon = BEST_WEAPON_INVALID;
+    }
+    if (ai->distance != DISTANCE_INVALID && !distanceModeIsValid(ai->distance)) {
+        gSaveValidator.warn("ai", "invalid distance %d -> -1", static_cast<int>(ai->distance));
+        ai->distance = DISTANCE_INVALID;
+    }
+    if (ai->attack_who != ATTACK_WHO_INVALID && !attackWhoIsValid(ai->attack_who)) {
+        gSaveValidator.warn("ai", "invalid attack_who %d -> -1", static_cast<int>(ai->attack_who));
+        ai->attack_who = ATTACK_WHO_INVALID;
+    }
+    if (ai->chem_use != CHEM_USE_INVALID && !chemUseIsValid(ai->chem_use)) {
+        gSaveValidator.warn("ai", "invalid chem_use %d -> -1", static_cast<int>(ai->chem_use));
+        ai->chem_use = CHEM_USE_INVALID;
+    }
+    if (ai->run_away_mode != RUN_AWAY_MODE_INVALID && !runAwayModeIsValid(ai->run_away_mode)) {
+        gSaveValidator.warn("ai", "invalid run_away_mode %d -> -1", static_cast<int>(ai->run_away_mode));
+        ai->run_away_mode = RUN_AWAY_MODE_INVALID;
+    }
+#endif
+
     return 0;
 }
 
@@ -722,6 +753,23 @@ AiPacket* aiGetPacket(Object* obj)
     AiPacket* ai = aiGetPacketByNum(obj->data.critter.combat.aiPacket);
     return ai;
 }
+
+#ifdef FALLOUT_VALIDATE_SAVES
+bool aiPacketExists(int aiPacketId)
+{
+    if (gAiPacketsLength <= 0 || gAiPackets == nullptr) {
+        return true;
+    }
+
+    for (int index = 0; index < gAiPacketsLength; index++) {
+        if (gAiPackets[index].packet_num == aiPacketId) {
+            return true;
+        }
+    }
+
+    return false;
+}
+#endif
 
 // get ai packet by num
 //

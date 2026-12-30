@@ -80,6 +80,9 @@ DistanceMode aiGetDistance(Object* obj);
 AttackWho aiGetAttackWho(Object* obj);
 ChemUse aiGetChemUse(Object* obj);
 AiPacket* aiGetPacket(Object* obj);
+#ifdef FALLOUT_VALIDATE_SAVES
+bool aiPacketExists(int aiPacketId);
+#endif
 int aiSetAreaAttackMode(Object* critter, AreaAttackMode areaAttackMode);
 int aiSetRunAwayMode(Object* obj, RunAwayMode run_away_mode);
 int aiSetBestWeapon(Object* critter, BestWeapon bestWeapon);
