@@ -124,9 +124,6 @@ static ObjectListNode** _renderTable = nullptr;
 // 0x519628 floatingObjects
 static ObjectListNode* gObjectListHead = nullptr;
 
-// 0x51962C centerToUpperLeft
-static int _centerToUpperLeft = 0;
-
 // 0x519630 find_elev
 static MapElevation gObjectFindElevation = ELEVATION_FIRST;
 
@@ -362,7 +359,6 @@ int objectsInit(unsigned char* buf, int width, int height, int pitch)
     _obj_light_table_init();
     _obj_blend_table_init();
 
-    _centerToUpperLeft = tileFromScreenXY(gObjectsUpdateAreaPixelBounds.left, gObjectsUpdateAreaPixelBounds.top) - gCenterTile;
     gObjectsWindowWidth = width;
     gObjectsWindowHeight = height;
     gObjectsWindowBuffer = buf;
