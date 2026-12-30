@@ -579,9 +579,9 @@ static int moveInventoryStacks(Object* from, Object* to, bool hiddenOnly)
 }
 
 // 0x4776AC item_move_all
-void itemMoveAll(Object* from, Object* to)
+int itemMoveAll(Object* from, Object* to)
 {
-    moveInventoryStacks(from, to, false);
+    return moveInventoryStacks(from, to, false);
 }
 
 // 0x4776E0 item_move_all_hidden

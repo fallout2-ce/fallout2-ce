@@ -5585,9 +5585,10 @@ static int barterAttemptTransaction(Object* dude, Object* offerTable, Object* np
         }
     }
 
-    itemMoveAll(barterTable, dude);
-    itemMoveAll(offerTable, npc);
-    return 0;
+    if (itemMoveAll(barterTable, dude) != 0) {
+        return -1;
+    }
+    return itemMoveAll(offerTable, npc);
 }
 
 static int barterGetMovedQuantity(Object* item, int maxQuantity, bool fromPlayer, bool fromInventory, bool immediate)
