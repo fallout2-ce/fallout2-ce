@@ -5730,6 +5730,7 @@ static char* hitLocationGetName(Object* critter, HitLocation hitLocation)
         return messageListItem.text;
     }
 
+    debugPrint("Warning: Missing hit-location message %d in combat.msg.\n", messageListItem.num);
     return nullptr;
 }
 
@@ -5749,15 +5750,16 @@ static void _draw_loc_on_(int a1, int a2)
 static void _draw_loc_(int eventCode, Color color)
 {
     ColorWithFlags colorWithFlags = color | (DRAW_TEXT_FLAG_REFRESH | DRAW_TEXT_FLAG_NO_BG);
-
-    if (eventCode >= 4) {
-        char* name = hitLocationGetName(gCalledShotCritter, _hit_loc_right[eventCode - 4]);
-        int width = fontGetStringWidth(name);
-        windowDrawText(gCalledShotWindow, name, 0, 431 - width, _call_ty[eventCode - 4] - 86, colorWithFlags);
-    } else {
-        char* name = hitLocationGetName(gCalledShotCritter, _hit_loc_left[eventCode]);
-        windowDrawText(gCalledShotWindow, name, 0, 74, _call_ty[eventCode] - 86, colorWithFlags);
+    const bool rightColumn = eventCode >= 4;
+    const int row = rightColumn ? eventCode - 4 : eventCode;
+    const HitLocation hitLocation = rightColumn ? _hit_loc_right[row] : _hit_loc_left[row];
+    const char* name = hitLocationGetName(gCalledShotCritter, hitLocation);
+    if (name == nullptr) {
+        name = "<missing>";
     }
+
+    const int x = rightColumn ? 431 - fontGetStringWidth(name) : 74;
+    windowDrawText(gCalledShotWindow, name, 0, x, _call_ty[row] - 86, colorWithFlags);
 }
 
 // 0x426218
