@@ -556,19 +556,6 @@ int itemMoveForce(Object* from, Object* to, Object* item, int quantity)
     return _item_move_func(from, to, item, quantity, true);
 }
 
-static bool discardEmptyInventoryStack(Object* owner, const InventoryItem& entry)
-{
-    Object* item = entry.item;
-    if (itemRemoveQuietly(owner, item, entry.quantity) != 0) {
-        return false;
-    }
-
-    queueRemoveEvents(item);
-    item->flags &= ~OBJECT_NO_REMOVE;
-    objectDestroy(item, nullptr);
-    return true;
-}
-
 static int moveInventoryStacks(Object* from, Object* to, bool hiddenOnly)
 {
     if (from == to) {
@@ -580,15 +567,6 @@ static int moveInventoryStacks(Object* from, Object* to, bool hiddenOnly)
         const InventoryItem& entry = inventory->items[index];
         if (hiddenOnly && !itemIsHidden(entry.item)) {
             index++;
-            continue;
-        }
-
-        if (entry.quantity < 1) {
-            // An empty hidden stack cannot move to the temporary container.
-            // Discard it before the loot or barter pane exposes this inventory.
-            if (!hiddenOnly || !discardEmptyInventoryStack(from, entry)) {
-                index++;
-            }
             continue;
         }
 
@@ -617,15 +595,8 @@ int itemDestroyAllHidden(Object* owner)
 {
     Inventory* inventory = &(owner->data.inventory);
     for (int index = 0; index < inventory->length;) {
-        const InventoryItem& entry = inventory->items[index];
-        Object* item = entry.item;
-        if (!itemIsHidden(item)) {
-            index++;
-        } else if (entry.quantity < 1) {
-            if (!discardEmptyInventoryStack(owner, entry)) {
-                index++;
-            }
-        } else if (itemRemoveWithReason(owner, item, 1, RemoveInventoryObjectHookReason::ItemDestroyed) == 0) {
+        Object* item = inventory->items[index].item;
+        if (itemIsHidden(item) && itemRemoveWithReason(owner, item, 1, RemoveInventoryObjectHookReason::ItemDestroyed) == 0) {
             objectDestroy(item);
         } else {
             index++;
@@ -642,11 +613,10 @@ int itemDropAll(Object* critter, int tile)
     CritterFrameId frameId = FrmId(critter).frameId<CritterFrameId>();
 
     Inventory* inventory = &(critter->data.inventory);
-    for (int index = 0; index < inventory->length;) {
-        InventoryItem* inventoryItem = &(inventory->items[index]);
+    while (inventory->length > 0) {
+        InventoryItem* inventoryItem = &(inventory->items[0]);
         if (inventoryItem->quantity < 1) {
-            index++;
-            continue;
+            return -1;
         }
 
         Object* item = inventoryItem->item;
@@ -689,7 +659,7 @@ int itemDropAll(Object* critter, int tile)
             }
 
             // This loop is a little bit tricky. `inventoryItem` is a pointer
-            // to the current entry in inventory. Its `quantity` is dynamically
+            // to the first entry in inventory. Its `quantity` is dynamically
             // decremented during `itemRemove`. Its `item` is also updated with
             // a replacement (`itemRemove` creates new Object instance in
             // inventory).
