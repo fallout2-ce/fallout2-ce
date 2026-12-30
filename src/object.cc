@@ -644,6 +644,8 @@ static int objectLoadAllInternal(File* stream)
                         inventory->length = inventoryItemIndex;
                         return -1;
                     }
+                    // Some maps contain nonpositive stack counts. Keep the loaded item.
+                    inventoryItem->quantity = std::max(1, inventoryItem->quantity);
 
                     if (fixMapInventory) {
                         inventoryItem->item = (Object*)internal_malloc(sizeof(Object));
@@ -3750,6 +3752,7 @@ static int _obj_load_obj(File* stream, Object** objectPtr, MapElevation elevatio
             *objectPtr = nullptr;
             return -1;
         }
+        inventoryItem->quantity = std::max(1, inventoryItem->quantity);
 
         if (_obj_load_obj(stream, &(inventoryItem->item), elevation, obj) != 0) {
             inventory->length = inventoryItemIndex;

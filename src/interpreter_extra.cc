@@ -4704,6 +4704,10 @@ static void opMoveObjectInventoryToObject(Program* program)
         return;
     }
 
+    if (object1 == object2) {
+        return;
+    }
+
     Object* oldArmor = nullptr;
     Object* oldWeapon = nullptr;
     if (object1 == gDude) {
@@ -4747,7 +4751,7 @@ static void opMoveObjectInventoryToObject(Program* program)
     itemMoveAll(object1, object2);
 
     if (object1 == gDude) {
-        if (oldArmor != nullptr) {
+        if (oldArmor != nullptr && critterGetArmor(gDude) != oldArmor) {
             adjustCritterStatsOnArmorChange(gDude, oldArmor, nullptr);
         }
 

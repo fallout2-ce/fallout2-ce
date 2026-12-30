@@ -51,7 +51,7 @@ int itemRemoveWithReason(Object* owner, Object* itemToRemove, int quantity, Remo
 int itemRemoveQuietly(Object* owner, Object* itemToRemove, int quantity);
 int itemMove(Object* from, Object* to, Object* item, int quantity);
 int itemMoveForce(Object* from, Object* to, Object* item, int quantity);
-void itemMoveAll(Object* from, Object* to);
+int itemMoveAll(Object* from, Object* to);
 int itemMoveAllHidden(Object* from, Object* to);
 int itemDestroyAllHidden(Object* owner);
 int itemDropAll(Object* critter, int tile);
