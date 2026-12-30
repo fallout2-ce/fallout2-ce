@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include <SDL_endian.h>
+
 #include "db.h"
 #include "debug.h"
 #include "file_find.h"
@@ -141,34 +143,6 @@ bool sfallReadInt32LE(File* stream, int32_t* valuePtr)
     return true;
 }
 
-void sfallReserveSavedObjectIds(File* stream, SfallObjectIdCounterFormat format)
-{
-    // The global-variable collection is a count followed by 16-byte records.
-    int32_t count;
-    const long size = fileGetSize(stream);
-    if (size < 8 || !sfallReadInt32LE(stream, &count) || count < 0 || count > (size - 8) / 16
-        || fileSeek(stream, 4 + static_cast<long>(count) * 16, SEEK_SET) != 0) {
-        return;
-    }
-
-    const auto counterOffset = fileTell(stream);
-    int32_t counter = OBJECT_ID_UNIQUE_START;
-    int32_t savedCounter;
-    if (format != SfallObjectIdCounterFormat::BigEndian && sfallReadInt32LE(stream, &savedCounter)) {
-        counter = std::max(counter, savedCounter);
-    }
-    // Unmarked saves can come from either engine. Reserve through both
-    // interpretations so the allocator cannot reuse an ID from either format.
-    if (format != SfallObjectIdCounterFormat::LittleEndian
-        && fileSeek(stream, counterOffset, SEEK_SET) == 0
-        && fileReadInt32(stream, &savedCounter) == 0) {
-        counter = std::max(counter, savedCounter);
-    }
-    if (counter > scriptsGetUniqueObjectIdCounter()) {
-        scriptsRestoreUniqueObjectIdCounter(counter);
-    }
-}
-
 // Binary layout of sfallgv.sav (must match sfall's SaveGame2 / LoadGame_Before order):
 //   global vars | nextObjectId(4) | addedYears(4) |
 //   fake traits | fake perks | selectable perks | arrays | drugPidsCount(4)
@@ -215,7 +189,7 @@ bool sfallSaveGameData(File* stream)
     return true;
 }
 
-bool sfallLoadGameData(File* stream)
+bool sfallLoadGameData(File* stream, SfallObjectIdCounterFormat counterFormat)
 {
     sfallPerksReset();
     if (!sfall_gl_vars_load(stream)) {
@@ -223,10 +197,23 @@ bool sfallLoadGameData(File* stream)
         return false;
     }
 
-    // The object ID reservation was already restored before map scripts ran.
-    int32_t ignoredCounter;
-    if (!sfallReadInt32LE(stream, &ignoredCounter)) {
+    int32_t littleEndianCounter;
+    if (!sfallReadInt32LE(stream, &littleEndianCounter)) {
         return true; // old save, stop gracefully
+    }
+
+    // Unmarked saves can come from either engine. Reserve through both
+    // interpretations so the allocator cannot reuse an ID from either format.
+    int32_t counter = OBJECT_ID_UNIQUE_START;
+    if (counterFormat != SfallObjectIdCounterFormat::BigEndian) {
+        counter = std::max(counter, littleEndianCounter);
+    }
+    if (counterFormat != SfallObjectIdCounterFormat::LittleEndian) {
+        int32_t bigEndianCounter = static_cast<int32_t>(SDL_Swap32(static_cast<uint32_t>(littleEndianCounter)));
+        counter = std::max(counter, bigEndianCounter);
+    }
+    if (counter > scriptsGetUniqueObjectIdCounter()) {
+        scriptsRestoreUniqueObjectIdCounter(counter);
     }
 
     // Older saves can end before addedYears or the perk collections.

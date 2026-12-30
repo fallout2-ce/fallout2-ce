@@ -77,6 +77,11 @@ bool sfall_gl_vars_load(File* stream)
         return false;
     }
 
+    const long remaining = fileGetSize(stream) - fileTell(stream);
+    if (remaining < 0 || count < 0 || count > remaining / static_cast<long>(sizeof(GlobalVarEntry))) {
+        return false;
+    }
+
     sfall_gl_vars_state->vars.reserve(count);
 
     GlobalVarEntry entry;
