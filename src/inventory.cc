@@ -372,7 +372,7 @@ static void inventoryRenderItemDescription(const char* string);
 static void inventoryDrawCenteredText(unsigned char* buffer, int pitch, int width, int x, int y, const char* text, ColorWithFlags color);
 static void inventoryExamineItem(Object* critter, Object* item);
 static void inventorySetLeftPaneCritter(Object* critter, Object* target, int inventoryWindowType);
-static void inventoryWindowOpenContextMenu(int eventCode, int inventoryWindowType);
+static bool inventoryWindowOpenContextMenu(int eventCode, int inventoryWindowType);
 static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* targetObj, bool isPlanting, int* stealXpOverridePtr);
 static std::pair<int, int> barterComputeTablesValue(Object* dude, Object* npc, bool offerButton = false);
 static std::pair<int, int> barterComputeTablesWeight(Object* dude, Object* npc);
@@ -4515,7 +4515,7 @@ static void inventoryExamineItem(Object* critter, Object* item)
 }
 
 // 0x47304C
-static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
+static bool inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
 {
     Object* item;
     Object** itemSlot;
@@ -4523,7 +4523,7 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
 
     int quantity = _inven_from_button(keyCode, &item, &itemSlot, &owner);
     if (quantity == 0) {
-        return;
+        return false;
     }
 
     ItemType itemType = itemGetType(item);
@@ -4544,7 +4544,7 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
                 inventoryExamineItem(_stack[0], item);
             }
             windowRefresh(gInventoryWindow);
-            return;
+            return false;
         }
 
         scheduler.finishUpdate();
@@ -4644,7 +4644,7 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
             windowHeight + inventoryWindowY)
         == -1) {
         inventorySetCursor(INVENTORY_WINDOW_CURSOR_ARROW);
-        return;
+        return false;
     }
 
     InventoryCursorData* cursorData = &(gInventoryCursorData[INVENTORY_WINDOW_CURSOR_MENU]);
@@ -4720,6 +4720,7 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
 
     _display_inventory(_stack_offset[_curr_stack], -1, inventoryWindowType);
 
+    bool shouldCloseWindow = false;
     int actionMenuItem = actionMenuItems[menuItemIndex];
     switch (actionMenuItem) {
     case GAME_MOUSE_ACTION_MENU_ITEM_DROP: {
@@ -4806,7 +4807,11 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
             break;
         case ITEM_TYPE_DRUG: {
             Object* critter = isPartyMemberLootInventory ? owner : _stack[0];
-            if (drugItemTakeDrug(critter, item) == USE_ITEM_RESULT_REMOVE) {
+            // Using a drug on a party member must run item-on-object scripts; self-use retains its original behavior.
+            UseItemResultCode useResult = isPartyMemberLootInventory
+                ? objectUseItemOnInternal(gDude, critter, item)
+                : drugItemTakeDrug(critter, item);
+            if (useResult == USE_ITEM_RESULT_REMOVE) {
                 if (itemSlot != nullptr) {
                     *itemSlot = nullptr;
                 } else {
@@ -4817,6 +4822,7 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
                 objectDestroy(item);
             }
             interfaceRenderHitPoints(true);
+            shouldCloseWindow = isPartyMemberLootInventory && useResult != USE_ITEM_RESULT_REMOVE;
             break;
         }
         case ITEM_TYPE_WEAPON:
@@ -4886,6 +4892,7 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
     }
 
     _adjust_fid();
+    return shouldCloseWindow;
 }
 
 // 0x473904
@@ -5182,7 +5189,9 @@ int inventoryOpenLooting(Object* looter, Object* target)
             } else if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
                 if (keyCode >= 1000 && keyCode < 1000 + gInventorySlotsCount) {
                     if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
-                        inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT);
+                        if (inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT)) {
+                            break;
+                        }
                     } else {
                         int slotIndex = keyCode - 1000;
                         if (slotIndex + _stack_offset[_curr_stack] < _pud->length) {
@@ -5208,7 +5217,9 @@ int inventoryOpenLooting(Object* looter, Object* target)
                     }
                 } else if (keyCode >= 2000 && keyCode < 2000 + gInventorySlotsCount) {
                     if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
-                        inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT);
+                        if (inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT)) {
+                            break;
+                        }
                     } else {
                         int slotIndex = keyCode - 2000;
                         if (slotIndex + _target_stack_offset[_target_curr_stack] < _target_pud->length) {
