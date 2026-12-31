@@ -1741,14 +1741,19 @@ static int _anim_set_end(int animationSequenceIndex)
 
     animationSequence->animationIndex = -1;
     animationSequence->step = ANIM_COMPLETE;
-    if ((animationSequence->flags & ANIM_SEQ_COMBAT_ANIM_STARTED) != 0) {
-        _combat_anim_finished();
-    }
+    bool combatAnimStarted = (animationSequence->flags & ANIM_SEQ_COMBAT_ANIM_STARTED) != 0;
 
     if (_anim_in_bk) {
         animationSequence->flags = ANIM_SEQ_0x20;
     } else {
         animationSequence->flags = ANIM_SEQ_NONE;
+    }
+
+    // CE: This applies the attack damage, and a damage script can start a new
+    // animation in this same slot. Reset the flags first, so that they are not
+    // wiped from the new animation, which would leave combat waiting forever.
+    if (combatAnimStarted) {
+        _combat_anim_finished();
     }
 
     return 0;
