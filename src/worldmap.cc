@@ -3641,7 +3641,7 @@ static int wmWorldMapFunc(int a1)
                     wmGenData.walkDestinationY = 0;
                     wmGenData.isWalking = false;
 
-                    wmMatchWorldPosToArea(worldX, worldY, &(wmGenData.currentAreaId));
+                    wmMatchWorldPosToArea(wmGenData.worldPosX, wmGenData.worldPosY, &(wmGenData.currentAreaId));
 
                     wmGenData.isInCar = false;
 
