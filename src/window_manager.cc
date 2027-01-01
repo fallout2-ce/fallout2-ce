@@ -1080,6 +1080,12 @@ void win_drag(int win)
     }
 }
 
+// Copies what's on the screen, without the mouse cursor.
+void windowCopyScreen(unsigned char* dest)
+{
+    _refresh_all(&_scr_size, dest);
+}
+
 // 0x4D7814
 void _refresh_all(Rect* rect, unsigned char* dest)
 {
