@@ -4385,9 +4385,9 @@ static void opCritterModifySkill(Program* program)
             if (critter == gDude) {
                 int normalizedPoints = abs(points);
                 if (skillIsTagged(skill)) {
-                    // Halve number of skill points. Increment/decrement skill
-                    // points routines handle that.
-                    normalizedPoints /= 2;
+                    // Tagged skill adjustments count double. Round odd
+                    // magnitudes up before applying the original sign.
+                    normalizedPoints = (normalizedPoints + 1u) >> 1;
                 }
 
                 if (points > 0) {
