@@ -5,6 +5,7 @@
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
+#include <unordered_map>
 
 #include "art.h"
 #include "automap.h"
@@ -286,6 +287,9 @@ QuestDescription* gQuestDescriptions = nullptr;
 
 // 0x51C12C quest_count
 int gQuestsCount = 0;
+
+static std::unordered_map<int, int> questFailureValues;
+static constexpr Color kQuestFailureColor = static_cast<Color>(137); // sfall's dark red palette index.
 
 // 0x51C130 holodisks
 HolodiskDescription* gHolodiskDescriptions = nullptr;
@@ -950,8 +954,14 @@ void pipboyInit()
 void pipboyReset()
 {
     restHealTime = 180;
+    questFailureValues.clear();
     pipboyRestOptionsReset();
     _pip_init_();
+}
+
+void pipboySetQuestFailureValue(int gvar, int threshold)
+{
+    questFailureValues[gvar] = threshold;
 }
 
 void pipboySetRestHealTime(int minutes)
@@ -1364,7 +1374,8 @@ static void pipboyWindowQuestList(int selectedLocationIndex)
         QuestDescription* questDescription = &(gQuestDescriptions[index]);
 
         // If quest is valid and meets the display threshold
-        if (gGameGlobalVars[questDescription->gvar] >= questDescription->displayThreshold) {
+        int questValue = gGameGlobalVars[questDescription->gvar];
+        if (questValue >= questDescription->displayThreshold) {
             // Count total valid quests for pagination
             totalQuests++;
 
@@ -1385,6 +1396,17 @@ static void pipboyWindowQuestList(int selectedLocationIndex)
             snprintf(formattedText, sizeof(formattedText), "%d. %s", number, text);
             number++;
 
+            PipboyTextOptions flags = PipboyTextOptions::None;
+            Color color = COLOR_GREEN;
+            if (questValue >= questDescription->completedThreshold) {
+                flags = PipboyTextOptions::StrikeThrough;
+                color = COLOR_LIGHT_GREEN_2;
+                auto failure = questFailureValues.find(questDescription->gvar);
+                if (failure != questFailureValues.end() && questValue >= failure->second) {
+                    color = kQuestFailureColor;
+                }
+            }
+
             short beginnings[WORD_WRAP_MAX_COUNT];
             short count;
             if (wordWrap(formattedText, 350, beginnings, &count) == 0) {
@@ -1393,16 +1415,6 @@ static void pipboyWindowQuestList(int selectedLocationIndex)
                     char* ending = formattedText + beginnings[line + 1];
                     char c = *ending;
                     *ending = '\0';
-
-                    PipboyTextOptions flags;
-                    Color color;
-                    if (gGameGlobalVars[questDescription->gvar] < questDescription->completedThreshold) {
-                        flags = PipboyTextOptions::None;
-                        color = COLOR_GREEN;
-                    } else {
-                        flags = PipboyTextOptions::StrikeThrough;
-                        color = COLOR_LIGHT_GREEN_2;
-                    }
 
                     pipboyDrawText(beginning, flags, color);
                     *ending = c;
