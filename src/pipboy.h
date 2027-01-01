@@ -38,6 +38,7 @@ bool pipboyIsAvailable();
 bool pipboyIsVaultSuitAvailable();
 void pipboySetAvailable(int value);
 void pipboyReset();
+void pipboySetQuestFailureValue(int gvar, int threshold);
 void pipboySetRestHealTime(int minutes);
 int pipboySave(File* stream);
 int pipboyLoad(File* stream);

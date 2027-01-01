@@ -829,6 +829,7 @@ static void mf_set_reaction_thresholds(OpcodeContext& ctx);
 static void mf_set_object_data(OpcodeContext& ctx);
 static void mf_set_outline(OpcodeContext& ctx);
 static void mf_set_party_member_cc_msg_ids(OpcodeContext& ctx);
+static void mf_set_quest_failure_value(OpcodeContext& ctx);
 static void mf_get_rest_on_map(OpcodeContext& ctx);
 static void mf_set_rest_on_map(OpcodeContext& ctx);
 static void mf_set_rest_mode(OpcodeContext& ctx);
@@ -941,7 +942,7 @@ const MetaruleInfo kMetarules[] = {
     { "set_object_data", mf_set_object_data, 3, 3, -1, { ARG_OBJECT, ARG_INT, ARG_ANY } },
     { "set_outline", mf_set_outline, 2, 2, -1, { ARG_OBJECT, ARG_INT } },
     { "set_party_member_cc_msg_ids", mf_set_party_member_cc_msg_ids, 3, 3, -1, { ARG_INT, ARG_INT, ARG_INT } },
-    // {"set_quest_failure_value",   mf_set_quest_failure_value,   2, 2, -1, {ARG_INT, ARG_INT}},
+    { "set_quest_failure_value", mf_set_quest_failure_value, 2, 2, -1, { ARG_INT, ARG_INT } },
     { "set_rest_heal_time", mf_set_rest_heal_time, 1, 1, -1, { ARG_INT } },
     // {"set_worldmap_heal_time",    mf_set_worldmap_heal_time,    1, 1, -1, {ARG_INT}},
     { "set_rest_mode", mf_set_rest_mode, 1, 1, -1, { ARG_INT } },
@@ -1943,6 +1944,11 @@ void mf_set_party_member_cc_msg_ids(OpcodeContext& ctx)
     }
 
     gameDialogSetPartyMemberCcMsgIds(ProtoId(pid), startMsgId, endMsgId);
+}
+
+void mf_set_quest_failure_value(OpcodeContext& ctx)
+{
+    pipboySetQuestFailureValue(ctx.arg(0).asInt(), ctx.arg(1).asInt());
 }
 
 void mf_set_window_flag(OpcodeContext& ctx)
