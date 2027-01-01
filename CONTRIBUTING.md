@@ -44,15 +44,22 @@ sudo apt install build-essential cmake ninja-build libsdl2-dev zlib1g-dev
 ```sh
 sudo dnf install gcc-c++ cmake ninja-build SDL2-devel zlib-devel
 ```
+  On Fedora 42 and later, `SDL2-devel` installs `sdl2-compat-devel`, which provides the SDL2 API on top of SDL3.
 - Arch Linux:
 ```sh
 sudo pacman -S base-devel cmake ninja sdl2 zlib
 ```
 
-Then build:
+Then build on x64:
 ```
 cmake -S . -B out/build/linux-x64-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build out/build/linux-x64-debug --target fallout2-ce
+```
+
+Or on arm64 (aarch64), use the `linux-arm64-debug` or `linux-arm64-release` preset, which links the system SDL2 and zlib:
+```sh
+cmake --preset linux-arm64-debug -G Ninja
+cmake --build --preset linux-arm64-debug --target fallout2-ce
 ```
 
 ### BSD
