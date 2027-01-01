@@ -84,6 +84,8 @@ static const CompatDirectoryCacheEntry* compatDirectoryEntryCacheGet(const std::
 
     struct dirent* entry = readdir(dir);
     while (entry != nullptr) {
+        // Exact names take precedence over the lowercase keys of other names.
+        cacheEntry.entries[entry->d_name] = entry->d_name;
         cacheEntry.entries.emplace(compatLowercase(entry->d_name), entry->d_name);
         entry = readdir(dir);
     }
@@ -514,7 +516,10 @@ void compat_resolve_path(char* path)
         }
 
         std::string component(pch, length);
-        auto cacheEntry = directoryCacheEntry->entries.find(compatLowercase(component));
+        auto cacheEntry = directoryCacheEntry->entries.find(component);
+        if (cacheEntry == directoryCacheEntry->entries.end()) {
+            cacheEntry = directoryCacheEntry->entries.find(compatLowercase(component));
+        }
         if (cacheEntry == directoryCacheEntry->entries.end()) {
             break;
         }
