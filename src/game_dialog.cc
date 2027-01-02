@@ -21,6 +21,7 @@
 #include "dialog.h"
 #include "display_monitor.h"
 #include "draw.h"
+#include "font_manager.h"
 #include "game.h"
 #include "game_mouse.h"
 #include "game_sound.h"
@@ -1209,6 +1210,9 @@ void gameDialogRenderSupplementaryMessage(const char* msg)
     _replyRect.bottom = 58;
     _demo_copy_title(gameDialogReplyWindow);
 
+    int oldFont = fontGetCurrent();
+    fontSetCurrent(interfaceFontGetLarge());
+
     unsigned char* windowBuffer = windowGetBuffer(gameDialogReplyWindow);
     int lineHeight = fontGetLineHeight();
 
@@ -1222,6 +1226,8 @@ void gameDialogRenderSupplementaryMessage(const char* msg)
         lineHeight,
         379,
         COLOR_GREEN | DRAW_TEXT_FLAG_NO_BG);
+
+    fontSetCurrent(oldFont);
 
     windowShow(_gd_replyWin);
     windowRefresh(gameDialogReplyWindow);
@@ -1616,7 +1622,7 @@ int gameDialogReviewWindowInit(int* win)
 
     buttonSetCallbacks(doneBtn, _gsound_red_butt_press, _gsound_red_butt_release);
 
-    fontSetCurrent(101);
+    fontSetCurrent(interfaceFontGetLarge());
 
     windowRefresh(*win);
 
@@ -2424,6 +2430,9 @@ void gameDialogRenderReply()
 
     _demo_copy_title(gameDialogReplyWindow);
 
+    int oldFont = fontGetCurrent();
+    fontSetCurrent(interfaceFontGetLarge());
+
     // NOTE: Uninline.
     text_to_rect_wrapped(windowGetBuffer(gameDialogReplyWindow),
         &_replyRect,
@@ -2432,6 +2441,9 @@ void gameDialogRenderReply()
         fontGetLineHeight(),
         379,
         COLOR_GREEN | DRAW_TEXT_FLAG_NO_BG);
+
+    fontSetCurrent(oldFont);
+
     windowRefresh(gameDialogReplyWindow);
 }
 
@@ -2480,6 +2492,9 @@ void _gdProcessUpdate()
     MessageListItem messageListItem;
 
     bool skippedOnce = false;
+
+    // The options stay in this font until the next update: hovering redraws them.
+    fontSetCurrent(interfaceFontGetLarge());
 
     for (int index = 0; index < gameDialogOptionEntriesLength; index++) {
         GameDialogOptionEntry* dialogOptionEntry = &(dialogOptionEntries[index]);
@@ -2585,6 +2600,13 @@ void _gdProcessUpdate()
             } else {
                 debugPrint("\nError: Can't create button!");
             }
+        } else if (fontGetCurrent() != 101) {
+            // An option that doesn't fit can't be picked: start over in the usual font.
+            _gdProcessCleanup();
+            _demo_copy_options(gameDialogOptionsWindow);
+            _optionRect.top = 5;
+            fontSetCurrent(101);
+            index = -1;
         } else {
             // TODO: seems odd that we would suppress the error the first time
             if (!skippedOnce) {

@@ -6,6 +6,7 @@
 #include "color.h"
 #include "debug.h"
 #include "draw.h"
+#include "font_manager.h"
 #include "input.h"
 #include "map.h"
 #include "memory.h"
@@ -194,7 +195,7 @@ int textObjectAdd(Object* object, char* string, int font, ColorWithFlags color, 
     memset(textObject, 0, sizeof(*textObject));
 
     int oldFont = fontGetCurrent();
-    fontSetCurrent(font);
+    fontSetCurrent(font == 101 ? interfaceFontGetLarge() : font);
 
     short beginnings[WORD_WRAP_MAX_COUNT];
     short count;

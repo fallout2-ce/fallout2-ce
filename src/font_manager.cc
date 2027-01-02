@@ -138,6 +138,16 @@ int interfaceFontGetStringWidthScaled(const char* string, ColorWithFlags color, 
     return interfaceFontGetScaledWidthImpl(string, color, std::max(scale, 0.01f));
 }
 
+int interfaceFontGetLarge()
+{
+    return settings.ui.larger_fonts && gInterfaceFontsInitialized && gInterfaceFontDescriptors[6].data != nullptr ? 106 : 101;
+}
+
+int interfaceFontGetMedium()
+{
+    return settings.ui.larger_fonts && gInterfaceFontsInitialized && gInterfaceFontDescriptors[7].data != nullptr ? 107 : 101;
+}
+
 // 0x441D20 FMLoadFont
 static int interfaceFontLoad(int font_index)
 {
