@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <cstdint>
 
 #ifdef _WIN32
 #include <direct.h>
@@ -16,7 +17,16 @@
 
 namespace fallout {
 
-enum class XFileEnumerationEntryType : unsigned char {
+inline int xfilePrintFormattedBridge(XFile* stream, const std::string& format, const char* fmt_cstr, ...)
+{
+    va_list args;
+    va_start(args, fmt_cstr);
+    int rc = xfilePrintFormattedArgs(stream, format, args);
+    va_end(args);
+    return rc;
+}
+
+enum class XFileEnumerationEntryType : std::uint8_t {
     File,
     Directory,
     DFile,
@@ -30,13 +40,13 @@ typedef struct XListEnumerationContext {
 
 typedef bool(XListEnumerationHandler)(XListEnumerationContext* context);
 
-static bool xlistEnumerate(const char* pattern, XListEnumerationHandler* handler, XList* xlist);
-static int xbaseMakeDirectory(const char* path);
+static bool xlistEnumerate(const std::string& pattern, XListEnumerationHandler* handler, XList* xlist);
+static int xbaseMakeDirectory(const std::string& path);
 static void xbaseCloseAll();
 static void xbaseExitHandler(void);
 static bool xlistEnumerateHandler(XListEnumerationContext* context);
 static bool xlistEnumerateDirectoriesHandler(XListEnumerationContext* context);
-static bool xlistAppend(XList* xlist, const char* name);
+static bool xlistAppend(XList* xlist, const std::string& name);
 
 // 0x6B24D0 paths
 static XBase* gXbaseHead;
@@ -71,10 +81,10 @@ int xfileClose(XFile* stream)
 }
 
 // 0x4DEE2C xfopen
-XFile* xfileOpen(const char* filePath, const char* mode)
+XFile* xfileOpen(const std::string& filePath, const std::string& mode)
 {
-    assert(filePath); // "filename", "xfile.c", 162
-    assert(mode); // "mode", "xfile.c", 163
+    assert(!filePath.empty()); // "filename", "xfile.c", 162
+    assert(!mode.empty()); // "mode", "xfile.c", 163
 
     XFile* stream = (XFile*)malloc(sizeof(*stream));
     if (stream == nullptr) {
@@ -86,19 +96,19 @@ XFile* xfileOpen(const char* filePath, const char* mode)
     // NOTE: Compiled code uses different lengths.
     char drive[COMPAT_MAX_DRIVE];
     char dir[COMPAT_MAX_DIR];
-    compat_splitpath(filePath, drive, dir, nullptr, nullptr);
+    compat_splitpath(filePath.c_str(), drive, dir, nullptr, nullptr);
 
     char path[COMPAT_MAX_PATH];
     if (drive[0] != '\0' || dir[0] == '\\' || dir[0] == '/' || dir[0] == '.') {
         // [filePath] is an absolute path. Attempt to open as plain stream.
-        stream->file = compat_fopen(filePath, mode);
+        stream->file = compat_fopen(filePath.c_str(), mode.c_str());
         if (stream->file == nullptr) {
             free(stream);
             return nullptr;
         }
 
         stream->type = XFileType::File;
-        snprintf(path, sizeof(path), "%s", filePath);
+        snprintf(path, sizeof(path), "%s", filePath.c_str());
     } else {
         // [filePath] is a relative path. Loop thru open xbases and attempt to
         // open [filePath] from appropriate xbase.
@@ -109,15 +119,15 @@ XFile* xfileOpen(const char* filePath, const char* mode)
                 stream->dfile = dfileOpen(curr->dbase, filePath, mode);
                 if (stream->dfile != nullptr) {
                     stream->type = XFileType::DFile;
-                    snprintf(path, sizeof(path), "%s", filePath);
+                    snprintf(path, sizeof(path), "%s", filePath.c_str());
                     break;
                 }
             } else {
                 // Build path relative to directory-based xbase.
-                snprintf(path, sizeof(path), "%s\\%s", curr->path, filePath);
+                snprintf(path, sizeof(path), "%s\\%s", curr->path, filePath.c_str());
 
                 // Attempt to open plain stream.
-                stream->file = compat_fopen(path, mode);
+                stream->file = compat_fopen(path, mode.c_str());
                 if (stream->file != nullptr) {
                     stream->type = XFileType::File;
                     break;
@@ -129,14 +139,14 @@ XFile* xfileOpen(const char* filePath, const char* mode)
         if (stream->file == nullptr) {
             // File was not opened during the loop above. Attempt to open file
             // relative to the current working directory.
-            stream->file = compat_fopen(filePath, mode);
+            stream->file = compat_fopen(filePath.c_str(), mode.c_str());
             if (stream->file == nullptr) {
                 free(stream);
                 return nullptr;
             }
 
             stream->type = XFileType::File;
-            snprintf(path, sizeof(path), "%s", filePath);
+            snprintf(path, sizeof(path), "%s", filePath.c_str());
         }
     }
 
@@ -151,7 +161,7 @@ XFile* xfileOpen(const char* filePath, const char* mode)
             fclose(stream->file);
 
             stream->type = XFileType::GZFile;
-            stream->gzfile = compat_gzopen(path, mode);
+            stream->gzfile = compat_gzopen(path, mode.c_str());
         } else {
             // File is not gzipped.
             rewind(stream->file);
@@ -162,27 +172,21 @@ XFile* xfileOpen(const char* filePath, const char* mode)
 }
 
 // 0x4DF11C xfprintf
-int xfilePrintFormatted(XFile* stream, const char* format, ...)
+template <typename... Args>
+int xfilePrintFormatted(XFile* stream, const std::string& format, Args&&... args)
 {
-    assert(format); // "format", "xfile.c", 305
+    assert(!format.empty());
 
-    va_list args;
-    va_start(args, format);
-
-    int rc = xfilePrintFormattedArgs(stream, format, args);
-
-    va_end(args);
-
-    return rc;
+    return xfilePrintFormattedBridge(stream, format, format.c_str(), std::forward<Args>(args)...);
 }
 
 // [vfprintf].
 //
 // 0x4DF1AC xvfprintf
-int xfilePrintFormattedArgs(XFile* stream, const char* format, va_list args)
+int xfilePrintFormattedArgs(XFile* stream, const std::string& format, va_list args)
 {
     assert(stream); // "stream", "xfile.c", 332
-    assert(format); // "format", "xfile.c", 333
+    assert(!format.empty()); // "format", "xfile.c", 333
 
     int rc;
 
@@ -191,10 +195,10 @@ int xfilePrintFormattedArgs(XFile* stream, const char* format, va_list args)
         rc = dfilePrintFormattedArgs(stream->dfile, format, args);
         break;
     case XFileType::GZFile:
-        rc = gzvprintf(stream->gzfile, format, args);
+        rc = gzvprintf(stream->gzfile, format.c_str(), args);
         break;
     default:
-        rc = vfprintf(stream->file, format, args);
+        rc = vfprintf(stream->file, format.c_str(), args);
         break;
     }
 
@@ -270,9 +274,9 @@ int xfileWriteChar(int ch, XFile* stream)
 }
 
 // 0x4DF380 xfputs
-int xfileWriteString(const char* string, XFile* stream)
+int xfileWriteString(const std::string& string, XFile* stream)
 {
-    assert(string); // "s", "xfile.c", 421
+    assert(!string.empty()); // "s", "xfile.c", 421
     assert(stream); // "stream", "xfile.c", 422
 
     int rc;
@@ -282,10 +286,10 @@ int xfileWriteString(const char* string, XFile* stream)
         rc = dfileWriteString(string, stream->dfile);
         break;
     case XFileType::GZFile:
-        rc = gzputs(stream->gzfile, string);
+        rc = gzputs(stream->gzfile, string.c_str());
         break;
     default:
-        rc = fputs(string, stream->file);
+        rc = fputs(string.c_str(), stream->file);
         break;
     }
 
@@ -485,9 +489,9 @@ bool xbaseReopenAll(char* paths)
 }
 
 // 0x4DF938 xaddpath
-bool xbaseOpen(const char* path)
+bool xbaseOpen(const std::string& path)
 {
-    assert(path); // "path", "xfile.c", 747
+    assert(!path.empty()); // "path", "xfile.c", 747
 
     // Register atexit handler so that underlying dbase (if any) can be
     // gracefully closed.
@@ -499,7 +503,7 @@ bool xbaseOpen(const char* path)
     XBase* curr = gXbaseHead;
     XBase* prev = nullptr;
     while (curr != nullptr) {
-        if (compat_stricmp(path, curr->path) == 0) {
+        if (compat_stricmp(path.c_str(), curr->path) == 0) {
             break;
         }
 
@@ -524,7 +528,7 @@ bool xbaseOpen(const char* path)
 
     memset(xbase, 0, sizeof(*xbase));
 
-    xbase->path = compat_strdup(path);
+    xbase->path = compat_strdup(path.c_str());
     if (xbase->path == nullptr) {
         free(xbase);
         return false;
@@ -542,26 +546,26 @@ bool xbaseOpen(const char* path)
 
     if (dbaseErrorFlags != DBaseErrorFlags::None) {
         if ((dbaseErrorFlags & DBaseErrorFlags::Empty) != DBaseErrorFlags::None) {
-            debugPrint("[xfile] %s: empty archive\n", path);
+            debugPrint("[xfile] %s: empty archive\n", path.c_str());
         }
         if ((dbaseErrorFlags & DBaseErrorFlags::Zip64) != DBaseErrorFlags::None) {
-            debugPrint("[xfile] %s: ZIP64 format (unsupported)\n", path);
+            debugPrint("[xfile] %s: ZIP64 format (unsupported)\n", path.c_str());
         }
         if ((dbaseErrorFlags & DBaseErrorFlags::MultiDisk) != DBaseErrorFlags::None) {
-            debugPrint("[xfile] %s: multi-disk ZIP (unsupported)\n", path);
+            debugPrint("[xfile] %s: multi-disk ZIP (unsupported)\n", path.c_str());
         }
         if ((dbaseErrorFlags & DBaseErrorFlags::Encrypted) != DBaseErrorFlags::None) {
-            debugPrint("[xfile] %s: encrypted entries (unsupported)\n", path);
+            debugPrint("[xfile] %s: encrypted entries (unsupported)\n", path.c_str());
         }
         if ((dbaseErrorFlags & DBaseErrorFlags::Descriptors) != DBaseErrorFlags::None) {
-            debugPrint("[xfile] %s: data descriptors (unsupported)\n", path);
+            debugPrint("[xfile] %s: data descriptors (unsupported)\n", path.c_str());
         }
         if ((dbaseErrorFlags & DBaseErrorFlags::UnsupportedMethod) != DBaseErrorFlags::None) {
-            debugPrint("[xfile] %s: unsupported compression method(s)\n", path);
+            debugPrint("[xfile] %s: unsupported compression method(s)\n", path.c_str());
         }
     }
 
-    if (compat_is_dir(path)) {
+    if (compat_is_dir(path.c_str())) {
         xbase->next = gXbaseHead;
         gXbaseHead = xbase;
         return true;
@@ -573,9 +577,9 @@ bool xbaseOpen(const char* path)
     return false; // return false to trigger messages on game load
 }
 
-bool xbaseIsValidDirectory(const char* path)
+bool xbaseIsValidDirectory(const std::string& path)
 {
-    if (path == nullptr || path[0] == '\0') {
+    if (path.empty()) {
         return false;
     }
 
@@ -587,13 +591,13 @@ bool xbaseIsValidDirectory(const char* path)
         return len;
     };
 
-    size_t targetLen = trimmedLength(path);
+    size_t targetLen = trimmedLength(path.c_str());
     for (XBase* curr = gXbaseHead; curr != nullptr; curr = curr->next) {
         if (curr->isDbase || curr->path == nullptr) {
             continue;
         }
         size_t currLen = trimmedLength(curr->path);
-        if (currLen == targetLen && compat_strnicmp(curr->path, path, targetLen) == 0) {
+        if (currLen == targetLen && compat_strnicmp(curr->path, path.c_str(), targetLen) == 0) {
             return true;
         }
     }
@@ -601,9 +605,9 @@ bool xbaseIsValidDirectory(const char* path)
 }
 
 // 0x4DFB3C xenumfiles
-static bool xlistEnumerate(const char* pattern, XListEnumerationHandler* handler, XList* xlist)
+static bool xlistEnumerate(const std::string& pattern, XListEnumerationHandler* handler, XList* xlist)
 {
-    assert(pattern); // "filespec", "xfile.c", 845
+    assert(!pattern.empty()); // "filespec", "xfile.c", 845
     assert(handler); // "enumfunc", "xfile.c", 846
 
     DirectoryFileFindData directoryFileFindData;
@@ -612,7 +616,7 @@ static bool xlistEnumerate(const char* pattern, XListEnumerationHandler* handler
     context.xlist = xlist;
 
     char nativePattern[COMPAT_MAX_PATH];
-    strcpy(nativePattern, pattern);
+    strcpy(nativePattern, pattern.c_str());
     compat_windows_path_to_native(nativePattern);
 
     char drive[COMPAT_MAX_DRIVE];
@@ -664,7 +668,7 @@ static bool xlistEnumerate(const char* pattern, XListEnumerationHandler* handler
             }
         } else {
             char path[COMPAT_MAX_PATH];
-            snprintf(path, sizeof(path), "%s\\%s", xbase->path, pattern);
+            snprintf(path, sizeof(path), "%s\\%s", xbase->path, pattern.c_str());
             compat_windows_path_to_native(path);
 
             if (fileFindFirst(path, &directoryFileFindData)) {
@@ -721,13 +725,13 @@ static bool xlistEnumerate(const char* pattern, XListEnumerationHandler* handler
 }
 
 // 0x4DFF28 xbuild_filelist
-bool xlistInit(const char* pattern, XList* xlist)
+bool xlistInit(const std::string& pattern, XList* xlist)
 {
     xlistEnumerate(pattern, xlistEnumerateHandler, xlist);
     return xlist->fileNamesLength != -1;
 }
 
-bool xlistInitDirectories(const char* pattern, XList* xlist)
+bool xlistInitDirectories(const std::string& pattern, XList* xlist)
 {
     xlistEnumerate(pattern, xlistEnumerateDirectoriesHandler, xlist);
     return xlist->fileNamesLength != -1;
@@ -752,7 +756,7 @@ void xlistFree(XList* xlist)
 // Recursively creates specified file path.
 //
 // 0x4DFFAC xmkdir
-static int xbaseMakeDirectory(const char* filePath)
+static int xbaseMakeDirectory(const std::string& filePath)
 {
     char workingDirectory[COMPAT_MAX_PATH];
     if (getcwd(workingDirectory, COMPAT_MAX_PATH) == nullptr) {
@@ -761,18 +765,18 @@ static int xbaseMakeDirectory(const char* filePath)
 
     char drive[COMPAT_MAX_DRIVE];
     char dir[COMPAT_MAX_DIR];
-    compat_splitpath(filePath, drive, dir, nullptr, nullptr);
+    compat_splitpath(filePath.c_str(), drive, dir, nullptr, nullptr);
 
     char path[COMPAT_MAX_PATH];
     if (drive[0] != '\0' || dir[0] == '\\' || dir[0] == '/' || dir[0] == '.') {
         // [filePath] is an absolute path.
-        strcpy(path, filePath);
+        strcpy(path, filePath.c_str());
     } else {
         // Find first directory-based xbase.
         XBase* curr = gXbaseHead;
         while (curr != nullptr) {
             if (!curr->isDbase) {
-                snprintf(path, sizeof(path), "%s\\%s", curr->path, filePath);
+                snprintf(path, sizeof(path), "%s\\%s", curr->path, filePath.c_str());
                 break;
             }
             curr = curr->next;
@@ -781,7 +785,7 @@ static int xbaseMakeDirectory(const char* filePath)
         if (curr == nullptr) {
             // Either there are no directory-based xbase, or there are no open
             // xbases at all - resolve path against current working directory.
-            snprintf(path, sizeof(path), "%s\\%s", workingDirectory, filePath);
+            snprintf(path, sizeof(path), "%s\\%s", workingDirectory, filePath.c_str());
         }
     }
 
@@ -868,7 +872,7 @@ static bool xlistEnumerateDirectoriesHandler(XListEnumerationContext* context)
     return xlistAppend(context->xlist, context->name);
 }
 
-static bool xlistAppend(XList* xlist, const char* name)
+static bool xlistAppend(XList* xlist, const std::string& name)
 {
     char** fileNames = (char**)realloc(xlist->fileNames, sizeof(*fileNames) * (xlist->fileNamesLength + 1));
     if (fileNames == nullptr) {
@@ -879,7 +883,7 @@ static bool xlistAppend(XList* xlist, const char* name)
 
     xlist->fileNames = fileNames;
 
-    fileNames[xlist->fileNamesLength] = compat_strdup(name);
+    fileNames[xlist->fileNamesLength] = compat_strdup(name.c_str());
     if (fileNames[xlist->fileNamesLength] == nullptr) {
         xlistFree(xlist);
         xlist->fileNamesLength = -1;

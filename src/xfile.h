@@ -6,7 +6,8 @@
 #include <zlib.h>
 
 #include "dfile.h"
-#include "platform_compat.h"
+
+#include <string>
 
 namespace fallout {
 
@@ -49,13 +50,13 @@ typedef struct XList {
 } XList;
 
 int xfileClose(XFile* stream);
-XFile* xfileOpen(const char* filename, const char* mode);
-int xfilePrintFormatted(XFile* xfile, const char* format, ...);
-int xfilePrintFormattedArgs(XFile* stream, const char* format, va_list args);
+XFile* xfileOpen(const std::string& filename, const std::string& mode);
+int xfilePrintFormatted(XFile* xfile, const std::string& format, ...);
+int xfilePrintFormattedArgs(XFile* stream, const std::string& format, va_list args);
 int xfileReadChar(XFile* stream);
 char* xfileReadString(char* string, int size, XFile* stream);
 int xfileWriteChar(int ch, XFile* stream);
-int xfileWriteString(const char* s, XFile* stream);
+int xfileWriteString(const std::string& s, XFile* stream);
 size_t xfileRead(void* ptr, size_t size, size_t count, XFile* stream);
 size_t xfileWrite(const void* buf, size_t size, size_t count, XFile* stream);
 int xfileSeek(XFile* stream, long offset, int origin);
@@ -64,16 +65,16 @@ void xfileRewind(XFile* stream);
 int xfileEof(XFile* stream);
 long xfileGetSize(XFile* stream);
 bool xbaseReopenAll(char* paths);
-bool xbaseOpen(const char* path);
+bool xbaseOpen(const std::string& path);
 
 // Returns true if path is currently mounted as a directory-based VFS xbase
 // (comparison ignores case and a trailing path separator).
-bool xbaseIsValidDirectory(const char* path);
-bool xlistInit(const char* pattern, XList* xlist);
+bool xbaseIsValidDirectory(const std::string& path);
+bool xlistInit(const std::string& pattern, XList* xlist);
 
 // Like xlistInit, but collects only directories. Only directory-based xbases
 // can produce these, since .dat files don't store directory entries.
-bool xlistInitDirectories(const char* pattern, XList* xlist);
+bool xlistInitDirectories(const std::string& pattern, XList* xlist);
 void xlistFree(XList* xlist);
 
 } // namespace fallout
