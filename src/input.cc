@@ -23,6 +23,10 @@
 #include "win32.h"
 #include "window_manager.h"
 
+#ifdef __ANDROID__
+#include "platform/android/controller.h"
+#endif
+
 namespace fallout {
 
 typedef struct InputEvent {
@@ -191,7 +195,7 @@ void inputExit()
 }
 
 // 0x4C8B78
-int inputGetInput()
+int inputGetInput([[maybe_unused]] InputContext context)
 {
     int v3;
 
@@ -204,6 +208,24 @@ int inputGetInput()
     _process_bk();
 
     v3 = dequeueInputEvent();
+#ifdef __ANDROID__
+    if (context == InputContext::Gameplay || context == InputContext::PlayerTurn) {
+        updateControllerGameplay(context == InputContext::PlayerTurn);
+    }
+    if (v3 == kControllerTakeAll) {
+        return context == InputContext::Loot ? KEY_LOWERCASE_A : -1;
+    }
+    if (v3 == kControllerConfirm || v3 == kControllerBack) {
+        v3 = controllerButtonKey(v3, context == InputContext::PlayerTurn);
+    }
+    if (v3 == kControllerGuide || v3 == kControllerSettings) {
+        if (GameMode::isInGameMode(GameMode::kHelp)) {
+            return v3 == kControllerGuide ? KEY_ESCAPE : KEY_TAB;
+        }
+        showControllerGuide(v3 == kControllerSettings);
+        return -1;
+    }
+#endif
     if (v3 == -1 && (mouseGetEvent() & (MouseButtonEvent::AnyButtonDown | MouseButtonEvent::AnyButtonUp)) != MouseButtonEvent::None) {
         mouseGetPosition(&_input_mx, &_input_my);
         return -2;

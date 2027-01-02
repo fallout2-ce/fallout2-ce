@@ -421,7 +421,7 @@ static void mainLoop()
     scriptsEnable();
 
     while (_game_user_wants_to_quit == GAME_QUIT_REQUEST_NONE) {
-        int keyCode = inputGetInput();
+        int keyCode = inputGetInput(InputContext::Gameplay);
 
         // SFALL: MainLoopHook.
         sfall_gl_scr_process_main();

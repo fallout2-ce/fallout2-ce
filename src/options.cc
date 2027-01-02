@@ -25,6 +25,10 @@
 #include "tile.h"
 #include "window_manager.h"
 
+#ifdef __ANDROID__
+#include "platform/android/controller.h"
+#endif
+
 namespace fallout {
 
 #define OPTIONS_MENU_BUTTON_SAVE 500
@@ -59,6 +63,7 @@ struct OptionsMenuButtonSpec {
     int eventCode;
     int labelMessageId;
     bool isCeMessage;
+    const char* label = nullptr;
 };
 
 // 0x48FC0C
@@ -107,6 +112,9 @@ static const OptionsMenuButtonSpec optionsMenuButtonSpecs[] = {
     { OPTIONS_MENU_BUTTON_SAVE, 0, false },
     { OPTIONS_MENU_BUTTON_LOAD, 1, false },
     { OPTIONS_MENU_BUTTON_PREFERENCES, 2, false },
+#ifdef __ANDROID__
+    { kControllerGuide, 0, false, "Controls L3" },
+#endif
     { OPTIONS_MENU_BUTTON_HELP, 0, true },
     { OPTIONS_MENU_BUTTON_EXIT, 3, false },
     { OPTIONS_MENU_BUTTON_DONE, 4, false },
@@ -220,6 +228,7 @@ static int optionsWindowInit()
 {
     int optionsWindowX = 0;
     int optionsWindowY = 0;
+    int extraHeight = 0;
     int buttonY = 0;
     int buttonBufferIndex = 0;
     char path[COMPAT_MAX_PATH];
@@ -274,12 +283,17 @@ static int optionsWindowInit()
         memcpy(_opbtns[index], _optionsFrmImages[buttonFrmIndex].getData(), static_cast<size_t>(_optionsFrmImages[OPTIONS_WINDOW_FRM_BUTTON_ON].getWidth()) * _optionsFrmImages[OPTIONS_WINDOW_FRM_BUTTON_ON].getHeight());
     }
 
+#ifdef __ANDROID__
+    extraHeight = _optionsFrmImages[OPTIONS_WINDOW_FRM_BUTTON_ON].getHeight() + 3;
+    if (extraHeight > _optionsFrmImages[0].getHeight() / 2) goto err;
+#endif
     optionsWindowX = (screenGetWidth() - _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getWidth()) / 2;
-    optionsWindowY = (screenGetHeight() - _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getHeight()) / 2 - 60;
+    optionsWindowY = (screenGetHeight() - _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getHeight() - extraHeight) / 2 - 60;
+    if (optionsWindowY < 0) optionsWindowY = 0;
     optionsWindow = windowCreate(optionsWindowX,
         optionsWindowY,
         _optionsFrmImages[0].getWidth(),
-        _optionsFrmImages[0].getHeight(),
+        _optionsFrmImages[0].getHeight() + extraHeight,
         static_cast<ColorWithFlags>(256),
         WINDOW_MODAL | WINDOW_DONT_MOVE_TOP);
 
@@ -303,6 +317,16 @@ static int optionsWindowInit()
     optionsWindowBuffer = windowGetBuffer(optionsWindow);
     memcpy(optionsWindowBuffer, _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getData(), static_cast<size_t>(_optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getWidth()) * _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getHeight());
 
+    if (extraHeight) {
+        // Repeat a middle button row so the bevel and bottom screws remain intact.
+        int pitch = _optionsFrmImages[0].getWidth();
+        int split = _optionsFrmImages[0].getHeight() / 2;
+        memcpy(optionsWindowBuffer + pitch * (split + extraHeight),
+            _optionsFrmImages[0].getData() + pitch * split,
+            pitch * (_optionsFrmImages[0].getHeight() - split));
+        memcpy(optionsWindowBuffer + pitch * split,
+            _optionsFrmImages[0].getData() + pitch * (split - extraHeight), pitch * extraHeight);
+    }
     fontSetCurrent(103);
 
     buttonY = 17;
@@ -313,11 +337,10 @@ static int optionsWindowInit()
             continue;
         }
 
-        const char* msg = "ERROR";
-        if (buttonSpec.isCeMessage) {
-            msg = getmsg(&ceOptionsMessageList, &preferencesMessageListItem, buttonSpec.labelMessageId);
-        } else {
-            msg = getmsg(&preferencesMessageList, &preferencesMessageListItem, buttonSpec.labelMessageId);
+        const char* msg = buttonSpec.label;
+        if (msg == nullptr) {
+            auto* messages = buttonSpec.isCeMessage ? &ceOptionsMessageList : &preferencesMessageList;
+            msg = getmsg(messages, &preferencesMessageListItem, buttonSpec.labelMessageId);
         }
 
         int textX = (_optionsFrmImages[OPTIONS_WINDOW_FRM_BUTTON_ON].getWidth() - fontGetStringWidth(msg)) / 2;

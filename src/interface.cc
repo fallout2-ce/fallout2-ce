@@ -44,6 +44,10 @@
 #include "tile.h"
 #include "window_manager.h"
 
+#ifdef __ANDROID__
+#include "platform/android/controller.h"
+#endif
+
 namespace fallout {
 
 // The width of connectors in the indicator box.
@@ -424,6 +428,9 @@ int interfaceInit()
     }
 
     extendedApBarInitToWindow();
+#ifdef __ANDROID__
+    resetControllerHud();
+#endif
 
     if (!_inventoryButtonNormalFrmImage.lock(InterfaceFrameId::InventoryButtonUp)) {
         // NOTE: Uninline.
