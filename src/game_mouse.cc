@@ -366,6 +366,9 @@ static void gameMouseDrawHexLabel(unsigned char* buffer, int width, int height, 
 static void gameMouseHideLandingMarker();
 
 static void customMouseModeFrmsInit();
+static void gameMousePreviewMoveCost(int tile);
+static void gameMousePreviewAttackCost(const MeleeApproach& approach);
+static int gameMouseGetBonusMoveCost(int steps);
 
 static bool gameMouseIsLootableCorpse(Object* critter)
 {
@@ -822,6 +825,8 @@ void gameMouseRefresh()
     }
 
     if (windowGetAtPoint(mouseX, mouseY) != gIsoWindow) {
+        interfaceClearActionPointsPreview();
+
         if (gGameMouseCursor == MOUSE_CURSOR_NONE) {
             gameMouseObjectsHide();
             gameMouseSetCursor(MOUSE_CURSOR_ARROW);
@@ -948,6 +953,8 @@ void gameMouseRefresh()
                     if (_combat_to_hit(pointedObject, &accuracy, &approach)) {
                         snprintf(formattedAccuracy, sizeof(formattedAccuracy), "%d%%", accuracy);
 
+                        gameMousePreviewAttackCost(approach);
+
                         if (pointedObjectIsCritter) {
                             if (pointedObject->data.critter.combat.team != 0) {
                                 color = COLOR_WHITE;
@@ -959,6 +966,7 @@ void gameMouseRefresh()
                         }
                     } else {
                         snprintf(formattedAccuracy, sizeof(formattedAccuracy), " %c ", 'X');
+                        interfaceClearActionPointsPreview();
 
                         if (pointedObjectIsCritter) {
                             if (pointedObject->data.critter.combat.team != 0) {
@@ -991,6 +999,8 @@ void gameMouseRefresh()
                 } else {
                     gGameMousePointedObject = nullptr;
                     gameMouseHideLandingMarker();
+                    interfaceClearActionPointsPreview();
+
                     Rect tmp;
                     if (gameMouseUpdateHexCursorFid(&tmp) == 0) {
                         tileWindowRefreshRect(&tmp, gElevation);
@@ -1032,6 +1042,8 @@ void gameMouseRefresh()
             color = COLOR_RED;
         }
 
+        gameMousePreviewMoveCost(gGameMouseHexCursor->tile);
+
         // Mark the hex where a combat move stops short of the cursor.
         if (settings.qol.move_landing_marker && gGameMouseLandingMarker != nullptr && isInCombat()) {
             int actionPoints = gDude->data.critter.combat.ap + _combat_free_move;
@@ -1069,6 +1081,8 @@ void gameMouseRefresh()
     gGameMouseLastX = mouseX;
     gGameMouseLastY = mouseY;
 
+    interfaceClearActionPointsPreview();
+
     if (!_gmouse_mapper_mode) {
         gameMouseSetBouncingCursorFrmId(InterfaceFrameId::Blank);
     }
@@ -1101,6 +1115,59 @@ void gameMouseRefresh()
         tileWindowRefreshRect(&r26, gElevation);
         break;
     }
+}
+
+// Makes the next refresh evaluate the hex or target under a resting cursor again.
+void gameMouseRefreshHover()
+{
+    _gmouse_3d_hover_test = false;
+    _gmouse_3d_last_move_time = getTicks() - kHoverDelayMs;
+}
+
+// Marks the AP that a combat move to `tile` spends on the AP bar.
+static void gameMousePreviewMoveCost(int tile)
+{
+    if (settings.ui.ap_cost_preview == 0) {
+        return;
+    }
+
+    int steps;
+    int actionPoints;
+    if (isInCombat() && dudeMoveGetLandingTile(tile, gDude->data.critter.combat.ap + _combat_free_move, &steps, &actionPoints) != -1) {
+        interfaceSetActionPointsPreview(actionPoints, gameMouseGetBonusMoveCost(steps), true);
+    } else {
+        interfaceClearActionPointsPreview();
+    }
+}
+
+// Marks the AP that an attack spends, along with the walk up to the target.
+static void gameMousePreviewAttackCost(const MeleeApproach& approach)
+{
+    if (settings.ui.ap_cost_preview == 0) {
+        return;
+    }
+
+    HitMode hitMode;
+    bool aiming;
+    if (!isInCombat() || interfaceGetCurrentHitMode(&hitMode, &aiming) == -1) {
+        interfaceClearActionPointsPreview();
+        return;
+    }
+
+    if (approach.tile == -1) {
+        interfaceSetActionPointsPreview(itemGetActionPointCost(gDude, hitMode, aiming), 0, false);
+        return;
+    }
+
+    unsigned char rotations[kPathfinderMaxPathLength];
+    int steps = animationFindExactPathAvoidingExitGrids(gDude, approach.tile, rotations);
+    interfaceSetActionPointsPreview(approach.movementAp + approach.attackAp, gameMouseGetBonusMoveCost(steps), true);
+}
+
+// Bonus move AP used by a walk of `steps` hexes. They are spent first.
+static int gameMouseGetBonusMoveCost(int steps)
+{
+    return std::min(critterGetMovementPointCostAdjustedForCrippledLegs(gDude, steps), _combat_free_move);
 }
 
 bool gameMouseClickOnInterfaceBar()
@@ -1614,6 +1681,8 @@ void gameMouseSetMode(GameMouseMode mode)
         return;
     }
 
+    interfaceClearActionPointsPreview();
+
     if (!_gmouse_3d_modes_enabled) {
         return;
     }
@@ -1851,6 +1920,8 @@ void gameMouseObjectsHide()
     if (!gGameMouseInitialized) {
         return;
     }
+
+    interfaceClearActionPointsPreview();
 
     int refreshFlags = 0;
 

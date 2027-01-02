@@ -283,6 +283,7 @@ void initSettingsRegistry(bool isMapper)
     SETTING_P(iface_bar_side_art, clamp(0, 999));
     SETTING(iface_bar_sides_ori);
     SETTING_P(alternate_ammo_meter, clamp(0, 2));
+    SETTING_P(ap_cost_preview, clamp(0, 1));
     SETTING_P(splash_screen_size, clamp(0, 2));
     SETTING_P(death_screen_size, clamp(0, 1));
     SETTING_P(end_slide_size, clamp(0, 1));

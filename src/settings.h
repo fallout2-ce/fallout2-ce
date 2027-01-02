@@ -144,6 +144,9 @@ struct UISettings {
     // 0 - vanilla ammo lights, 1 - alternate ammo meter with burst segments, 2 - also segment low-capacity single-shot weapons.
     int alternate_ammo_meter = 0;
 
+    // 0 - off, 1 - show the AP that the hovered move or attack would spend in red.
+    int ap_cost_preview = 0;
+
     // Extends AP bar to 16 dots instead of 10.
     bool extend_ap_bar = false;
 
