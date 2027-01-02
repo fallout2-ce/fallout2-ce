@@ -551,6 +551,11 @@ bool mapEdgeComputeVisibleArea(MapElevation elevation, Rect* outRect)
     outRect->top = zone->pixelRect.top - screenOriginY;
     outRect->bottom = zone->pixelRect.bottom - screenOriginY;
 
+    int smoothX;
+    int smoothY;
+    tileSmoothScrollGetOffset(&smoothX, &smoothY);
+    rectOffset(outRect, smoothX, smoothY);
+
     gMapVisibleArea = *outRect;
 
     return true;
