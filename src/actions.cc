@@ -635,6 +635,13 @@ int _action_attack(Attack* attack)
     }
 }
 
+// SFALL: Only read critter combat data and register dodges for critter FIDs.
+static bool canDodgeAttack(Object* defender)
+{
+    return FrmId(defender).objectType() == OBJ_TYPE_CRITTER
+        && (defender->data.critter.combat.results & (DAM_KNOCKED_OUT | DAM_KNOCKED_DOWN)) == DAM_NONE;
+}
+
 // 0x4112B4
 int _action_melee(Attack* attack, AnimationType anim)
 {
@@ -684,7 +691,7 @@ int _action_melee(Attack* attack, AnimationType anim)
         animationRegisterPlaySoundEffect(attack->attacker, sfx_name_temp, delay);
         showDamage(attack, anim, 0);
     } else {
-        if (attack->defender->data.critter.combat.results & 0x03) {
+        if (!canDodgeAttack(attack->defender)) {
             animationRegisterPlaySoundEffect(attack->attacker, sfx_name_temp, -1);
             animationRegisterAnimate(attack->attacker, anim, 0);
         } else {
@@ -950,7 +957,7 @@ int _action_ranged(Attack* attack, AnimationType anim)
             } else {
                 if ((attack->attackerFlags & DAM_HIT) == DAM_NONE) {
                     Object* defender = attack->defender;
-                    if ((defender->data.critter.combat.results & (DAM_KNOCKED_OUT | DAM_KNOCKED_DOWN)) == 0) {
+                    if (canDodgeAttack(defender)) {
                         animationRegisterAnimate(defender, ANIM_DODGE_ANIM, delay);
                         l56 = true;
                     }
